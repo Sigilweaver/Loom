@@ -12,7 +12,7 @@ on:
       - "docs/**"
       - ".github/workflows/docs.yml"
   push:
-    branches: ["**"]
+    branches: [main]
     paths:
       - "docs/**"
       - ".github/workflows/docs.yml"

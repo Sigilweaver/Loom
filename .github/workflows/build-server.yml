@@ -12,6 +12,10 @@ on:
       sign:
         type: boolean
         default: false
+      retention-days:
+        description: "Days to keep the server artifacts; CI passes 1, releases and manual runs keep 7"
+        type: number
+        default: 7
 
 jobs:
   build-server:
@@ -178,4 +182,5 @@ jobs:
           name: ${{ matrix.artifact-name }}
           path: server/dist/${{ matrix.executable-name }}
           if-no-files-found: error
-          retention-days: 7
+          # Manual runs have no retention-days input, hence the fallback.
+          retention-days: ${{ inputs.retention-days || 7 }}

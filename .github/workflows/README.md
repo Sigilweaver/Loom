@@ -7,8 +7,9 @@ The CI/CD system uses a modular approach with reusable workflows for better main
 ### Workflow Files
 
 #### 1. ci.yml - Continuous Integration
-**Trigger**: Pull requests and pushes on any branch, excluding changes that
-only touch markdown or `docs/**`
+**Trigger**: Pull requests, pushes to `main` and manual runs, excluding
+changes that only touch markdown or `docs/**`. A push to any other branch does
+not start a run; its pull request run covers it, so each update is built once.
 
 **Purpose**: Validates code quality and runs tests
 
@@ -16,8 +17,7 @@ only touch markdown or `docs/**`
 - Detect desktop changes: decides whether the Windows and macOS jobs and the
   installer builds below are needed (they run when `studio/`, `server/`,
   `scripts/build.py`, `scripts/smoke_desktop.py`, `.github/scripts/` or the
-  build and release workflows change). Pushes to a branch skip them and the
-  pull request run covers it, so installers are built once
+  build and release workflows change). A manual run always builds them
 - Studio Tauri crate checks (`cargo fmt --check`, `cargo check`, clippy with
   and without the `bundled-server` feature, `cargo test`). Linux always runs;
   Windows and macOS run when the desktop changed
@@ -34,12 +34,13 @@ only touch markdown or `docs/**`
 **Usage**:
 - Automatically runs on all PRs
 - Blocks merging if tests fail
-- Uploads coverage artifacts
+- Uploads coverage artifacts, and passes `retention-days: 1` to the reusable
+  build workflows so CI artifacts expire after a day (see Artifact Lifecycle)
 
 ---
 
 #### 2. docs.yml - Documentation Site
-**Trigger**: Pull requests and pushes that touch `docs/**`
+**Trigger**: Pull requests, and pushes to `main`, that touch `docs/**`
 
 **Purpose**: Builds the Docusaurus site so a docs-only change still gets a
 build check. `ci.yml` excludes `docs/**`, so without this workflow a broken
@@ -59,9 +60,12 @@ glyphs in source).
 ---
 
 #### 3. build-server.yml - Server Builds (Reusable)
-**Trigger**: Called by other workflows via `workflow_call`
+**Trigger**: Called by other workflows via `workflow_call`, or run by hand
 
 **Purpose**: Build Python server executables for all platforms
+
+**Inputs**: `sign` (sign the Windows and macOS servers; releases set it) and
+`retention-days` (artifact retention, default 7; `ci.yml` passes 1)
 
 **Matrix Strategy**:
 - Linux (ubuntu-latest)
@@ -98,8 +102,9 @@ by hand (Actions > Build Studio > Run workflow)
 **Purpose**: Build the Tauri desktop installers, Full (bundled server sidecar)
 and Client (no server)
 
-**Inputs**: `variant` (`both`, `full` or `client`) and `sign` (sign the Windows
-installer with Azure Trusted Signing; releases set it)
+**Inputs**: `variant` (`both`, `full` or `client`), `sign` (sign the Windows
+installer with Azure Trusted Signing; releases set it) and `retention-days`
+(artifact retention, default 7; `ci.yml` passes 1)
 
 **Matrix Strategy** (per variant):
 - Linux x64: AppImage, deb, rpm
@@ -384,16 +389,30 @@ workflow files for the exact pins. In use:
 
 ### Build Artifacts (Temporary)
 
-**Retention**: 90 days (GitHub default)
+**Retention**:
+- CI runs: 1 day (the shortest GitHub allows) for the `server-*` and
+  `studio-full-*` artifacts, `web-dist` and the coverage artifacts. `ci.yml`
+  passes `retention-days: 1` to `build-server.yml` and `build-studio-tauri.yml`;
+  the rest are set on the upload step.
+- Release runs and manual runs of the build workflows: 7 days, the
+  `retention-days` default. A standalone Full build can take its server
+  artifacts from an earlier Build Server run (`server-run-id`), so start it
+  within 7 days of a manual Build Server run, or within a day of a CI run.
+- `web-dist-zip` (release only) has no setting and keeps the 90-day default.
 
-**Purpose**: Pass build outputs between jobs
+Re-running only the failed Package Studio jobs after the Server artifacts
+expired fails at the download step; re-run the whole workflow instead.
+
+**Purpose**: Pass build outputs between jobs in one run
 
 **Artifacts**:
 - `server-linux`, `server-win`, `server-mac-arm64`, `server-mac-x64`
   (one PyInstaller executable each)
 - `studio-full-{linux-x64,windows-x64,macos-arm64,macos-x64}`
-- `studio-client-{linux-x64,windows-x64,macos-arm64,macos-x64}`
-- `web-dist-zip` (~5MB)
+- `studio-client-{linux-x64,windows-x64,macos-arm64,macos-x64}` (releases and
+  manual runs only; CI builds the Full variant)
+- `web-dist` (CI) and `web-dist-zip` (release, ~5MB)
+- `server-coverage`, `studio-coverage` and `hub-coverage` (CI)
 
 ### Release Assets (Permanent)
 

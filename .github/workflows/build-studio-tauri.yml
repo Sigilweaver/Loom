@@ -28,6 +28,10 @@ on:
       sign:
         type: boolean
         default: false
+      retention-days:
+        description: "Days to keep the installers; CI passes 1, releases and manual runs keep 7"
+        type: number
+        default: 7
 
 # actions: read lets a standalone Full build download server artifacts from
 # another run (server-run-id). Callers must grant it too.
@@ -345,4 +349,5 @@ jobs:
             studio/tauri/target/${{ matrix.target }}/release/bundle/nsis/*.exe
             studio/tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
           if-no-files-found: error
-          retention-days: 7
+          # Manual runs have no retention-days input, hence the fallback.
+          retention-days: ${{ inputs.retention-days || 7 }}
