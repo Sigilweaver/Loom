@@ -31,6 +31,8 @@ Powerful no-code expression builders and an optional AI assistant lower the barr
 
 No artificial limits. No vendor lock-in. No SaaS subscription required. Just you, your data, and infrastructure you control.
 
+If Sigilweaver Loom is useful to you, starring the repo helps other people find it.
+
 ## Why Sigilweaver Loom?
 
 ### Zero Trust, Zero Compromise
