@@ -9,8 +9,10 @@ on:
       - "docs/**"
       - "**/.vscode/**"
       - "**/.github/ISSUE_TEMPLATE/**"
+  # Branches are covered by their pull_request run; pushing them as well ran
+  # every build twice. Pushes to main still run (the release gate needs one).
   push:
-    branches: ["**"]
+    branches: [main]
     paths-ignore:
       - "**/*.md"
       - "docs/**"
@@ -46,14 +48,6 @@ jobs:
         run: |
           set -euo pipefail
           base=""
-          # A push to a branch with an open PR also triggers the pull_request
-          # run; build installers once, in the PR run. Pushes to main still
-          # build them.
-          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" != "refs/heads/main" ]; then
-            echo "Push to a branch; the pull_request run covers the desktop jobs"
-            echo "desktop=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             base="${{ github.event.pull_request.base.sha }}"
           elif [ "${{ github.event_name }}" = "push" ]; then
@@ -137,6 +131,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.desktop == 'true'
     uses: ./.github/workflows/build-server.yml
+    with:
+      retention-days: 1
 
   # Builds the Full installers on every desktop platform and launches each one
   # (scripts/smoke_desktop.py). The Client variant differs only by leaving the
@@ -151,6 +147,7 @@ jobs:
       actions: read
     with:
       variant: full
+      retention-days: 1
 
   test:
     name: Test & Lint
@@ -222,7 +219,7 @@ jobs:
           name: server-coverage
           path: server/coverage.xml
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 1
 
       - name: Upload Studio coverage
         uses: actions/upload-artifact@v7
@@ -231,7 +228,7 @@ jobs:
           name: studio-coverage
           path: studio/coverage/**
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 1
 
       - name: Upload Hub coverage
         uses: actions/upload-artifact@v7
@@ -240,7 +237,7 @@ jobs:
           name: hub-coverage
           path: hub/backend/coverage.xml
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 1
 
   build-studio:
     name: Build Studio Web
@@ -270,7 +267,7 @@ jobs:
           name: web-dist
           path: studio/dist/**
           if-no-files-found: warn
-          retention-days: 7
+          retention-days: 1
 
   # Builds (without pushing) the same Docker images docker-build.yml publishes on
   # release, so a broken Dockerfile fails here instead of on release day.
