@@ -17,7 +17,7 @@ not start a run; its pull request run covers it, so each update is built once.
 - Detect desktop changes: decides whether the Windows and macOS jobs and the
   installer builds below are needed (they run when `studio/`, `server/`,
   `scripts/build.py`, `scripts/smoke_desktop.py`, `.github/scripts/` or the
-  build and release workflows change). A manual run on a branch builds them
+  build and release workflows change). A manual run always builds them
 - Studio Tauri crate checks (`cargo fmt --check`, `cargo check`, clippy with
   and without the `bundled-server` feature, `cargo test`). Linux always runs;
   Windows and macOS run when the desktop changed
@@ -397,7 +397,7 @@ workflow files for the exact pins. In use:
 - Release runs and manual runs of the build workflows: 7 days, the
   `retention-days` default. A standalone Full build can take its server
   artifacts from an earlier Build Server run (`server-run-id`), so start it
-  within 7 days of that run.
+  within 7 days of a manual Build Server run, or within a day of a CI run.
 - `web-dist-zip` (release only) has no setting and keeps the 90-day default.
 
 Re-running only the failed Package Studio jobs after the Server artifacts

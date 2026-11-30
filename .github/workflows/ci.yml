@@ -9,8 +9,8 @@ on:
       - "docs/**"
       - "**/.vscode/**"
       - "**/.github/ISSUE_TEMPLATE/**"
-  # Branches are covered by their pull_request run; pushing them as well ran
-  # every build twice. Pushes to main still run (the release gate needs one).
+  # A branch is covered by its pull_request run, so a branch push does not
+  # start CI. Pushes to main run it; the release gate needs one.
   push:
     branches: [main]
     paths-ignore:
