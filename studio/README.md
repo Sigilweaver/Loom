@@ -64,7 +64,7 @@ Studio needs a backend to execute workflows:
 | **Local Server** | Development, single-user. Connect directly to Server on localhost.       |
 | **Hub**          | Teams, multiple servers. Authenticate with Hub, which routes to servers. |
 
-Configure your connection in **Settings > Connection**.
+Configure your connection in **Settings > Execution**.
 
 ## File Format
 

@@ -22,38 +22,45 @@ Every decision here could be revisited as the project grows.
 
 **What's in the monorepo**:
 - **Server**  -  Python/FastAPI data processing engine
-- **Studio**  -  React/Electron visual workflow designer
+- **Studio**  -  React visual workflow designer with a Tauri desktop shell
 - **Hub**  -  Multi-user orchestration platform (FastAPI backend + React frontend)
 - **Docs**  -  Docusaurus documentation site
-- **Site**  -  Marketing/landing page
 
 These components are tightly integrated. Hub imports Server's workflow execution logic. Studio and Hub share UI patterns and the `.swwf` file format. Docs references code examples from all components. When the workflow schema changes, everything needs to update together.
 
-**Tradeoff**: The monorepo is larger and mixes languages (Python, TypeScript, Rust eventually). Some tooling (like language servers) can get confused. Cloning is heavier.
+**Tradeoff**: The monorepo is larger and mixes languages (Python, TypeScript and Rust for the desktop shell). Some tooling (like language servers) can get confused. Cloning is heavier.
 
 **Result**: One repo, one clone, one version. A single commit can update the workflow schema, the server that executes it, the studio that designs it, the hub that orchestrates it, and the docs that explain it - all atomically. `git checkout v1.0.0` gives you everything you need.
 
 ---
 
-## Why Electron?
+## Why Electron? (superseded)
 
-**Decision**: Use Electron for the desktop shell, with Tauri available as a secondary option.
+**Status**: Superseded by [Tauri is the only desktop shell](#tauri-is-the-only-desktop-shell). Electron is removed in v0.13.0.
 
-**Context**: Electron gets a lot of hate. It's resource-heavy, ships a whole Chromium instance, and has security quirks. Alternatives like Tauri are lighter (~5MB vs ~200MB), and native frameworks (Qt, GTK) are even leaner.
+**Original decision**: Use Electron for the desktop shell, with Tauri as a secondary build target.
 
-**But here's my perspective**:
-- **Cross-platform is hard.** Qt requires C++, GTK is Linux-first, native Swift/WinUI means three codebases.
-- **Iteration speed in Rust is slower.** I know Rust reasonably well, but the gap from "what I want" to "working code" takes longer than TypeScript. For rapid iteration, that matters.
-- **Web technologies are accessible.** The React/TypeScript ecosystem has far more developers than Qt/GTK.
-- **Linux and macOS are underserved.** Most data science GUI tools are Windows-only or web-only. Electron delivers real desktop apps on all platforms with minimal effort.
-- **Bundle size is misleading.** Yes, Electron is ~200MB. But the bundled Python server is *larger* than the entire Electron app. Electron's memory overhead matters more than disk space, and for a data tool loading multi-gigabyte datasets, baseline memory is noise.
-- **Mature ecosystem.** Electron's secure storage (`safeStorage`), auto-update, and distribution tooling are battle-tested.
+**Original reasons**: Electron delivered desktop apps on all three platforms from one TypeScript codebase. Its `safeStorage` encryption and NSIS installer were mature. At the time, Tauri's secure storage was not at parity and its `.msi` installer asked for admin rights even for a per-user install. Studio's platform adapter (`src/platform/`) kept shell-specific code behind one interface, so the shell could be swapped later.
 
-**Why not Tauri (yet)?** Two specific blockers:
-1. **Secure storage maturity.** Electron's `safeStorage` uses OS-level encryption (Keychain, DPAPI, Secret Service) reliably. Tauri's equivalents are improving but not at parity.
-2. **Distribution formats.** Tauri's `.msi` installer triggers admin prompts even when installing to user-space (`AppData`). Electron's NSIS installer handles this correctly.
+---
 
-**Tauri is implemented.** Studio uses a platform abstraction layer (`src/platform/`) that isolates all Electron-specific code behind a `PlatformAdapter` interface. Tauri support exists as a secondary build target - contributors can build and test it today. When the ecosystem gaps close, Tauri will become the primary shell. The architecture is ready; we're waiting on tooling.
+## Tauri is the only desktop shell
+
+**Decision**: Ship Studio as a Tauri app only. There is no Electron build.
+
+**Context**: For several releases Studio had two desktop shells. Both had to be built, tested and kept at parity, and the Tauri crate once went 19 days without compiling because nothing in CI built it (#102). The platform adapter already had a complete Tauri implementation, so removing Electron was mostly deletion.
+
+**Reasons**:
+- **Credentials go to the OS keychain directly.** The Tauri shell stores connection passwords with the `keyring` crate (`studio/tauri/src/commands/credentials.rs`). Electron's `safeStorage` encrypted a blob that `electron-store` then wrote to disk.
+- **A smaller shell.** Tauri uses the system webview instead of shipping Chromium. The bundled Server is still the largest part of a Full build.
+- **A Rust command layer.** Native access is a short list of Tauri commands (settings, files, credentials and the credential proxy in `studio/tauri/src/lib.rs`). File commands only touch paths picked in a native dialog, and the credential proxy injects database credentials on the way to a Server on this computer, so the renderer never holds them.
+- **One instance at a time.** `tauri-plugin-single-instance` focuses the running window when the app is launched again.
+- **The Server stops with the app.** The Full build starts the Server sidecar in its own process group on Linux and macOS and in a job object on Windows (`studio/tauri/src/commands/backend.rs`), so the whole process tree stops together. A Server left behind by a crash or force-quit is stopped on the next launch.
+- **The previous blockers are gone.** Windows builds use a per-user NSIS installer (`installMode: currentUser` in `studio/tauri/tauri.conf.json`), not `.msi`.
+
+**Tradeoff**: Rust is slower to iterate on than TypeScript, and the system webview differs between platforms (WebKitGTK on Linux, WebKit on macOS, WebView2 on Windows), so a rendering bug can show up on one platform only. Settings and saved client connections from the Electron builds were not migrated and have to be entered again.
+
+**Result**: `release.yml` builds Full and Client installers with `build-studio-tauri.yml`, and every build is launched by `scripts/smoke_desktop.py` on Linux, Windows and macOS. See [Packaging](../building/packaging.md).
 
 ---
 
@@ -191,7 +198,7 @@ The `.swwf` extension is arbitrary branding. It's just JSON with a custom extens
 | Decision | Tradeoff | Why It's Worth It |
 |----------|----------|-------------------|
 | Monorepo | Mixed languages, heavier clone | Atomic updates across all components |
-| Electron (Tauri ready) | Large bundle (but smaller than Server) | Mature tooling, Tauri when ecosystem catches up |
+| Tauri desktop shell | Rust command layer, per-platform webviews | OS keychain, smaller shell, one shell to maintain |
 | Python Server | Slower than compiled | Fastest iteration, unmatched data ecosystem |
 | Polars | Smaller community | Lazy eval, speed, memory efficiency |
 | Studio/Server split | HTTP overhead | Security, debuggability, Hub flexibility |

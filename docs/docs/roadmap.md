@@ -17,7 +17,7 @@ Loom is **pre-1.0**. There has been no stable release yet, so expect breaking ch
 | ----------------- | ---------- | ------------------------------------------------------------------------------------------ |
 | Studio            | Beta       | 13 tools, tabs, undo/redo, themes, data preview and profiling, optional AI assistant.      |
 | Server            | Beta       | Lazy Polars execution, disk caching of blocking tools, Python code export, Hub integration. |
-| Desktop apps      | Beta       | Releases ship Electron builds in a Full (bundled Server) and a Client variant, plus a web build. Tauri builds exist but are not part of the release yet. Windows builds are code signed. macOS builds are not notarized and target x64. |
+| Desktop apps      | Beta       | Tauri installers in a Full (bundled Server) and a Client variant: AppImage, deb and rpm for Linux, an NSIS installer for Windows, and a DMG each for Apple silicon and Intel Macs. Plus a web build. Release builds are signed on Windows and signed and notarized on macOS. v0.13.0, not yet released, is the first release built this way; v0.12.0 shipped Electron builds. |
 | Docker deployment | Beta       | Compose files for Hub, Server and PostgreSQL with secret handling. Images are amd64 only.  |
 | Hub               | Open beta  | Users, roles, groups, shared connections, scheduling, audit log. See [Hub Open Beta](./admin/hub-beta.md) for the current limitations. |
 
@@ -50,21 +50,20 @@ These are directions, roughly grouped. They are not ordered and not scheduled.
 - More native database connectors
 - More tools. Ideas include fuzzy join, network clustering and a Python code tool. None of these has been designed yet.
 - Cloud storage sources (S3, GCS, Azure Blob)
-- Native ARM64 builds
+- ARM64 builds for Linux and Windows, and arm64 Docker images
 
 ### Hub
 
 Hub is in open beta. The gaps that matter most:
 
 - Supported multi-replica deployment. Executions and schedules are already queued and claimed through PostgreSQL; live execution events still need a shared broker, and the default in-memory token store must be replaced.
-- A working Settings page in the admin area (it is a placeholder today)
+- A Settings page in the admin area. Hub is configured through environment variables today
 - Per-user API tokens for automation
 - OIDC and single sign-on
 - Notifications (email and webhooks) for execution status
 
 ### Platform and release
 
-- Notarized macOS builds
 - Helm charts and a Kubernetes deployment guide
 - Broader testing on macOS and on Linux with X11
 

@@ -13,7 +13,7 @@ Downloads are on the [downloads page](https://sigilweaver.app/loom/downloads). E
 
 | Variant                | What you get                                                  | Use it when                                         |
 | ---------------------- | ------------------------------------------------------------- | --------------------------------------------------- |
-| **Full** desktop app   | Studio plus a bundled Server. Installers for Windows, macOS and Linux (AppImage, Snap). | You work on your own machine. Start here.           |
+| **Full** desktop app   | Studio plus a bundled Server. Installers for Windows (NSIS), macOS (DMG for Apple silicon or Intel) and Linux (AppImage, deb, rpm). | You work on your own machine. Start here.           |
 | **Client** desktop app | Studio only. It connects to a Server or Hub that you run.     | Your team already runs a Server or Hub.             |
 | **Web** build          | Static files that you host yourself.                          | You want Studio in a browser. You also need a Server. |
 

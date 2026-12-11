@@ -23,22 +23,22 @@ The release workflow builds only when the tag is a semver tag (`vMAJOR.MINOR.PAT
 
 Pushing a `v*` tag runs `release.yml`:
 
-1. **Server**: PyInstaller binaries for Linux, Windows and macOS.
-2. **Studio Full**: Electron apps with the bundled Server (AppImage and Snap, NSIS installer and portable exe, DMG).
-3. **Studio Client**: Electron apps without a Server.
+1. **Server**: PyInstaller executables for Linux, Windows, macOS on Apple silicon and macOS on Intel (`build-server.yml`). They are bundled into the Full installers, not attached to the release on their own.
+2. **Studio Full**: Tauri installers with the bundled Server (`build-studio-tauri.yml`): AppImage, deb and rpm for Linux, an NSIS installer for Windows, and a DMG each for Apple silicon and Intel Macs.
+3. **Studio Client**: the same installers without a Server.
 4. **Web**: a zip of the static Studio build.
 5. **Draft release**: renames the artifacts, writes `SHA256SUMS.txt` and attaches everything to a **draft** GitHub Release. Nothing is public yet.
 
 Review the draft's assets and notes, then publish it in the GitHub UI. Publishing triggers two workflows:
 
 - `mirror-release.yml` mirrors the assets and download manifests to Cloudflare R2 (`download.sigilweaver.app`). You can also run it by hand with a tag to re-mirror a published release.
-- `docker-build.yml` builds the Hub and Server Docker images.
+- `docker-build.yml` builds the Hub and Server Docker images for linux/amd64 and pushes them to `ghcr.io`.
 
 A pre-release is mirrored to its versioned path only. It never updates the stable download index or the `latest` Docker tag.
 
-Windows executables are signed with Azure Trusted Signing. macOS builds are not notarized.
+Release builds are signed. Windows installers, app executables and the Server sidecar are signed with Azure Artifact Signing. macOS apps are signed with a Developer ID certificate, notarized and stapled. Linux packages are not signed. See [Packaging](./packaging.md#code-signing).
 
-Tauri builds come from the manually triggered `build-studio-tauri.yml` and are not part of the release yet.
+Every Studio build is launched by `scripts/smoke_desktop.py` on its platform before it is uploaded.
 
 ## Checking a release
 
@@ -59,5 +59,5 @@ Versioned assets are kept. To roll back, publish a fixed version and update the 
 - [ ] Tag pushed from `main`, and its commit has a passing CI run
 - [ ] Draft release has all artifacts and `SHA256SUMS.txt`
 - [ ] Draft published (this starts the R2 mirror and Docker builds)
-- [ ] Windows installer launches
+- [ ] Installers launch on Linux, Windows and macOS
 - [ ] R2 mirror and Docker images published

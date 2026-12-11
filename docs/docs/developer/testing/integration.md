@@ -206,15 +206,13 @@ Some things are hard to automate. Manual testing checklist:
 - [ ] Save/load workflow works
 - [ ] Tab switching preserves state
 
-## Electron Integration
+## Desktop App
 
-Testing the Electron shell requires manual verification:
+`scripts/smoke_desktop.py` checks that a built Tauri app starts, stops cleanly, recovers after a force-quit and refuses a second instance. CI runs it on Linux, Windows and macOS (see [Packaging](../building/packaging.md#testing-a-build)). The rest needs a person:
 
-- [ ] Backend starts automatically in production build
 - [ ] File dialogs work (open, save)
-- [ ] Menu items trigger correct actions
-- [ ] Window state persists (size, position)
-- [ ] App quits cleanly
+- [ ] A client database connection can be created, tested and used in a workflow
+- [ ] A workflow reads a file, runs and writes its output
 
 ## CI Integration
 

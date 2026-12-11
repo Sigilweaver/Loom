@@ -54,7 +54,7 @@ That's it. The dev script handles dependency installation, database setup, and l
 ./scripts/dev.py --server           # Server only (port 25811)
 ./scripts/dev.py --studio           # Studio only (port 25810)
 ./scripts/dev.py --hub              # Hub only (backend: 25802, frontend: 25803)
-./scripts/dev.py --studio-tauri     # Full stack + Tauri desktop app
+./scripts/dev.py --studio-tauri     # Studio as the Tauri desktop app (add --server for a Server)
 ```
 
 ---
