@@ -184,6 +184,15 @@ const tauriBackendOps: BackendOperations = {
       return { state: 'external' };
     }
   },
+
+  async retry() {
+    try {
+      await tauriInvoke<void>('retry_backend');
+    } catch (error) {
+      // An older shell without the command: the next status() still answers.
+      console.warn('[Platform/Tauri] retry_backend failed:', error);
+    }
+  },
 };
 
 // =============================================================================

@@ -5,13 +5,15 @@
  * start can take a while: the server unpacks, the disk cache is cold,
  * antivirus scans it) this shows a "starting" screen instead of a blank or
  * frozen window. When the shell runs no Server (browser build, Client build,
- * development) it renders the app straight away.
+ * development) it renders the app straight away. When the Server could not
+ * start it says why, shows the Server's last output, and offers Retry.
  */
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { Loader2 } from 'lucide-react';
 import { platform, type BackendStatus } from '@platform';
 import { setShellServerUrl } from '@api/serverUrl';
+import { Button } from '../ui';
 
 /** How often the shell is asked while the Server starts. */
 export const STATUS_POLL_MS = 250;
@@ -23,6 +25,8 @@ interface ServerStartupGateProps {
 export function ServerStartupGate({ children }: ServerStartupGateProps) {
   const [status, setStatus] = useState<BackendStatus | null>(null);
   const [seconds, setSeconds] = useState(0);
+  // Each start (the first, then each Retry) polls the shell afresh.
+  const [round, setRound] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -43,7 +47,14 @@ export function ServerStartupGate({ children }: ServerStartupGateProps) {
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, []);
+  }, [round]);
+
+  const retry = async () => {
+    setStatus({ state: 'starting' });
+    setSeconds(0);
+    await platform.backend.retry();
+    setRound((r) => r + 1);
+  };
 
   const starting = status?.state === 'starting';
   useEffect(() => {
@@ -74,12 +85,7 @@ export function ServerStartupGate({ children }: ServerStartupGateProps) {
   }
 
   if (status.state === 'failed') {
-    return (
-      <StartupScreen>
-        <h1 className="text-base font-medium text-theme-text-primary">The Loom server could not start</h1>
-        <p className="mt-3 text-sm text-theme-text-secondary whitespace-pre-wrap">{status.message}</p>
-      </StartupScreen>
-    );
+    return <StartupFailure message={status.message} output={status.output ?? []} onRetry={retry} />;
   }
 
   return <>{children}</>;
@@ -96,5 +102,60 @@ function StartupScreen({ children, busy = false }: { children: ReactNode; busy?:
         {children}
       </div>
     </main>
+  );
+}
+
+type CopyState = 'idle' | 'copied' | 'failed';
+
+function StartupFailure({
+  message,
+  output,
+  onRetry,
+}: {
+  message: string;
+  output: string[];
+  onRetry: () => void;
+}) {
+  const [copy, setCopy] = useState<CopyState>('idle');
+
+  const copyDetails = async () => {
+    const details = output.length > 0 ? `${message}\n\nServer output:\n${output.join('\n')}` : message;
+    try {
+      await navigator.clipboard.writeText(details);
+      setCopy('copied');
+    } catch {
+      setCopy('failed');
+    }
+  };
+
+  return (
+    <StartupScreen>
+      <h1 className="text-base font-medium text-theme-text-primary">The Loom server could not start</h1>
+      <p className="mt-3 text-sm text-theme-text-secondary whitespace-pre-wrap">{message}</p>
+      {output.length > 0 && (
+        <details className="mt-3">
+          <summary className="cursor-pointer text-sm text-theme-text-secondary">
+            Server output ({output.length} {output.length === 1 ? 'line' : 'lines'})
+          </summary>
+          <pre
+            className="mt-2 max-h-64 overflow-auto rounded border border-theme-border-primary bg-theme-surface-page p-2 text-xs text-theme-text-secondary whitespace-pre-wrap select-text"
+            aria-label="Server output"
+          >
+            {output.join('\n')}
+          </pre>
+        </details>
+      )}
+      <div className="mt-4 flex items-center gap-2">
+        <Button variant="primary" onClick={onRetry}>
+          Retry
+        </Button>
+        <Button onClick={() => void copyDetails()}>{copy === 'copied' ? 'Copied' : 'Copy details'}</Button>
+      </div>
+      {copy === 'failed' && (
+        <p className="mt-2 text-xs text-theme-text-tertiary" role="status">
+          Could not copy. Select the text above instead.
+        </p>
+      )}
+    </StartupScreen>
   );
 }

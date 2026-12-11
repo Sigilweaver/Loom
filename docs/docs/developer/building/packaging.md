@@ -103,7 +103,7 @@ The smoke test does not exercise the UI. Before a release, also open a CSV file,
 
 **`Server executable not found`.** Build the Server first (`./scripts/build.py --server-only`), or run a Full build without `--studio-only`.
 
-**The app shows "Failed to start the backend server".** The sidecar is missing or did not answer within 45 seconds. Run the app from a terminal: the shell prints the Server's output and its own `[Backend]` log lines.
+**The app shows "The Loom server could not start".** The sidecar is missing, exited early, or did not answer within 45 seconds. The screen gives the reason and, under **Server output**, the Server's last 200 lines; **Copy details** copies both, and **Retry** stops any leftover Server and starts it again. For the shell's own `[Backend]` log lines as well, run the app from a terminal.
 
 **`hdiutil` fails with "Resource busy" on macOS.** `build.py` already retries the macOS build up to three times. If it still fails, run it again.
 

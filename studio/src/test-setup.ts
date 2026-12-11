@@ -64,6 +64,7 @@ export const mockPlatformFiles = {
 
 export const mockPlatformBackend = {
   status: vi.fn().mockResolvedValue({ state: 'external' }),
+  retry: vi.fn().mockResolvedValue(undefined),
 };
 
 export const mockPlatformWindow = {

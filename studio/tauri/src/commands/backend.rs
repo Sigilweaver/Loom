@@ -31,7 +31,7 @@
 //! listener) to stop the leftover server, but only ever a process that is
 //! named `loom-server`, and never while another instance of the app is alive.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
@@ -82,6 +82,10 @@ const HEALTH_PROBE_TIMEOUT: Duration = Duration::from_secs(2);
 /// Longest the server may take to become healthy.
 const STARTUP_DEADLINE: Duration = Duration::from_secs(45);
 
+/// How many of the server's latest output lines are kept, to show with a
+/// failed start.
+const OUTPUT_LINES_KEPT: usize = 200;
+
 /// Whether this build bundles the server. `true` only for Full builds
 /// compiled with `--features bundled-server`.
 pub(crate) const HAS_BUNDLED_SERVER: bool = cfg!(feature = "bundled-server");
@@ -104,8 +108,12 @@ pub enum BackendStatus {
     Starting,
     /// The bundled server is up at `url` (no trailing slash, no `/api`).
     Ready { url: String },
-    /// The bundled server could not start.
-    Failed { message: String },
+    /// The bundled server could not start. `output` holds the server's last
+    /// output lines (at most [`OUTPUT_LINES_KEPT`]), oldest first.
+    Failed {
+        message: String,
+        output: Vec<String>,
+    },
     /// This shell runs no server (dev, Client build, or autoStart off): use
     /// the configured Server.
     External,
@@ -121,6 +129,10 @@ pub struct BackendManager {
     /// Port of the server this shell launched (or is launching).
     port: AtomicU16,
     status: Mutex<BackendStatus>,
+    /// The latest output lines of the server being started or run.
+    output: Mutex<VecDeque<String>>,
+    /// True while a start (the first or a retry) is under way.
+    starting: AtomicBool,
 }
 
 impl Default for BackendManager {
@@ -130,6 +142,8 @@ impl Default for BackendManager {
             owned: AtomicBool::new(false),
             port: AtomicU16::new(BACKEND_PORT),
             status: Mutex::new(BackendStatus::Starting),
+            output: Mutex::new(VecDeque::new()),
+            starting: AtomicBool::new(false),
         }
     }
 }
@@ -183,6 +197,44 @@ impl BackendManager {
             .clone()
     }
 
+    fn record_output(&self, line: String) {
+        let mut output = self
+            .output
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if output.len() == OUTPUT_LINES_KEPT {
+            output.pop_front();
+        }
+        output.push_back(line);
+    }
+
+    fn clear_output(&self) {
+        self.output
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clear();
+    }
+
+    fn output(&self) -> Vec<String> {
+        self.output
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .iter()
+            .cloned()
+            .collect()
+    }
+
+    /// Claim the right to start the server. False while a start is under way.
+    fn begin_start(&self) -> bool {
+        self.starting
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_ok()
+    }
+
+    fn end_start(&self) {
+        self.starting.store(false, Ordering::SeqCst);
+    }
+
     fn set_status(&self, status: BackendStatus) {
         *self
             .status
@@ -227,21 +279,48 @@ pub async fn start_backend(app: &AppHandle) -> Result<(), String> {
         return Ok(());
     }
 
-    manager.set_status(BackendStatus::Starting);
-    match spawn_and_wait(app).await {
-        Ok(port) => {
-            manager.set_status(BackendStatus::Ready {
-                url: format!("http://localhost:{port}"),
-            });
-            Ok(())
-        }
-        Err(message) => {
-            manager.set_status(BackendStatus::Failed {
-                message: message.clone(),
-            });
-            Err(message)
-        }
+    if !manager.begin_start() {
+        return Err("The server is already starting".to_string());
     }
+    manager.set_status(BackendStatus::Starting);
+    manager.clear_output();
+    let result = spawn_and_wait(app).await;
+    match &result {
+        Ok(port) => manager.set_status(BackendStatus::Ready {
+            url: format!("http://localhost:{port}"),
+        }),
+        Err(message) => manager.set_status(BackendStatus::Failed {
+            message: message.clone(),
+            output: manager.output(),
+        }),
+    }
+    manager.end_start();
+    result.map(|_| ())
+}
+
+/// Start the bundled server again after a failed start, from the failure
+/// screen. Does nothing unless the last start failed. Returns at once: the
+/// renderer follows the new start through [`backend_status`].
+#[tauri::command]
+pub fn retry_backend(app: AppHandle) {
+    let manager = app.state::<BackendManager>();
+    if !matches!(manager.status(), BackendStatus::Failed { .. }) {
+        return;
+    }
+    // Show "starting" straight away; the stop below can take a few seconds.
+    manager.set_status(BackendStatus::Starting);
+    tauri::async_runtime::spawn(async move {
+        // A start that timed out can leave its server running: stop it first.
+        let stopper = app.clone();
+        if let Err(e) =
+            tauri::async_runtime::spawn_blocking(move || stop_running(&stopper, false)).await
+        {
+            eprintln!("[Backend] Could not stop the earlier server before retrying: {e}");
+        }
+        if let Err(e) = start_backend(&app).await {
+            eprintln!("[Backend] Retry failed: {e}");
+        }
+    });
 }
 
 /// Path of the bundled server: next to the app executable.
@@ -310,12 +389,23 @@ fn spawn_server(
 }
 
 /// Forward a server output stream to the log.
-fn pump_output<R: tokio::io::AsyncRead + Unpin + Send + 'static>(stream: &'static str, reader: R) {
+fn pump_output<R: tokio::io::AsyncRead + Unpin + Send + 'static>(
+    app: AppHandle,
+    stream: &'static str,
+    reader: R,
+) {
     tauri::async_runtime::spawn(async move {
         let mut lines = BufReader::new(reader).lines();
         loop {
             match lines.next_line().await {
-                Ok(Some(line)) => log_server_line(stream, line.as_bytes()),
+                Ok(Some(line)) => {
+                    log_server_line(stream, line.as_bytes());
+                    let line = line.trim_end();
+                    if !line.is_empty() {
+                        app.state::<BackendManager>()
+                            .record_output(line.to_string());
+                    }
+                }
                 Ok(None) => break,
                 Err(e) => {
                     eprintln!("[Backend] Lost the server's {stream}: {e}");
@@ -372,10 +462,10 @@ async fn spawn_and_wait(app: &AppHandle) -> Result<u16, String> {
     app.state::<BackendManager>().set(running);
 
     if let Some(out) = child.stdout.take() {
-        pump_output("stdout", out);
+        pump_output(app.clone(), "stdout", out);
     }
     if let Some(err) = child.stderr.take() {
-        pump_output("stderr", err);
+        pump_output(app.clone(), "stderr", err);
     }
 
     // Reap the bootloader when it exits and flag it, so the readiness loop can
@@ -431,6 +521,13 @@ async fn spawn_and_wait(app: &AppHandle) -> Result<u16, String> {
 /// port is actually free, so a server that could not be stopped is still found
 /// by the next launch.
 pub fn stop_backend(app: &AppHandle) {
+    stop_running(app, true);
+}
+
+/// Stop the server's process tree, if one is recorded. On app exit the window
+/// is hidden first (`hide_window`) so the wait does not look like a frozen
+/// app; before a retry it stays up, showing the starting screen.
+fn stop_running(app: &AppHandle, hide_window: bool) {
     let manager = app.state::<BackendManager>();
     manager.set_owned(false);
     let Some(running) = manager.take() else {
@@ -438,10 +535,11 @@ pub fn stop_backend(app: &AppHandle) {
         return;
     };
 
-    // Hide the window so the wait below does not look like a frozen app.
-    if let Some(window) = app.get_webview_window("main") {
-        if let Err(e) = window.hide() {
-            eprintln!("[Backend] Could not hide the window during shutdown: {e}");
+    if hide_window {
+        if let Some(window) = app.get_webview_window("main") {
+            if let Err(e) = window.hide() {
+                eprintln!("[Backend] Could not hide the window during shutdown: {e}");
+            }
         }
     }
 
@@ -829,14 +927,41 @@ mod tests {
         );
         assert_eq!(
             json(BackendStatus::Failed {
-                message: "boom".into()
+                message: "boom".into(),
+                output: vec!["Traceback".into()]
             }),
-            serde_json::json!({ "state": "failed", "message": "boom" })
+            serde_json::json!({ "state": "failed", "message": "boom", "output": ["Traceback"] })
         );
         assert_eq!(
             json(BackendStatus::External),
             serde_json::json!({ "state": "external" })
         );
+    }
+
+    #[test]
+    fn keeps_only_the_latest_output_lines() {
+        let manager = BackendManager::default();
+        for i in 0..OUTPUT_LINES_KEPT + 5 {
+            manager.record_output(format!("line {i}"));
+        }
+        let output = manager.output();
+        assert_eq!(output.len(), OUTPUT_LINES_KEPT);
+        assert_eq!(output.first().map(String::as_str), Some("line 5"));
+        assert_eq!(
+            output.last().cloned(),
+            Some(format!("line {}", OUTPUT_LINES_KEPT + 4))
+        );
+        manager.clear_output();
+        assert!(manager.output().is_empty());
+    }
+
+    #[test]
+    fn only_one_start_at_a_time() {
+        let manager = BackendManager::default();
+        assert!(manager.begin_start());
+        assert!(!manager.begin_start());
+        manager.end_start();
+        assert!(manager.begin_start());
     }
 
     #[test]

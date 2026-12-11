@@ -103,11 +103,17 @@ export interface SettingsOperations {
 export type BackendStatus =
   | { state: 'starting' }
   | { state: 'ready'; url: string }
-  | { state: 'failed'; message: string }
+  | { state: 'failed'; message: string; output?: string[] }
   | { state: 'external' };
 
 export interface BackendOperations {
   status(): Promise<BackendStatus>;
+  /**
+   * Start the bundled Server again after a failed start. Returns at once;
+   * follow the new start with status(). Does nothing when the shell runs no
+   * Server or the last start did not fail.
+   */
+  retry(): Promise<void>;
 }
 
 // =============================================================================
