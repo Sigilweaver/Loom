@@ -22,13 +22,14 @@ Flags for both scripts are in `scripts/README.md`.
 
 | Mode | Command | Use it for |
 | ---- | ------- | ---------- |
-| Studio in the browser | `NO_ELECTRON=1 bun run dev` in `studio/` | Fast UI iteration and easy debugging |
-| Studio in Electron | `bun run dev:electron` in `studio/` | Desktop-only features: native dialogs, credential storage |
-| Studio in Tauri | `bun run dev:tauri` in `studio/` | The Tauri shell |
+| Studio in the browser | `bun run dev` in `studio/` | Fast UI iteration and easy debugging |
+| Studio in Tauri | `./scripts/dev.py --studio-tauri`, or `bun run dev` and then `bun run dev:tauri` in `studio/` | Desktop-only features: native dialogs, credential storage, the Rust shell |
 | Server only | `AUTH_MODE=disabled uv run uvicorn app.main:app --reload` in `server/` | API work. Swagger UI is at http://localhost:25811/docs |
 | Hub | `./scripts/dev.py --hub` | Hub backend and frontend |
 
-The Vite dev server reloads on `.ts`, `.tsx` and `.css` changes. Uvicorn reloads on `.py` changes. Changes to `studio/electron/main.ts` need an Electron restart, because hot reload only covers the renderer.
+The Vite dev server reloads on `.ts`, `.tsx` and `.css` changes. Uvicorn reloads on `.py` changes. `bun run dev:tauri` runs `tauri dev`, which loads the Vite dev server at http://localhost:25810 but does not start it, so start Vite first. `tauri dev` rebuilds and restarts the window when Rust files under `studio/tauri/` change.
+
+A development Tauri window never starts a Server, even with the `bundled-server` feature. Run one with `./scripts/dev.py --server` or by hand.
 
 ## Common tasks
 
@@ -113,7 +114,7 @@ The aliases are `@api`, `@components`, `@contexts`, `@data`, `@domain`, `@hooks`
 
 ### Platform code
 
-Anything that differs between Electron, Tauri and the browser lives behind the adapter in `studio/src/platform/`. Do not call `window.electronAPI` from components.
+Anything that differs between the Tauri shell and the browser lives behind the adapter in `studio/src/platform/`. Do not call Tauri's `invoke` from components; go through `platform` from `@platform`.
 
 ## Editor setup
 

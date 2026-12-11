@@ -763,11 +763,7 @@ Clear cached function list.
 
 ## AI
 
-Reverse proxy for LLM provider API calls. Solves CORS restrictions when Studio runs in web mode. Supports streaming SSE for progressive token display.
-
-:::note
-In Electron mode, Studio calls LLM providers directly. These proxy endpoints are used when Studio runs in a browser.
-:::
+Reverse proxy for LLM provider API calls. Studio sends every AI request through these endpoints, in the desktop app and in the browser, which avoids CORS restrictions. Supports streaming SSE for progressive token display.
 
 Supported providers: `openai`, `anthropic`, `google`, `mistral`, `openai-compatible`.
 

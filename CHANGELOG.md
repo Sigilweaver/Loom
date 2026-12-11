@@ -153,6 +153,17 @@ and documentation checked against the code.
 - Unused Studio desktop-menu plumbing (`platform.menu`, `MenuOperations`) and a duplicated canvas style block
 - Hub frontend `window.confirm`/`alert` usage, hand-rolled popups and unused barrel files
 
+### Known issues
+
+- **Hub runs as one process** - Executions and schedules are safe across processes, but live execution events use an in-process broker, so more than one Hub replica is not supported yet. Set `TOKEN_STORE_BACKEND=postgres` if you run more than one process anyway
+- **Interrupted executions are not resumed** - A run that was already sent to a Server and whose Hub process stopped is marked failed as interrupted once its lease expires; it is not retried
+- **Hub cancel does not stop the Server** - Cancelling a running execution stops Hub waiting for it. The Server has no cancel endpoint, so the work keeps running there and its result is discarded
+- **No artifact volume in the compose files** - `docker/docker-compose.yml` mounts workflow storage only. The Hub container's root filesystem is read-only, so point `ARTIFACT_STORAGE_PATH` at a mounted volume to keep execution artifacts
+- **Docker images are amd64 only** - `docker-build.yml` builds `linux/amd64` images
+- **Credential isolation in Studio is partial** - Client database credentials stay in the desktop shell, but AI provider keys are kept in the webview's `localStorage` and a remembered Hub session token in the settings file, not in the OS keychain
+- **Studio cannot open or save Hub workflows** - Workflows are uploaded and managed in the Hub web app
+- **Local AI models are refused by default** - The Server's AI proxy blocks loopback and private addresses unless `AI_ALLOWED_PRIVATE_UPSTREAMS` lists them, and the desktop app has no setting for its bundled Server
+
 ## [v0.12.0] - 2026-06-06
 
 ### Added

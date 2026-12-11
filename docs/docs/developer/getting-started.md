@@ -14,7 +14,8 @@ Set up a development environment and run Studio, Server and Hub from source.
 | [uv](https://docs.astral.sh/uv/) | current | Python environments for Server and Hub |
 | Python | 3.13 for the Server (pinned in `server/.python-version` and `requires-python`; uv fetches it for you). The Hub backend supports 3.11 or newer | Server and Hub backend |
 | [Bun](https://bun.sh) | current | JavaScript dependencies and scripts for Studio, Hub frontend and docs |
-| Node.js | 22 (pinned in `.nvmrc` and `.node-version`; Studio and the Hub frontend need ^22.22.2, ^24.15.0 or >=26) | Toolchain that Vite, Electron and Docusaurus run on |
+| Node.js | 22 (pinned in `.nvmrc` and `.node-version`; Studio and the Hub frontend need ^22.22.2, ^24.15.0 or >=26) | Toolchain that Vite and Docusaurus run on |
+| [Rust](https://rustup.rs) | stable | Only for the Tauri desktop app (`--studio-tauri`, `bun run dev:tauri`, `scripts/build.py`) |
 | Git | any | |
 | Docker | optional | PostgreSQL for Hub development, and the Docker stacks |
 
@@ -68,8 +69,7 @@ Pick what to run:
 ./scripts/dev.py --studio            # Studio only, in the browser
 ./scripts/dev.py --hub               # Hub backend and frontend
 ./scripts/dev.py --docs              # Documentation site
-./scripts/dev.py --studio-electron   # everything, plus the Electron desktop app
-./scripts/dev.py --studio-tauri      # everything, plus the Tauri desktop app
+./scripts/dev.py --studio-tauri      # Studio as the Tauri desktop app (add --server for a Server)
 ./scripts/dev.py --install           # install dependencies, then exit
 ```
 
@@ -104,12 +104,11 @@ AUTH_MODE=disabled uv run uvicorn app.main:app --reload --port 25811
 # Studio (second terminal)
 cd studio
 bun install
-NO_ELECTRON=1 bun run dev   # browser only, http://localhost:25810
-bun run dev:electron        # Vite plus an Electron window
-bun run dev:tauri           # Vite plus a Tauri window (needs the Rust toolchain)
+bun run dev                 # browser, http://localhost:25810
+bun run dev:tauri           # third terminal: a Tauri window on the running Vite server (needs Rust)
 ```
 
-Plain `bun run dev` also opens an Electron window when a display is available. Set `NO_ELECTRON=1` to stay in the browser.
+`bun run dev:tauri` does not start Vite. Keep `bun run dev` running.
 
 `AUTH_MODE=disabled` lets you call the Server API without a token. The default is `ephemeral`, which requires a bearer token that the Server prints once at startup.
 
@@ -160,9 +159,8 @@ Loom/
 |-- server/        Python: FastAPI + Polars (Server)
 |   |-- app/       api/, domain/, middleware/, utils/
 |   `-- tests/
-|-- studio/        TypeScript: React + Vite, Electron and Tauri shells
+|-- studio/        TypeScript: React + Vite, with a Tauri desktop shell
 |   |-- src/       components/, state/, domain/, api/, platform/, ai/, data/
-|   |-- electron/  Electron main and preload
 |   `-- tauri/     Tauri (Rust) shell
 |-- hub/           Hub
 |   |-- backend/   FastAPI + PostgreSQL + Alembic
@@ -185,6 +183,6 @@ Read the [Architecture Overview](./architecture/overview.md) next.
 
 **Hub cannot connect to PostgreSQL.** Start it with `docker compose -f hub/docker-compose.yml up -d postgres` and check that port 25801 is free.
 
-**Electron window is blank.** Check the terminal that runs Vite for build errors. The window loads from the Vite dev server.
+**Tauri window is blank.** Check that `bun run dev` is running and the terminal that runs Vite shows no build errors. The window loads from the Vite dev server at http://localhost:25810.
 
 **Tests fail on Windows.** Fix line endings: `git config --global core.autocrlf input`, then `git checkout -- .`.

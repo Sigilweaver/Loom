@@ -24,7 +24,7 @@ This is a living document. Things get fixed, new issues appear. Check [GitHub Is
 
 **SmartScreen warnings on install**
 
-- **Status**: Release builds are signed with Azure Trusted Signing. A new release can still trigger SmartScreen until it builds reputation.
+- **Status**: Release builds are signed with Azure Artifact Signing. A new release can still trigger SmartScreen until it builds reputation.
 - **Workaround**: Click "More info" then "Run anyway"
 
 **Path length limits**
@@ -35,17 +35,14 @@ This is a living document. Things get fixed, new issues appear. Check [GitHub Is
 
 ### macOS
 
-**Gatekeeper/notarization**
+**Gatekeeper and builds you make yourself**
 
-- **Issue**: macOS blocks apps from "unidentified developers"
-- **Root cause**: No Apple Developer certificate yet
-- **Workaround**: Right-click -> Open -> Open anyway
-- **Future**: Notarization is on the roadmap
+- **Status**: Release builds are signed with a Developer ID certificate, notarized and stapled by CI. Builds you make locally with `scripts/build.py` are not.
+- **Workaround**: For a local build, right-click the app, choose Open, then Open again
 
-**Apple Silicon (M1/M2/M3)**
+**Apple silicon and Intel**
 
-- **Status**: Release builds target x64 only. They run on Apple Silicon through Rosetta 2.
-- **Notes**: Report issues if you encounter them
+- **Status**: Releases include a separate DMG for Apple silicon (arm64) and for Intel (x64) Macs
 
 ---
 
@@ -103,22 +100,21 @@ This is a living document. Things get fixed, new issues appear. Check [GitHub Is
 
 **Memory usage**
 
-- **Issue**: Electron + Chromium + bundled Python can use significant RAM
-- **Typical**: 500MB-1GB for normal use
-- **Peak**: Can spike higher during large data operations
-- **Notes**: This is the Electron tax. Desktop apps have memory to spare.
+- **Issue**: The bundled Server is a full Python process with Polars, so the Full desktop app uses noticeably more memory than the window alone
+- **Peak**: Memory use follows the data. Large joins, sorts and other blocking tools can use a lot of it
+- **Notes**: The Client build runs no Server, so its memory use is the system webview's
 
 ---
 
-## Browser Mode (Development Only)
+## Browser Mode
 
-The app can run in a browser for frontend development, but with limitations:
+Studio also runs in a browser (the web build and `bun run dev`), with limitations:
 
 **No native file access**
 
 - **Issue**: Browser security prevents reading/writing local files
 - **Workaround**: File picker works, but paths may not resolve correctly
-- **Notes**: Use Electron mode for actual workflows
+- **Notes**: Use the desktop app for local files
 
 **No backend bundling**
 
@@ -136,7 +132,7 @@ When reporting issues:
 3. **Steps to reproduce**: What exactly you did
 4. **Expected vs actual**: What should have happened vs what did
 5. **Workflow file**: If relevant, attach (sanitize sensitive data first)
-6. **Logs**: Check DevTools console (Ctrl+Shift+I)
+6. **Logs**: Start the desktop app from a terminal and copy its output. Studio's **Network Logs** tab shows requests to the Server
 
 Good bug reports get fixed faster.
 

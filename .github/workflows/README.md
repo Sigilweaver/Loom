@@ -103,7 +103,8 @@ by hand (Actions > Build Studio > Run workflow)
 and Client (no server)
 
 **Inputs**: `variant` (`both`, `full` or `client`), `sign` (sign the Windows
-installer with Azure Trusted Signing; releases set it) and `retention-days`
+builds with Azure Artifact Signing and sign and notarize the macOS builds;
+releases set it) and `retention-days`
 (artifact retention, default 7; `ci.yml` passes 1)
 
 **Matrix Strategy** (per variant):
@@ -205,11 +206,12 @@ gh workflow run build-web.yml
 ```
 validate-tag-on-main
     |
-    +-- build-server
+    +-- build-server (build-server.yml)
     |       |
-    |       +-- build-studio (Full and Client; Full needs the server)
+    |       +-- build-studio (build-studio-tauri.yml: Full and Client;
+    |                         Full needs the server)
     |
-    +-- build-web (parallel)
+    +-- build-web (build-web.yml, parallel)
     |
     +-- publish-assets (waits for all)
 ```
@@ -381,7 +383,8 @@ workflow files for the exact pins. In use:
   `docker/build-push-action` - Container images (pinned by commit SHA)
 - `dtolnay/rust-toolchain`, `swatinem/rust-cache`, `taiki-e/install-action` -
   Rust builds and `cargo audit`
-- `azure/trusted-signing-action` - Windows code signing
+- Windows code signing uses the `ArtifactSigning` PowerShell module from
+  PSGallery through `scripts/sign-windows.ps1`, not an action
 
 ---
 

@@ -4,325 +4,108 @@ sidebar_position: 2
 
 # Packaging
 
-Building distributable releases of Sigilweaver Loom.
+How the Studio desktop installers are built. The sources of truth are `scripts/build.py`, `studio/tauri/tauri.conf.json`, `studio/tauri/tauri.conf.full.json`, `.github/workflows/build-server.yml` and `.github/workflows/build-studio-tauri.yml`.
 
 ## Overview
 
-Sigilweaver Loom is distributed as a standalone desktop application. The build process:
+Studio ships as a Tauri app in two variants:
 
-1. **Server**: PyInstaller bundles Python code + interpreter into a single executable
-2. **Studio**: Vite builds the React app, Electron packages everything
+- **Full**: bundles the Server as a Tauri sidecar and starts it on launch. Users do not need Python installed.
+- **Client**: no Server. It connects to a Server or Hub you run.
 
-The result is a single application with **zero external dependencies**. Users don't need Python or Node.js installed.
+A Full build has three steps:
 
-## Quick Build
+1. **Server**: PyInstaller turns the Server into a standalone executable (`server/sigilweaver.spec`).
+2. **Sidecar**: `scripts/build.py` copies that executable to `studio/tauri/binaries/loom-server-<target-triple>[.exe]`.
+3. **Studio**: `tauri build` builds the web assets (`bun run build:web`), compiles the Rust shell and writes the installers.
+
+A Client build skips the first two steps.
+
+## Quick build
 
 ```bash
-# From repo root
+# From the repository root
+./scripts/build.py                # Full build
+./scripts/build.py --client       # Client build
+./scripts/build.py --server-only  # Server executable only
+./scripts/build.py --studio-only  # Studio only, using an existing server/dist
+./scripts/build.py --clean        # Remove server/build, server/dist, studio/dist and the staged sidecar first
+```
+
+You need uv, Bun and the Rust toolchain. `build.py` reads the host target triple from `rustc -vV`. On Linux, Tauri also needs the WebKitGTK development packages; the "Install Linux dependencies" step in `build-studio-tauri.yml` lists them.
+
+PyInstaller and Tauri both build for the machine they run on. There is no cross-compilation: build on each operating system and CPU architecture you want an installer for. CI does exactly that.
+
+## Full vs Client
+
+The variant is chosen at compile time:
+
+- The Full build runs `bun run build:tauri:full`, which is `tauri build --features bundled-server -c tauri/tauri.conf.full.json`. The `bundled-server` Cargo feature turns on the code that starts the Server, and `tauri.conf.full.json` adds `binaries/loom-server` to `bundle.externalBin`.
+- The Client build runs `bun run build:tauri`, which uses the base config with no sidecar.
+
+`build.py` always passes `--target <host triple>`, so the output lands in `studio/tauri/target/<triple>/release/bundle/`.
+
+## Output
+
+| Platform | Bundle | Directory |
+| -------- | ------ | --------- |
+| Linux | AppImage, deb, rpm | `bundle/appimage/`, `bundle/deb/`, `bundle/rpm/` |
+| Windows | NSIS installer (per-user install) | `bundle/nsis/` |
+| macOS | `.app` and DMG | `bundle/macos/`, `bundle/dmg/` |
+
+The bundle targets are listed in `bundle.targets` in `tauri.conf.json`. The app identifier is `com.sigilweaver.loom-studio` and the minimum macOS version is 10.15.
+
+A pre-release version such as `1.0.0-rc.1` is valid for every bundle except rpm. On Linux, `build.py` then compiles once, packages the deb and AppImage with the real version, and packages the rpm with the pre-release moved into the release field (`1.0.0-0.rc.1`).
+
+## How the Full build runs the Server
+
+`studio/tauri/src/commands/backend.rs` manages the sidecar:
+
+1. On launch, it stops a Server left behind by an earlier crash or force-quit. It only stops a process named `loom-server`, and never while another app instance runs.
+2. It starts `loom-server` from next to the app executable, in its own process group (Linux and macOS) or job object (Windows). The environment sets `AUTH_MODE=ephemeral`, a random `SESSION_TOKEN`, and writable `ARCHIVE_PATH`, `AUDIT_PATH`, `CACHE_PATH` and `CONNECTION_STORE_PATH` under the app's data directory.
+3. It polls `GET /api/health/` on port 25811 until the Server answers. If the Server is missing or does not answer within 45 seconds, the app shows an error dialog and exits.
+4. On exit, it sends `SIGTERM`, waits up to 10 seconds for in-flight work, then kills the process group. On Windows the job object is terminated.
+
+A Full build skips the Server when **Auto-start bundled server** is turned off in Studio's settings (`backend.autoStart`). Development runs (`tauri dev`) and Client builds never start a Server.
+
+## The Server executable
+
+`server/sigilweaver.spec` is the PyInstaller spec. Its output is `server/dist/server` (`server.exe` on Windows), the file that `build.py` stages as the sidecar. PyInstaller cannot see dynamic imports, so add a missing module to `hiddenimports` in the spec.
+
+`build-server.yml` builds the same executable in CI for Linux, Windows, macOS on Apple silicon and macOS on Intel. It uploads them as the `server-linux`, `server-win`, `server-mac-arm64` and `server-mac-x64` artifacts.
+
+## Code signing
+
+Signing happens in CI when the `sign` input is set. `release.yml` sets it.
+
+- **Windows**: `build.py --windows-sign` signs the staged sidecar with `scripts/sign-windows.ps1` (Azure Artifact Signing). It also hands that script to Tauri as `bundle.windows.signCommand`, so Tauri signs the app exe and the installer. The job then checks every signature.
+- **macOS**: Tauri signs the app and the sidecar with the Developer ID certificate, the hardened runtime and `studio/tauri/entitlements.plist`, then notarizes and staples the app. A follow-up step staples again with retries. The smoke test checks `codesign`, the stapled ticket and Gatekeeper (`spctl`).
+- **Linux**: packages are not signed.
+
+The secrets and environments are described in `.github/workflows/README.md`.
+
+## Testing a build
+
+`scripts/smoke_desktop.py` launches a built app and checks how it starts and stops:
+
+```bash
 ./scripts/build.py
+python scripts/smoke_desktop.py \
+  --app studio/tauri/target/<triple>/release/sigilweaver-loom-studio \
+  --check basic --check kill --check second-instance
 ```
 
-This builds for your current platform. Output goes to `studio/dist/`.
+Add `--client` for a Client build. On Linux without a display, run it under `xvfb-run -a`. The checks are a normal stop, recovery after a force-quit, a second launch while the first is running and (Linux, Full build only) shutdown with a request in flight. CI runs it against the built binary and against each installed layout: the AppImage, the deb in a clean Ubuntu container, the app inside the DMG and the silently installed NSIS build.
 
-### Platform-Specific
-
-```bash
-# Linux
-cd studio && bun run build:linux
-
-# Windows
-cd studio && bun run build:win
-
-# macOS
-cd studio && bun run build:mac
-```
-
-**Note**: You can only build for your current platform. Cross-compilation is limited.
-
-## Build Process Details
-
-### Step 1: Server Executable
-
-```bash
-cd server
-uv sync --all-extras  # Includes PyInstaller
-../scripts/build_server.sh
-```
-
-PyInstaller analyzes `app/main.py` and bundles:
-- All Python code in `app/`
-- Python interpreter
-- All dependencies (FastAPI, Uvicorn, Polars)
-- Native libraries
-
-Result: `server/dist/server` (~50-100MB)
-
-### Step 2: Studio + Electron
-
-```bash
-cd studio
-bun run build
-bun run dist:linux  # or dist:win, dist:mac
-```
-
-This:
-1. Vite builds the React app to `studio/dist/`
-2. electron-builder packages everything
-3. Includes the Server executable from `server/dist/`
-
-## Output Artifacts
-
-### Linux
-
-| File | Description |
-|------|-------------|
-| `Sigilweaver Loom-<version>.AppImage` | Single-file, runs anywhere |
-| `sigilweaver-loom_<version>_amd64.snap` | Snap package |
-
-### Windows
-
-| File | Description |
-|------|-------------|
-| `Sigilweaver Loom Setup <version>.exe` | NSIS installer |
-| `Sigilweaver Loom <version>.exe` | Portable (no install) |
-
-### macOS
-
-| File | Description |
-|------|-------------|
-| `Sigilweaver Loom-<version>.dmg` | Standard Mac installer |
-| `Sigilweaver Loom-<version>-mac.zip` | Zipped app bundle |
-
-## Build Configurations
-
-### Full vs Client
-
-Two build variants exist:
-
-- **Full**: Includes embedded Server (standalone)
-- **Client**: Studio only (requires external Server)
-
-```bash
-# Full version (default)
-bun run build:linux
-
-# Client version
-bun run build:linux:client
-```
-
-Client builds are smaller (~100MB vs ~200MB) but require a separate backend installation.
-
-### electron-builder Config
-
-Configuration lives in `package.json` and `electron-builder*.json`:
-
-```json
-{
-  "build": {
-    "appId": "app.sigilweaver.loom",
-    "productName": "Sigilweaver Loom",
-    "directories": {
-      "output": "dist"
-    },
-    "extraResources": [
-      {
-        "from": "../server/dist",
-        "to": "server"
-      }
-    ],
-    "linux": {
-      "target": ["AppImage", "snap"],
-      "category": "Development"
-    },
-    "win": {
-      "target": ["nsis", "portable"]
-    },
-    "mac": {
-      "target": ["dmg", "zip"],
-      "category": "public.app-category.developer-tools"
-    }
-  }
-}
-```
-
-### Tauri Shell (Sidecar Server)
-
-The Tauri shell is packaged in parallel with Electron and reuses the same
-PyInstaller server. Where Electron ships the server via `extraResources`, Tauri
-ships it as a **sidecar** declared under `externalBin`, resolved by
-target-triple suffix.
-
-```bash
-# Full Tauri build (bundled server sidecar)
-./scripts/build.py --tauri
-
-# Client Tauri build (no bundled server)
-./scripts/build.py --tauri --client
-```
-
-`--tauri` runs three steps: build the server, stage it as a sidecar, then build
-the Tauri app.
-
-- **Staging**: `scripts/build.py` copies `server/dist/server[.exe]` to
-  `studio/tauri/binaries/server-<target-triple>[.exe]` (for example,
-  `server-x86_64-unknown-linux-gnu`). This rename is the key difference from
-  Electron's `extraResources` copy, and is the most common source of
-  "works on my platform" breakage if the triple is wrong.
-- **Full vs Client**: the Full build compiles with the `bundled-server` Cargo
-  feature and merges `studio/tauri/tauri.conf.full.json` (which sets
-  `externalBin`); the Client build uses the base config, which declares no
-  sidecar. The Rust dispatch keys off the `bundled-server` feature, so
-  client-vs-full is a compile-time decision, matching how Tauri embeds its
-  config.
-- **Runtime**: on launch, a Full build spawns the sidecar, injects the
-  `SESSION_TOKEN` and writable `*_PATH` environment, polls `/api/health/` until
-  ready, and terminates the process on exit (including abnormal exit). Dev and
-  Client builds never spawn.
-
-Underlying npm scripts: `build:tauri:<platform>:full` and
-`build:tauri:<platform>:client`.
-
-### PyInstaller Spec
-
-Server bundling is configured in `server/sigilweaver.spec`:
-
-```python
-a = Analysis(
-    ['app/main.py'],
-    pathex=[],
-    binaries=[],
-    datas=[],
-    hiddenimports=['uvicorn.logging', 'uvicorn.loops', ...],
-    hookspath=[],
-    ...
-)
-```
-
-Hidden imports are manually specified because PyInstaller can't detect dynamic imports.
-
-## How It Works at Runtime
-
-### Production Mode
-
-1. User launches Sigilweaver Loom
-2. Electron main process starts
-3. Spawns Server executable from `resources/server/`
-4. Waits for Server health check (`/api/health/`)
-5. Opens main window pointing to bundled Studio
-6. On quit, terminates Server process
-
-The Tauri Full build follows the same lifecycle, spawning the server as a
-sidecar rather than from `resources/server/` and reaping it on the app's
-`ExitRequested`/`Exit` events.
-
-### Development Mode
-
-1. Developer runs `./scripts/dev.py`
-2. Server runs from Python source with hot reload
-3. Studio runs from Vite dev server with hot reload
-4. Electron (optional) connects to dev server
-
-The app detects development mode and adjusts behavior automatically.
-
-## File Size
-
-Typical sizes:
-
-| Component | Size |
-|-----------|------|
-| Server executable | 50-100 MB |
-| Studio bundle | 5-10 MB |
-| Electron runtime | 80-100 MB |
-| **Total (full)** | **~200 MB** |
-| **Total (client)** | **~100 MB** |
-
-The Server is large because it includes the entire Python runtime and Polars (which is written in Rust and fairly hefty).
-
-## Testing Builds
-
-After building, test on a clean system:
-
-```bash
-# Linux
-./studio/dist/Sigilweaver-Loom-*.AppImage
-
-# Or unpack and run
-./studio/dist/linux-unpacked/sigilweaver-loom
-```
-
-Verify:
-- [ ] App launches without errors
-- [ ] Backend starts (check Developer Tools console)
-- [ ] Can load a CSV file
-- [ ] Can execute a workflow
-- [ ] Output files are written correctly
+The smoke test does not exercise the UI. Before a release, also open a CSV file, run a workflow and check that the output is written.
 
 ## Troubleshooting
 
-### Backend not found
+**`Server executable not found`.** Build the Server first (`./scripts/build.py --server-only`), or run a Full build without `--studio-only`.
 
-The backend executable must exist at build time:
+**The app shows "Failed to start the backend server".** The sidecar is missing or did not answer within 45 seconds. Run the app from a terminal: the shell prints the Server's output and its own `[Backend]` log lines.
 
-```bash
-# Build server first
-cd server && ./build_executable.sh
-
-# Then build studio
-cd studio && bun run build:linux
-```
-
-### Large build size
-
-Normal. PyInstaller bundles the entire Python runtime. UPX compression is enabled by default.
-
-### Missing Python modules
-
-Add to `hiddenimports` in `sigilweaver.spec`:
-
-```python
-hiddenimports=[
-    'uvicorn.logging',
-    'your.missing.module',
-]
-```
-
-### Platform-specific issues
-
-- **Linux**: Builds AppImage and Snap on any Linux distro
-- **Windows**: NSIS installer only builds on Windows (or with Wine)
-- **macOS**: Must build on macOS; code signing requires Developer ID
-
-## Code Signing
-
-For production releases:
-
-### Windows
-
-Authenticode signing reduces SmartScreen warnings:
-
-```bash
-# In electron-builder config
-"win": {
-  "sign": "./sign.js",
-  "certificateFile": "./cert.pfx",
-  "certificatePassword": "${env.CERT_PASSWORD}"
-}
-```
-
-### macOS
-
-Apple notarization is required for Gatekeeper:
-
-```bash
-# In electron-builder config
-"mac": {
-  "hardenedRuntime": true,
-  "entitlements": "./entitlements.plist",
-  "notarize": {
-    "teamId": "${env.APPLE_TEAM_ID}"
-  }
-}
-```
+**`hdiutil` fails with "Resource busy" on macOS.** `build.py` already retries the macOS build up to three times. If it still fails, run it again.
 
 ---
 
