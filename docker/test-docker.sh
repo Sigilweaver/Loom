@@ -570,7 +570,6 @@ test_env_files() {
         # Check for required variables
         local required_vars=(
             "SESSION_SECRET"
-            "SECRET_KEY"
             "CONNECTION_ENCRYPTION_KEY"
             "SERVER_REGISTRATION_SECRET"
             "POSTGRES_PASSWORD"

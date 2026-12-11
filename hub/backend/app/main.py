@@ -72,11 +72,13 @@ configure_logging()
 logger = logging.getLogger(__name__)
 
 
+# Placeholder value in the example .env files; refused like an empty value.
+_INSECURE_DEFAULT = "CHANGE_ME_IN_PRODUCTION"
+
 # Required secrets that must be set (or auto-generated when
 # ALLOW_INSECURE_DEFAULTS=1) before Hub can start.
 _REQUIRED_SECRETS = (
     "session_secret",
-    "secret_key",
     "connection_encryption_key",
     "server_registration_secret",
 )
@@ -94,7 +96,12 @@ def validate_required_secrets() -> None:
     import os
     import secrets as _secrets
 
-    missing = [name for name in _REQUIRED_SECRETS if not getattr(settings, name)]
+    # The example .env ships a placeholder, which is as public as an empty value.
+    missing = [
+        name
+        for name in _REQUIRED_SECRETS
+        if getattr(settings, name) in ("", _INSECURE_DEFAULT)
+    ]
     if not missing:
         return
 
@@ -116,7 +123,8 @@ def validate_required_secrets() -> None:
         return
 
     msg = (
-        "FATAL: Hub refuses to start - the following secrets are unset: "
+        "FATAL: Hub refuses to start - the following secrets are unset or "
+        f"still {_INSECURE_DEFAULT}: "
         f"{', '.join(s.upper() for s in missing)}. "
         "Generate each with: "
         'python3 -c "import secrets; print(secrets.token_urlsafe(32))". '
@@ -185,8 +193,6 @@ async def _session_cleanup_loop() -> None:
             # the next pass retries after the normal interval.
             logger.exception("Session cleanup database error")
 
-
-_INSECURE_DEFAULT = "CHANGE_ME_IN_PRODUCTION"
 
 
 @asynccontextmanager

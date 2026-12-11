@@ -11,7 +11,6 @@ cp .env.example .env
 # 2. Generate required secrets
 mkdir -p .secrets
 openssl rand -hex 32 > .secrets/session_secret
-openssl rand -hex 32 > .secrets/secret_key
 openssl rand -hex 32 > .secrets/server_registration_secret
 openssl rand -hex 16 > .secrets/postgres_password
 python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())" > .secrets/connection_encryption_key
@@ -146,7 +145,6 @@ chmod 700 .secrets
 
 # Generate and store secrets
 openssl rand -hex 32 > .secrets/session_secret
-openssl rand -hex 32 > .secrets/secret_key
 openssl rand -hex 32 > .secrets/server_registration_secret
 openssl rand -hex 16 > .secrets/postgres_password
 python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())" > .secrets/connection_encryption_key
@@ -172,7 +170,6 @@ The `docker-compose.override.yml` file disables secrets for local development.
 | Variable                     | Description                           |
 | ---------------------------- | ------------------------------------- |
 | `SESSION_SECRET`             | Session cookie signing key            |
-| `SECRET_KEY`                 | JWT signing key                       |
 | `CONNECTION_ENCRYPTION_KEY`  | Fernet key for credential encryption  |
 | `SERVER_REGISTRATION_SECRET` | Shared secret for server registration |
 | `POSTGRES_PASSWORD`          | PostgreSQL password                   |
@@ -245,7 +242,7 @@ docker compose logs hub --no-log-prefix | jq .
 
 1. Check secrets are set:
    ```bash
-   docker compose config | grep -E "SESSION_SECRET|SECRET_KEY"
+   docker compose config | grep -E "SESSION_SECRET|CONNECTION_ENCRYPTION_KEY"
    ```
 
 2. Check database connectivity:
@@ -319,7 +316,7 @@ SCAN=1 ./docker/build.sh
 - [ ] `.secrets/` directory has `chmod 700` permissions
 - [ ] Secret files have `chmod 600` permissions
 - [ ] `ALLOW_INSECURE_DEFAULTS` is disabled and every required secret is explicitly configured
-- [ ] `SESSION_SECRET` and `SECRET_KEY` are NOT the default `CHANGE_ME_IN_PRODUCTION`
+- [ ] `SESSION_SECRET` is NOT the default `CHANGE_ME_IN_PRODUCTION` (Hub refuses to start with it)
 - [ ] `SERVER_REGISTRATION_SECRET` is set (Hub refuses to start when it is empty)
 - [ ] Using production compose: `docker compose -f docker-compose.yml up -d`
 - [ ] `CORS_ORIGINS` set to your domain(s)

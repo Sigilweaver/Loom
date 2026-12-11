@@ -37,8 +37,9 @@ class Settings(BaseSettings):
     # another host, which also exposes sessions and passwords on the network.
     session_cookie_secure: bool = True
 
-    # Authentication - Legacy JWT (to be removed in Phase 2)
-    # MUST be set via env. No default - Hub refuses to boot if empty.
+    # Unused. Kept only so an older .env that still sets SECRET_KEY,
+    # ALGORITHM or ACCESS_TOKEN_EXPIRE_MINUTES loads (unknown .env keys are
+    # refused). Hub does not require or read them.
     secret_key: str = ""
     algorithm: str = "HS256"
     access_token_expire_minutes: int = 60 * 24  # 24 hours
@@ -83,9 +84,8 @@ class Settings(BaseSettings):
     artifact_storage_path: str = "./artifacts"
 
     # Server Token (Capability) Settings
-    # RSA private key in PEM format for signing server tokens
-    # Generate with: openssl genrsa -out private.pem 2048
-    # If empty, an ephemeral key is generated (tokens invalid after restart)
+    # jwt_private_key and jwt_issuer are unused (Server tokens are random
+    # strings looked up in the token store); kept so older .env files load.
     jwt_private_key: str = ""
     jwt_issuer: str = "sigilweaver-loom-hub"
     # Server token lifetime in seconds (default 5 minutes)

@@ -14,14 +14,13 @@ Hub refuses to start if any of these is empty:
 | Variable                     | Meaning                                                                     |
 | ---------------------------- | --------------------------------------------------------------------------- |
 | `SESSION_SECRET`             | Signs Hub sessions. Use at least 32 random bytes.                           |
-| `SECRET_KEY`                 | Legacy signing key. Still required. Use at least 32 random bytes.           |
 | `CONNECTION_ENCRYPTION_KEY`  | Fernet key that encrypts stored connection credentials                      |
 | `SERVER_REGISTRATION_SECRET` | Shared secret that Servers present to register. Must match each Server's `HUB_REGISTRATION_SECRET`. |
 
 Generate them with OpenSSL:
 
 ```bash
-openssl rand -hex 32                                    # SESSION_SECRET, SECRET_KEY, SERVER_REGISTRATION_SECRET
+openssl rand -hex 32                                    # SESSION_SECRET, SERVER_REGISTRATION_SECRET
 openssl rand -base64 32 | tr '+/' '-_' | tr -d '\n'     # CONNECTION_ENCRYPTION_KEY
 ```
 
@@ -31,7 +30,7 @@ The Docker image also rejects the literal value `CHANGE_ME_IN_PRODUCTION` for th
 
 In Docker, every secret can come from a file. Set `<NAME>_FILE` to a path and the entrypoint reads the value from it:
 
-`SESSION_SECRET_FILE`, `SECRET_KEY_FILE`, `CONNECTION_ENCRYPTION_KEY_FILE`, `SERVER_REGISTRATION_SECRET_FILE`.
+`SESSION_SECRET_FILE`, `CONNECTION_ENCRYPTION_KEY_FILE`, `SERVER_REGISTRATION_SECRET_FILE`.
 
 For the database password, set `DATABASE_URL_TEMPLATE` to a URL that contains `__PASSWORD__`, and `DATABASE_PASSWORD_FILE` to the file that holds the password. The entrypoint URL-encodes the password and builds `DATABASE_URL`. This keeps the password out of `docker inspect`.
 
@@ -177,4 +176,4 @@ Disabling an account in Hub stops single sign-on for it as well. Removing someon
 
 ## Legacy settings
 
-`ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES`, `JWT_PRIVATE_KEY` and `JWT_ISSUER` are still defined but are not used by the current authentication flow. You do not need to set them.
+`SECRET_KEY`, `ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES`, `JWT_PRIVATE_KEY` and `JWT_ISSUER` are not used. Hub still accepts them in an older `.env` file so it keeps loading, but you do not need to set them, and you can delete the `secret_key` Docker secret file.

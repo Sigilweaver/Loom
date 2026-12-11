@@ -19,7 +19,6 @@ name: sigilweaver-loom-hub-dev
 # Shared, well-known development secrets (NOT for production).
 x-dev-secrets: &dev-secrets
   SESSION_SECRET: dev-session-secret-not-for-production-0000000000
-  SECRET_KEY: dev-secret-key-not-for-production-00000000000000
   # Valid Fernet key (32 url-safe base64 bytes). Dev only.
   CONNECTION_ENCRYPTION_KEY: BjsbT6ZrlCbnj1fj0Qon-IP5YmmThAC60YDPcWZkU7Y=
   SERVER_REGISTRATION_SECRET: dev-server-registration-secret-0000000000
