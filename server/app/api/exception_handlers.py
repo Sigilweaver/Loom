@@ -1,5 +1,7 @@
 """Application-level exception handlers for workflow errors."""
 
+from typing import Any
+
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
@@ -15,16 +17,31 @@ from app.utils.errors import (
 )
 
 
+def _with_tool_id(content: dict[str, Any], exc: Exception) -> dict[str, Any]:
+    """Add the failing tool's id, when the error names one, so Studio can
+    mark and select that tool."""
+    tool_id = getattr(exc, "tool_id", None)
+    if tool_id:
+        content["tool_id"] = tool_id
+    return content
+
+
 async def validation_error_handler(request: Request, exc: Exception) -> JSONResponse:
-    return JSONResponse(status_code=400, content={"detail": f"Validation error: {exc}"})
+    return JSONResponse(
+        status_code=400, content=_with_tool_id({"detail": f"Validation error: {exc}"}, exc)
+    )
 
 
 async def tool_config_error_handler(request: Request, exc: Exception) -> JSONResponse:
-    return JSONResponse(status_code=400, content={"detail": f"Tool config error: {exc}"})
+    return JSONResponse(
+        status_code=400, content=_with_tool_id({"detail": f"Tool config error: {exc}"}, exc)
+    )
 
 
 async def tool_error_handler(request: Request, exc: Exception) -> JSONResponse:
-    return JSONResponse(status_code=400, content={"detail": f"Tool error: {exc}"})
+    return JSONResponse(
+        status_code=400, content=_with_tool_id({"detail": f"Tool error: {exc}"}, exc)
+    )
 
 
 async def file_access_error_handler(request: Request, exc: Exception) -> JSONResponse:

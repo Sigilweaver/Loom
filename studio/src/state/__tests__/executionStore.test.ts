@@ -13,6 +13,7 @@ describe("ExecutionStore", () => {
       currentToolId: null,
       result: null,
       error: null,
+      failedToolId: null,
       logs: [],
     });
   });
@@ -118,6 +119,63 @@ describe("ExecutionStore", () => {
       const state = useExecutionStore.getState();
 
       expect(state.result).toBeNull();
+    });
+
+    it("keeps the tool that caused the failure", () => {
+      useExecutionStore.getState().failExecution("Sort failed", undefined, "sort1");
+
+      expect(useExecutionStore.getState().failedToolId).toBe("sort1");
+    });
+
+    it("marks no tool when none is named", () => {
+      useExecutionStore.getState().failExecution("Sort failed", undefined, "sort1");
+      useExecutionStore.getState().failExecution("Connection lost");
+
+      expect(useExecutionStore.getState().failedToolId).toBeNull();
+    });
+
+    it.each([
+      ["a new run starts", () => useExecutionStore.getState().startExecution()],
+      ["a run succeeds", () => useExecutionStore.getState().finishExecution({ tool_id: "", outputs: {} })],
+      ["the execution is cleared", () => useExecutionStore.getState().clearExecution()],
+    ])("forgets the failed tool when %s", (_when, action) => {
+      useExecutionStore.getState().failExecution("Sort failed", undefined, "sort1");
+
+      action();
+
+      expect(useExecutionStore.getState().failedToolId).toBeNull();
+    });
+
+    it("keeps each tab's failed tool when switching tabs", () => {
+      const store = useExecutionStore.getState();
+      store.setActiveTab("a");
+      store.failExecution("Sort failed", "a", "sort1");
+      store.setActiveTab("b");
+
+      expect(useExecutionStore.getState().failedToolId).toBeNull();
+
+      useExecutionStore.getState().setActiveTab("a");
+      expect(useExecutionStore.getState().failedToolId).toBe("sort1");
+    });
+
+    it("keeps the failed tool through later log lines and a tab switch", () => {
+      const store = useExecutionStore.getState();
+      store.setActiveTab("a");
+      store.failExecution("Sort failed", "a", "sort1");
+      store.addLog({ level: "info", message: "after" }, "a");
+      store.setActiveTab("b");
+      useExecutionStore.getState().setActiveTab("a");
+
+      expect(useExecutionStore.getState().failedToolId).toBe("sort1");
+    });
+
+    it("does not show another tab's failure on the active tab", () => {
+      const store = useExecutionStore.getState();
+      store.setActiveTab("a");
+      store.failExecution("Sort failed", "b", "sort1");
+
+      expect(useExecutionStore.getState().failedToolId).toBeNull();
+      expect(useExecutionStore.getState().executions.b?.failedToolId).toBe("sort1");
     });
   });
 

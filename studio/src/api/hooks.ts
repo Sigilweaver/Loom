@@ -182,6 +182,7 @@ export interface UseWorkflowExecuteResult {
   result: WorkflowExecuteResponse | null;
   loading: boolean;
   error: string | null;
+  /** Rejects with the error when the run fails, after setting `error`. */
   execute: (workflow: WorkflowJSON, targetToolId?: string, context?: RequestContext) => Promise<void>;
 }
 
@@ -234,6 +235,8 @@ export function useWorkflowExecute(): UseWorkflowExecuteResult & { needsLogin: b
             : 'Failed to execute workflow';
         setError(message);
         setResult(null);
+        // Callers report the outcome, so they need to see the failure too.
+        throw err;
       } finally {
         setLoading(false);
       }

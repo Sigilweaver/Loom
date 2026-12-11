@@ -16,9 +16,16 @@ class DataSourceError(LoomError):
 
 
 class ValidationError(LoomError):
-    """Error during workflow validation"""
+    """Error during workflow validation.
 
-    pass
+    ``tool_id`` names the first tool whose config is invalid, when the
+    failure is about a tool's config (and not the workflow's structure), so
+    clients can point at it.
+    """
+
+    def __init__(self, message: str, *, tool_id: str | None = None) -> None:
+        super().__init__(message)
+        self.tool_id = tool_id
 
 
 class ExecutionError(LoomError):
@@ -35,9 +42,16 @@ class ExecutionError(LoomError):
 
 
 class ToolError(LoomError):
-    """Error related to tool operations"""
+    """Error related to tool operations.
 
-    pass
+    ``tool_id`` names the tool that failed. Tools raise without it; the
+    executor fills it in for the tool it was running, so clients can point at
+    that tool.
+    """
+
+    def __init__(self, message: str = "", *, tool_id: str | None = None) -> None:
+        super().__init__(message)
+        self.tool_id = tool_id
 
 
 class ToolConfigError(ToolError):

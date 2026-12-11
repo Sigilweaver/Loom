@@ -45,6 +45,7 @@ import { useCanvasWheelHandler } from "./hooks/useCanvasWheelHandler";
 import { useMinimapStyle } from "./hooks/useMinimapStyle";
 import { useNodeColor } from "./hooks/useNodeColor";
 import { useNodeResync } from "./hooks/useNodeResync";
+import { useRevealFailedTool } from "./hooks/useRevealFailedTool";
 import { useWorkflowEdges } from "./hooks/useWorkflowEdges";
 import { useSnapToGrid } from "./hooks/useSnapToGrid";
 
@@ -92,6 +93,7 @@ export const CanvasShell = forwardRef<CanvasRef>((_props, ref) => {
 
   // Sync nodes when tools change (guarded by pointer state)
   const isPointerDownRef = useNodeResync(nodes, setNodes);
+  useRevealFailedTool();
 
   // Sync edges when edges change
   useCanvasEdgeSync({ edges, setEdges });

@@ -1,8 +1,6 @@
-import { useCallback } from "react";
-import { useReactFlow } from "@xyflow/react";
 import { AlertCircle, AlertTriangle, CheckCircle2, ShieldCheck } from "lucide-react";
 import { useValidationStore } from "@state/validationStore";
-import { useWorkflowStore } from "@state/workflowStore";
+import { useRevealTool } from "@hooks/useRevealTool";
 import { describeSummary, summarizeIssues, type ValidationIssue } from "@domain/workflow/services/workflowValidation";
 
 interface ProblemsViewerProps {
@@ -14,19 +12,7 @@ const ProblemsViewer = ({ onValidate }: ProblemsViewerProps) => {
   const active = useValidationStore((s) => s.active);
   const issues = useValidationStore((s) => s.issues);
   const dismiss = useValidationStore((s) => s.dismiss);
-  const { setNodes, fitView } = useReactFlow();
-
-  const revealTool = useCallback(
-    (toolId: string) => {
-      setNodes((nodes) => nodes.map((node) => ({ ...node, selected: node.id === toolId })));
-      // Select through the store too so the configuration panel opens even if
-      // the canvas has not re-emitted its selection yet.
-      const tool = useWorkflowStore.getState().tools.find((t) => t.id === toolId);
-      if (tool) useWorkflowStore.getState().setSelectedTool(tool);
-      void fitView({ nodes: [{ id: toolId }], duration: 300, maxZoom: 1.25, padding: 1.5 });
-    },
-    [setNodes, fitView]
-  );
+  const revealTool = useRevealTool();
 
   if (!active) {
     return (

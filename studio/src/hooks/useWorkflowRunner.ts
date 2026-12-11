@@ -7,7 +7,7 @@ import { useExecutionStore } from "@state/executionStore";
 import { useSettingsStore } from "@state/settingsStore";
 import { useWorkflowExecute } from "@api/hooks";
 import { previewAllTools } from "@api/execution";
-import { clearBackendWorkflowCache } from "@api/backend";
+import { BackendError, clearBackendWorkflowCache } from "@api/backend";
 import { resolveWorkflowConnections } from "@api/connectionResolver";
 import { cacheAllPreviews, selectCacheablePreviews } from "@api/cache";
 
@@ -156,10 +156,22 @@ export function useWorkflowRunner() {
       showNotification("Workflow executed successfully!", "success");
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unknown error";
+      // The Server names the tool that caused the failure when it can tell.
+      const namedToolId = error instanceof BackendError ? error.toolId : undefined;
+      const failedTool = namedToolId
+        ? useWorkflowStore.getState().tools.find((t) => t.id === namedToolId)
+        : undefined;
 
-      addLog({ level: "error", message: `Execution failed: ${message}` }, executionTabId);
+      addLog(
+        {
+          level: "error",
+          message: `Execution failed: ${message}`,
+          ...(failedTool ? { toolId: failedTool.id } : {}),
+        },
+        executionTabId
+      );
 
-      failExecution(message, executionTabId);
+      failExecution(message, executionTabId, failedTool?.id);
       showNotification(`Execution failed: ${message}`, "error");
     }
   }, [

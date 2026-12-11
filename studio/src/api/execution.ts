@@ -84,9 +84,13 @@ async function executeViaHub<T>(
 
   if (!response.ok) {
     let errorMessage = `Server error: ${response.status}`;
+    let errorType: string | undefined;
+    let toolId: string | undefined;
     try {
-      const errorData = await response.json();
+      const errorData = await response.json() as backend.ErrorResponse;
       errorMessage = errorData.detail || errorMessage;
+      errorType = errorData.error_type;
+      toolId = errorData.tool_id;
     } catch {
       // Use status text if not JSON
     }
@@ -96,7 +100,7 @@ async function executeViaHub<T>(
       clearServerToken();
     }
 
-    throw new Error(errorMessage);
+    throw new backend.BackendError(errorMessage, response.status, errorType, toolId);
   }
 
   return response.json();
