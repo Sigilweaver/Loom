@@ -246,6 +246,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Api Tokens
+         * @description List your API tokens that have not expired, newest first.
+         */
+        get: operations["list_api_tokens_api_v1_auth_tokens_get"];
+        put?: never;
+        /**
+         * Create Api Token
+         * @description Create an API token. The response is the only time the token is shown.
+         */
+        post: operations["create_api_token_api_v1_auth_tokens_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/tokens/{token_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke Api Token
+         * @description Revoke one of your API tokens. It stops working at once.
+         */
+        delete: operations["revoke_api_token_api_v1_auth_tokens__token_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/capabilities/token": {
         parameters: {
             query?: never;
@@ -1418,7 +1462,7 @@ export interface paths {
         post?: never;
         /**
          * Revoke User Sessions
-         * @description Sign a user out everywhere by ending all of their sessions.
+         * @description Sign a user out everywhere by ending all of their sessions and API tokens.
          *
          *     Owners can sign out anyone but other owners; admins can sign out auditors
          *     and users. To end your own other sessions use the /auth/sessions endpoints.
@@ -1653,6 +1697,32 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * ApiTokenResponse
+         * @description An API token as listed: never the token itself.
+         */
+        ApiTokenResponse: {
+            /** Created At */
+            created_at: string;
+            /** Expires At */
+            expires_at: string;
+            /** Id */
+            id: string;
+            /** Last Used At */
+            last_used_at: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Prefix
+             * @description The first characters of the token, to tell tokens apart
+             */
+            prefix: string;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "read" | "write";
+        };
         /**
          * ArtifactListResponse
          * @description List of artifacts for an execution.
@@ -1988,6 +2058,25 @@ export interface components {
          * @enum {string}
          */
         ConnectionType: "database" | "filesystem";
+        /** CreateApiTokenRequest */
+        CreateApiTokenRequest: {
+            /**
+             * Expires In Days
+             * @description Days until it expires
+             */
+            expires_in_days: number;
+            /**
+             * Name
+             * @description What the token is for
+             */
+            name: string;
+            /**
+             * Scope
+             * @description read: GET requests only. write: everything the user can do, except managing their own account
+             * @enum {string}
+             */
+            scope: "read" | "write";
+        };
         /**
          * CreateDatabaseConnectionInput
          * @description Input for creating a new database connection.
@@ -2063,6 +2152,34 @@ export interface components {
             role: string;
             /** Username */
             username: string;
+        };
+        /** CreatedApiTokenResponse */
+        CreatedApiTokenResponse: {
+            /** Created At */
+            created_at: string;
+            /** Expires At */
+            expires_at: string;
+            /** Id */
+            id: string;
+            /** Last Used At */
+            last_used_at: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Prefix
+             * @description The first characters of the token, to tell tokens apart
+             */
+            prefix: string;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "read" | "write";
+            /**
+             * Token
+             * @description The token. Shown once; Hub keeps only a hash
+             */
+            token: string;
         };
         /**
          * DatabaseConfigResponse
@@ -3567,6 +3684,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuthStatusResponse"];
+                };
+            };
+        };
+    };
+    list_api_tokens_api_v1_auth_tokens_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiTokenResponse"][];
+                };
+            };
+        };
+    };
+    create_api_token_api_v1_auth_tokens_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateApiTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedApiTokenResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_api_token_api_v1_auth_tokens__token_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

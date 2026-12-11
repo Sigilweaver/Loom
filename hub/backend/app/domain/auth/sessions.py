@@ -40,6 +40,10 @@ class SessionInfo:
     created_at: datetime
     expires_at: datetime
     last_used_at: Optional[datetime]
+    # "session" for a sign-in session, "api_token" for a personal API token.
+    # For a token, session_id is the token's id and token_scope its scope.
+    auth_kind: str = "session"
+    token_scope: Optional[str] = None
 
 
 def generate_session_token() -> str:

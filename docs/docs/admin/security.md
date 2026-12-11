@@ -62,6 +62,7 @@ Credentials travel from Hub to the Server. They do not go to Studio or to the us
 | Cross-site requests riding the session cookie | Every state-changing request authenticated by the cookie must carry an `X-CSRF-Token` header bound to that session (an HMAC under `SESSION_SECRET`). Bearer-token clients such as Studio do not use the cookie. |
 | A session that outlives a password change | Changing your password signs out your other sessions; an administrator's password reset signs out all of that user's sessions. |
 | Finding valid usernames by timing     | A login for an unknown username spends the same password-hashing time as a wrong password. |
+| A leaked API token                    | Tokens expire after at most a year, can be read-only, and are stored only as hashes. A token cannot change its user's password or create more tokens, and its user can revoke it at once. |
 
 Tokens are held in memory by default, so a Hub restart invalidates every token that is in flight. That fails safe. See [Hub Open Beta](./hub-beta.md).
 
@@ -102,7 +103,7 @@ The Server includes a proxy that forwards Studio's AI requests to the model prov
 
 Hub records events in a tamper-evident log. Each event stores a SHA-256 hash that covers its content and the previous event's hash. **Admin > Audit Log** lets auditors filter events and verify the chain for the most recent events.
 
-Each event names its actor (a user, `anonymous`, or `system` for a Server registering with the registration secret), the client address and user agent, and small details such as ids, names and which fields changed. Passwords, connection credentials, Server auth tokens and session tokens are never recorded. A change and its event are written in the same transaction, so one is never stored without the other.
+Each event names its actor (a user, `anonymous`, or `system` for a Server registering with the registration secret or for a sign-in lock), how a user's request was authenticated (`session` or `api_token`), the client address and user agent, and small details such as ids, names and which fields changed. Passwords, connection credentials, Server auth tokens and session tokens are never recorded. A change and its event are written in the same transaction, so one is never stored without the other.
 
 Hub logs these events:
 
@@ -114,9 +115,10 @@ Hub logs these events:
 | `auth.registered`                                                   | An account was created through registration (the first Owner, or by an Admin), with its role.                        |
 | `auth.profile_updated`                                              | A user changed their own username or password. The event lists the fields, and the old and new username on a rename. |
 | `auth.session_revoked`, `auth.other_sessions_revoked`               | A user signed out one of their other sessions, or all of them. The event gives the session's id, or how many ended. |
+| `auth.api_token_created`, `auth.api_token_revoked`                  | A user created or revoked an API token. The event gives the token's id, and on creation its name, access and expiry, never the token. |
 | `user.created`, `user.updated`, `user.deleted`                      | An Admin or Owner managed an account. A role change records the old and new role.                                    |
 | `user.disabled`, `user.enabled`                                     | An Admin or Owner disabled or enabled an account. A sign-in to a disabled account is `auth.login_failed` with the reason `account_disabled`. |
-| `user.sessions_revoked`                                             | An Admin or Owner signed a user out everywhere.                                                                      |
+| `user.sessions_revoked`                                             | An Admin or Owner signed a user out everywhere, which also revokes their API tokens.                                |
 | `user.unlocked`                                                     | An Admin or Owner unlocked an account, or ended its lock by setting a new password.                                 |
 | `group.created`, `group.updated`, `group.deleted`                   | A user group was managed.                                                                                            |
 | `group.member_added`, `group.member_removed`                        | A user joined or left a group.                                                                                       |

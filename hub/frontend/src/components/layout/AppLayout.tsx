@@ -9,6 +9,7 @@ import { ErrorBoundary } from "@components/ErrorBoundary";
 import { useToast } from "@components/ui";
 import { EditProfileDialog } from "./EditProfileDialog";
 import { SessionsDialog } from "./SessionsDialog";
+import { ApiTokensDialog } from "./ApiTokensDialog";
 import { UserMenu } from "./UserMenu";
 import { navigationFor, type NavSection } from "./navigation";
 
@@ -82,6 +83,7 @@ export function AppLayout() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingProfile, setEditingProfile] = useState(false);
   const [showingSessions, setShowingSessions] = useState(false);
+  const [showingApiTokens, setShowingApiTokens] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
   const sections = navigationFor(user?.role);
@@ -116,6 +118,7 @@ export function AppLayout() {
         signingOut={signingOut}
         onEditProfile={() => setEditingProfile(true)}
         onShowSessions={() => setShowingSessions(true)}
+        onShowApiTokens={() => setShowingApiTokens(true)}
         onSignOut={handleSignOut}
       />
     </div>
@@ -228,6 +231,7 @@ export function AppLayout() {
         />
       )}
       {showingSessions && <SessionsDialog onClose={() => setShowingSessions(false)} />}
+      {showingApiTokens && <ApiTokensDialog onClose={() => setShowingApiTokens(false)} />}
     </div>
   );
 }

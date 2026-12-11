@@ -25,6 +25,12 @@ export type UpdateProfileRequest = Schemas["UpdateProfileRequest"];
 /** One of the signed-in user's own sessions; `current` marks this one. */
 export type OwnSession = Schemas["SessionResponse"];
 
+/** A personal API token as listed: never the token itself. */
+export type ApiToken = Schemas["ApiTokenResponse"];
+export type CreateApiTokenRequest = Schemas["CreateApiTokenRequest"];
+/** The one response that carries the token, right after it is created. */
+export type CreatedApiToken = Schemas["CreatedApiTokenResponse"];
+
 /** Check if any users exist (for first-run detection). */
 export function getAuthStatus(): Promise<AuthStatusResponse> {
   return request("/auth/status", { auth: false });
@@ -78,4 +84,19 @@ export function revokeOwnSession(sessionId: string): Promise<void> {
 /** End every session of the signed-in user except this one. */
 export function revokeOtherSessions(): Promise<void> {
   return requestVoid("/auth/sessions", { method: "DELETE" });
+}
+
+/** The signed-in user's API tokens that have not expired, newest first. */
+export function listApiTokens(): Promise<ApiToken[]> {
+  return request("/auth/tokens");
+}
+
+/** Create an API token. The response is the only time the token is shown. */
+export function createApiToken(data: CreateApiTokenRequest): Promise<CreatedApiToken> {
+  return request("/auth/tokens", { method: "POST", json: data });
+}
+
+/** Revoke one of the signed-in user's API tokens. */
+export function revokeApiToken(tokenId: string): Promise<void> {
+  return requestVoid(`/auth/tokens/${encodeURIComponent(tokenId)}`, { method: "DELETE" });
 }

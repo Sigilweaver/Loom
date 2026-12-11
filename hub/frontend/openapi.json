@@ -1,6 +1,62 @@
 {
   "components": {
     "schemas": {
+      "ApiTokenResponse": {
+        "description": "An API token as listed: never the token itself.",
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "expires_at": {
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "prefix": {
+            "description": "The first characters of the token, to tell tokens apart",
+            "title": "Prefix",
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "read",
+              "write"
+            ],
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "prefix",
+          "scope",
+          "created_at",
+          "expires_at",
+          "last_used_at"
+        ],
+        "title": "ApiTokenResponse",
+        "type": "object"
+      },
       "ArtifactListResponse": {
         "description": "List of artifacts for an execution.",
         "properties": {
@@ -865,6 +921,40 @@
         "title": "ConnectionType",
         "type": "string"
       },
+      "CreateApiTokenRequest": {
+        "properties": {
+          "expires_in_days": {
+            "description": "Days until it expires",
+            "maximum": 365.0,
+            "minimum": 1.0,
+            "title": "Expires In Days",
+            "type": "integer"
+          },
+          "name": {
+            "description": "What the token is for",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "scope": {
+            "description": "read: GET requests only. write: everything the user can do, except managing their own account",
+            "enum": [
+              "read",
+              "write"
+            ],
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "scope",
+          "expires_in_days"
+        ],
+        "title": "CreateApiTokenRequest",
+        "type": "object"
+      },
       "CreateDatabaseConnectionInput": {
         "description": "Input for creating a new database connection.",
         "properties": {
@@ -1007,6 +1097,67 @@
           "password"
         ],
         "title": "CreateUserRequest",
+        "type": "object"
+      },
+      "CreatedApiTokenResponse": {
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "expires_at": {
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "prefix": {
+            "description": "The first characters of the token, to tell tokens apart",
+            "title": "Prefix",
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "read",
+              "write"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "token": {
+            "description": "The token. Shown once; Hub keeps only a hash",
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "prefix",
+          "scope",
+          "created_at",
+          "expires_at",
+          "last_used_at",
+          "token"
+        ],
+        "title": "CreatedApiTokenResponse",
         "type": "object"
       },
       "DatabaseConfigResponse": {
@@ -4288,6 +4439,116 @@
         ]
       }
     },
+    "/api/v1/auth/tokens": {
+      "get": {
+        "description": "List your API tokens that have not expired, newest first.",
+        "operationId": "list_api_tokens_api_v1_auth_tokens_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ApiTokenResponse"
+                  },
+                  "title": "Response List Api Tokens Api V1 Auth Tokens Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Api Tokens",
+        "tags": [
+          "auth"
+        ]
+      },
+      "post": {
+        "description": "Create an API token. The response is the only time the token is shown.",
+        "operationId": "create_api_token_api_v1_auth_tokens_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateApiTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedApiTokenResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Api Token",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/tokens/{token_id}": {
+      "delete": {
+        "description": "Revoke one of your API tokens. It stops working at once.",
+        "operationId": "revoke_api_token_api_v1_auth_tokens__token_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Token Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revoke Api Token",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/v1/capabilities/token": {
       "post": {
         "description": "Request a server token.\n\nReturns an opaque token that authorizes the user to make requests\nto the designated server. The token is short-lived (default 5 minutes)\nand single-use.\n\nThe actual authorization (what operations are allowed, what connections\ncan be accessed) happens when the server calls /internal/authorize.",
@@ -7457,7 +7718,7 @@
     },
     "/api/v1/users/{user_id}/sessions": {
       "delete": {
-        "description": "Sign a user out everywhere by ending all of their sessions.\n\nOwners can sign out anyone but other owners; admins can sign out auditors\nand users. To end your own other sessions use the /auth/sessions endpoints.",
+        "description": "Sign a user out everywhere by ending all of their sessions and API tokens.\n\nOwners can sign out anyone but other owners; admins can sign out auditors\nand users. To end your own other sessions use the /auth/sessions endpoints.",
         "operationId": "revoke_user_sessions_api_v1_users__user_id__sessions_delete",
         "parameters": [
           {

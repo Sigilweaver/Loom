@@ -66,9 +66,11 @@ A session token reaches the Hub in one of two ways, chosen by `session_mode` on 
 
 When a request carries both, the `Authorization` header wins. See `app/domain/auth/cookies.py`.
 
+Scripts can instead send a personal API token (`lhub_...`) as a bearer token. Tokens are created at `POST /auth/tokens` and stored as SHA-256 hashes in `api_tokens`; a `read` token may only use `GET`, `HEAD` and `OPTIONS`. Routes that manage the account itself (`PATCH /auth/me`, `/auth/sessions`, `/auth/tokens`) depend on `SignedInUser` and refuse API tokens. See `app/domain/auth/api_tokens.py`.
+
 | Resource | Routes | Roles |
 | -------- | ------ | ----- |
-| Auth | `/auth/register`, `/auth/login`, `/auth/logout`, `/auth/me`, `/auth/status` | Public, then any user |
+| Auth | `/auth/register`, `/auth/login`, `/auth/logout`, `/auth/me`, `/auth/status`, `/auth/sessions`, `/auth/tokens` | Public, then any user |
 | Users | `/users` and `/users/{id}` (with `/groups`) | Auditor reads, Admin writes (within role rules) |
 | User groups | `/groups`, `/groups/{id}/members`, `/groups/{id}/grant-groups` | Auditor reads, Admin writes |
 | Grant groups | `/grant-groups`, `/grant-groups/{id}/connections`, `/grant-groups/{id}/user-groups` | Auditor reads, Admin writes |

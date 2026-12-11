@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.dependencies import (
     CsrfRejected,
     CurrentUser,
+    SignedInUser,
     extract_session_token,
     get_optional_user,
 )
@@ -451,7 +452,7 @@ async def get_current_user_info(
 @router.patch("/me", response_model=UserResponse)
 async def update_profile(
     request: UpdateProfileRequest,
-    current_user: CurrentUser,
+    current_user: SignedInUser,
     http_request: Request,
     db: AsyncSession = Depends(get_db),
 ) -> UserResponse:
@@ -544,7 +545,7 @@ def _iso(value: datetime | None) -> str | None:
 
 @router.get("/sessions", response_model=list[SessionResponse])
 async def list_own_sessions(
-    current_user: CurrentUser,
+    current_user: SignedInUser,
     db: AsyncSession = Depends(get_db),
 ) -> list[SessionResponse]:
     """List the signed-in user's sessions that have not expired, newest use first."""
@@ -573,7 +574,7 @@ async def list_own_sessions(
 @router.delete("/sessions/{session_id}", response_model=MessageResponse)
 async def revoke_own_session(
     session_id: uuid.UUID,
-    current_user: CurrentUser,
+    current_user: SignedInUser,
     http_request: Request,
     db: AsyncSession = Depends(get_db),
 ) -> MessageResponse:
@@ -605,7 +606,7 @@ async def revoke_own_session(
 
 @router.delete("/sessions", response_model=MessageResponse)
 async def revoke_other_sessions(
-    current_user: CurrentUser,
+    current_user: SignedInUser,
     http_request: Request,
     db: AsyncSession = Depends(get_db),
 ) -> MessageResponse:
