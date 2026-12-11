@@ -18,6 +18,9 @@ const config: Config = {
   // Future flags, see https://docusaurus.io/docs/api/docusaurus-config#future
   future: {
     v4: true, // Improve compatibility with the upcoming Docusaurus v4
+    // Since Docusaurus 3.10, v4 turns on the Rspack-based "faster" bundler,
+    // which needs the separate @docusaurus/faster package. Keep webpack.
+    faster: false,
   },
 
   // Mermaid diagram support
