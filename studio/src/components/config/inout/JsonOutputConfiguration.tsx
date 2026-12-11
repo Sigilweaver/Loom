@@ -90,10 +90,9 @@ export const JsonOutputConfiguration: React.FC<
             /* NDJSON: Show mode selector */
             <>
               <div>
-                <label className="block mb-2 text-sm font-medium text-theme-text-primary">
-                  Output Mode
-                </label>
                 <ConfigSelect
+                  label="Output Mode"
+                  required
                   value={mode}
                   options={modeOptions}
                   onChange={(value) => handleModeChange(value as JSONOutputMode)}
