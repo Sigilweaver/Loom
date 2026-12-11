@@ -12,6 +12,7 @@
  */
 
 import { createLogger } from '../utils/logger';
+import { errorDetailMessage } from './errorDetail';
 
 const logger = createLogger('HubAPI');
 
@@ -166,7 +167,7 @@ export class HubClient {
 
         try {
           const errorData = await response.json();
-          errorMessage = errorData.detail || errorMessage;
+          errorMessage = errorDetailMessage(errorData.detail, errorMessage);
         } catch {
           // Use status text if response isn't JSON
         }
