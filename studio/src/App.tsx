@@ -23,10 +23,12 @@ import { closeAllWorkflowCaches } from "./api/cache";
 import { initHubClient, hasHubClient } from "./api/hub";
 import { triggerHubConnectionsRefresh } from "./hooks/useAllConnections";
 import { useValidationSync } from "./hooks/useValidationSync";
+import { useUnsavedChangesGuard } from "./hooks/useUnsavedChangesGuard";
 
 function App() {
   // Keep validation results current while they are shown
   useValidationSync();
+  useUnsavedChangesGuard();
 
   const loadSettings = useSettingsStore(s => s.loadSettings);
   const loadConnections = useConnectionStore(s => s.loadConnections);

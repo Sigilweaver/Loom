@@ -111,6 +111,19 @@ export interface BackendOperations {
 }
 
 // =============================================================================
+// Window Operations
+// =============================================================================
+
+export interface WindowOperations {
+  /**
+   * Tell the shell whether any open workflow has unsaved changes, so that
+   * closing the window asks first. The desktop shell shows its own dialog;
+   * a browser shows its standard "leave this page?" prompt.
+   */
+  setUnsavedChanges(dirty: boolean): Promise<void>;
+}
+
+// =============================================================================
 // Authentication Operations
 // =============================================================================
 
@@ -226,6 +239,9 @@ export interface PlatformAdapter {
 
   /** The Server the desktop shell runs, if any */
   readonly backend: BackendOperations;
+
+  /** The app window: closing with unsaved changes */
+  readonly window: WindowOperations;
 
   /**
    * Initialize the platform adapter.

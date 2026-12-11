@@ -11,6 +11,7 @@ import type {
   FileOperations,
   CredentialOperations,
   BackendOperations,
+  WindowOperations,
 } from './types';
 import { createAuthOps, createLocalSettingsOps } from './shared';
 
@@ -107,6 +108,28 @@ const webBackendOps: BackendOperations = {
   },
 };
 
+// A browser can only show its own generic "leave this page?" prompt, and
+// only when the page cancels beforeunload.
+let unsavedChanges = false;
+let unloadGuardAdded = false;
+
+function guardUnload(event: BeforeUnloadEvent): void {
+  if (!unsavedChanges) return;
+  event.preventDefault();
+  // Older browsers show the prompt only when returnValue is set.
+  event.returnValue = '';
+}
+
+const webWindowOps: WindowOperations = {
+  async setUnsavedChanges(dirty) {
+    unsavedChanges = dirty;
+    if (dirty && !unloadGuardAdded && typeof window !== 'undefined') {
+      window.addEventListener('beforeunload', guardUnload);
+      unloadGuardAdded = true;
+    }
+  },
+};
+
 export const webPlatform: PlatformAdapter = {
   name: 'web',
   capabilities: webCapabilities,
@@ -115,6 +138,7 @@ export const webPlatform: PlatformAdapter = {
   auth: webAuthOps,
   credentials: webCredentialOps,
   backend: webBackendOps,
+  window: webWindowOps,
 
   async initialize(): Promise<void> {
     // Pre-fetch session token

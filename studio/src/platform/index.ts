@@ -33,6 +33,7 @@ export type {
   AuthOperations,
   CredentialOperations,
   BackendOperations,
+  WindowOperations,
   BackendStatus,
   FileFilter,
   OpenDialogOptions,

@@ -15,6 +15,7 @@ import type {
   SettingsOperations,
   CredentialOperations,
   BackendOperations,
+  WindowOperations,
   BackendStatus,
 } from './types';
 import type { AppSettings } from '../types/settings';
@@ -186,6 +187,23 @@ const tauriBackendOps: BackendOperations = {
 };
 
 // =============================================================================
+// Window
+// =============================================================================
+
+// The shell holds the flag and asks before the window closes (see
+// studio/tauri/src/close_guard.rs), because the close happens in Rust.
+const tauriWindowOps: WindowOperations = {
+  async setUnsavedChanges(dirty) {
+    try {
+      await tauriInvoke<void>('set_unsaved_changes', { dirty });
+    } catch (error) {
+      // An older shell without the command: closing just won't ask.
+      console.warn('[Platform/Tauri] set_unsaved_changes failed:', error);
+    }
+  },
+};
+
+// =============================================================================
 // Platform Adapter
 // =============================================================================
 
@@ -210,6 +228,7 @@ export const tauriPlatform: PlatformAdapter = {
   auth: tauriAuthOps,
   credentials: tauriCredentialOps,
   backend: tauriBackendOps,
+  window: tauriWindowOps,
 
   async initialize(): Promise<void> {
     await initTauriApi();

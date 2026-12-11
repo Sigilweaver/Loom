@@ -66,6 +66,10 @@ export const mockPlatformBackend = {
   status: vi.fn().mockResolvedValue({ state: 'external' }),
 };
 
+export const mockPlatformWindow = {
+  setUnsavedChanges: vi.fn().mockResolvedValue(undefined),
+};
+
 export const mockPlatform = {
   name: 'tauri' as 'web' | 'tauri',
   capabilities: mockPlatformCapabilities,
@@ -76,6 +80,7 @@ export const mockPlatform = {
   auth: mockPlatformAuth,
   files: mockPlatformFiles,
   backend: mockPlatformBackend,
+  window: mockPlatformWindow,
 };
 
 // Mock the @platform module

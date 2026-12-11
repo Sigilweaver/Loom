@@ -212,3 +212,22 @@ describe('tauri adapter: initialize', () => {
     expect(tauri.capabilities.secureStorage).toBe(false);
   });
 });
+
+describe('tauri adapter: window', () => {
+  it('passes the unsaved flag to the shell under the name Rust expects', async () => {
+    const tauri = await loadAdapter();
+    invoke.mockResolvedValue(undefined);
+    await tauri.window.setUnsavedChanges(true);
+    await tauri.window.setUnsavedChanges(false);
+    expect(invoke).toHaveBeenNthCalledWith(1, 'set_unsaved_changes', { dirty: true });
+    expect(invoke).toHaveBeenNthCalledWith(2, 'set_unsaved_changes', { dirty: false });
+  });
+
+  it('does not throw when an older shell lacks the command', async () => {
+    const tauri = await loadAdapter();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    invoke.mockRejectedValue(new Error('unknown command'));
+    await expect(tauri.window.setUnsavedChanges(true)).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalled();
+  });
+});
