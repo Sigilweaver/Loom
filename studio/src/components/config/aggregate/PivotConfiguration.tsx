@@ -64,7 +64,7 @@ export function PivotConfiguration({
   workflowMeta,
 }: PivotConfigurationProps) {
   // Unified configuration hook - handles metadata and connections
-  const { columns, loading, hasInput, connectionKey } = useToolConfiguration({
+  const { columns, loading, hasInput, connectionKey, updateField, updateFields } = useToolConfiguration({
     toolId,
     socketId: CommonSockets.INPUT,
     tools,
@@ -188,14 +188,13 @@ export function PivotConfiguration({
       const newIndex = selectedIndex.filter((c) => c !== newOn);
       // If it was the values column, clear values
       const newValues = selectedValues === newOn ? "" : selectedValues;
-      onChange({
-        ...config,
+      updateFields({
         on: newOn,
         index: newIndex,
         values: newValues,
       });
     },
-    [config, onChange, selectedIndex, selectedValues]
+    [updateFields, selectedIndex, selectedValues]
   );
 
   // Handle 'values' column change
@@ -204,24 +203,20 @@ export function PivotConfiguration({
       const newValues = e.target.value;
       // Remove from index if it was there
       const newIndex = selectedIndex.filter((c) => c !== newValues);
-      onChange({
-        ...config,
+      updateFields({
         values: newValues,
         index: newIndex,
       });
     },
-    [config, onChange, selectedIndex]
+    [updateFields, selectedIndex]
   );
 
   // Handle aggregate function change
   const handleAggregateChange = useCallback(
     (e: React.ChangeEvent<HTMLSelectElement>) => {
-      onChange({
-        ...config,
-        aggregateFunction: e.target.value,
-      });
+      updateField("aggregateFunction", e.target.value);
     },
-    [config, onChange]
+    [updateField]
   );
 
   // Toggle column in index list
@@ -236,9 +231,9 @@ export function PivotConfiguration({
       } else {
         newIndex = [...selectedIndex, columnName];
       }
-      onChange({ ...config, index: newIndex });
+      updateField("index", newIndex);
     },
-    [config, onChange, selectedIndex, selectedOn, selectedValues]
+    [updateField, selectedIndex, selectedOn, selectedValues]
   );
 
   // Get columns available for 'on' and 'values' dropdowns

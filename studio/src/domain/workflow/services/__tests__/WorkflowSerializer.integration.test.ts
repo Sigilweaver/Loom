@@ -238,10 +238,20 @@ describe("WorkflowSerializer - Import/Export Integration", () => {
       meta: importedMeta,
     } = WorkflowSerializer.fromJSON(json);
 
-    // Verify complete round-trip
-    expect(importedTools).toEqual(tools);
+    // Verify complete round-trip. Loaded configs mark every saved key in
+    // _emit, so a later edit cannot drop the others; re-export is unchanged.
+    expect(importedTools).toEqual(
+      tools.map((tool) => ({
+        ...tool,
+        config: {
+          ...tool.config,
+          _emit: Object.fromEntries(Object.keys(tool.config).map((key) => [key, true])),
+        },
+      }))
+    );
     expect(importedWires).toEqual(wires);
     expect(importedMeta).toEqual(meta);
+    expect(WorkflowSerializer.toJSON(importedTools, importedWires, importedMeta)).toBe(json);
   });
 
   it("should always include source and destination fields even without _emit", () => {

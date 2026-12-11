@@ -5,7 +5,9 @@ vi.mock('@api', () => ({
 }));
 
 import { useWorkflowStore } from '@state/workflowStore';
-import { addTool, batchCanvasOps, enrichToolConfig } from '../canvas';
+import { addTool, batchCanvasOps, enrichToolConfig, patchToolConfig, updateTool, updateTools } from '../canvas';
+import { WorkflowSerializer } from '@domain/workflow/services/WorkflowSerializer';
+import type { Tool } from '@domain/workflow/entities/workflow';
 import { resolveToolType } from '../toolTypes';
 
 type Exec = (args: unknown, opts: unknown) => Promise<unknown>;
@@ -97,5 +99,59 @@ describe('default output socket', () => {
     await run(addTool, { type: 'Sort', after: joinId, comment: 'sort' });
     const wire = useWorkflowStore.getState().wires.find((w) => w.from.tool === joinId);
     expect(wire?.from.socket).toBe('output-match');
+  });
+});
+
+describe('config edits by the agent are saved', () => {
+  // A CSV Read the user already edited in the panel, so it has an _emit map.
+  // `separator` is not a key of Input's default config, so only its mark
+  // keeps it in the saved workflow.
+  const editedInput = (): Tool => ({
+    id: 'in1',
+    type: 'Input',
+    x: 0,
+    y: 0,
+    config: { category: 'file', type: 'csv', csvMode: 'scan', source: '/d/in.csv', has_header: false, _emit: { has_header: true } },
+    sockets: [{ id: 'output', direction: 'output' }],
+  });
+
+  const savedConfig = () => {
+    const { tools, wires, workflowMeta } = useWorkflowStore.getState();
+    return JSON.parse(WorkflowSerializer.toJSON(tools, wires, workflowMeta)).tools[0].config;
+  };
+
+  beforeEach(() => {
+    useWorkflowStore.getState().addTool(editedInput());
+  });
+
+  it('update_tool marks the keys it changes', async () => {
+    await run(updateTool, { toolId: 'in1', config: { separator: '|' } });
+    expect(useWorkflowStore.getState().tools[0]!.config._emit).toEqual({ has_header: true, separator: true });
+    expect(savedConfig()).toMatchObject({ separator: '|', has_header: false });
+  });
+
+  it('update_tools marks the keys it changes', async () => {
+    await run(updateTools, { updates: [{ toolId: 'in1', config: { separator: ';' } }] });
+    expect(savedConfig()).toMatchObject({ separator: ';', has_header: false });
+  });
+
+  it('patch_tool_config marks the keys it changes', async () => {
+    await run(patchToolConfig, { toolId: 'in1', patches: [{ path: 'separator', value: '\t' }] });
+    expect(savedConfig()).toMatchObject({ separator: '\t', has_header: false });
+  });
+
+  it('batch_canvas_ops update marks the keys it changes', async () => {
+    await run(batchCanvasOps, { operations: [{ op: 'update', toolId: 'in1', config: { separator: '|' } }] });
+    expect(savedConfig()).toMatchObject({ separator: '|', has_header: false });
+  });
+
+  it('leaves a config without an _emit map unmarked', async () => {
+    useWorkflowStore.getState().newWorkflow();
+    const plain = editedInput();
+    delete plain.config._emit;
+    useWorkflowStore.getState().addTool(plain);
+    await run(updateTool, { toolId: 'in1', config: { separator: '|' } });
+    expect(useWorkflowStore.getState().tools[0]!.config._emit).toBeUndefined();
+    expect(savedConfig()).toMatchObject({ separator: '|', has_header: false });
   });
 });

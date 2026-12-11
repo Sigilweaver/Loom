@@ -46,6 +46,9 @@ export const IpcConfiguration: React.FC<IpcConfigurationProps> = ({
         category: config.category,
         type: config.type,
         ipcMode: newMode,
+        // Keep the marks of the settings carried over, or the next edit
+        // starts a new _emit map and they are dropped from the saved workflow
+        ...(config._emit ? { _emit: config._emit } : {}),
       } as ToolConfig;
       onChange(updatedConfig);
     },

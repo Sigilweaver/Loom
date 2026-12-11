@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { SigilweaverIcon } from '../components/icons/SigilweaverIcon';
 import { CommonSockets, FilterSockets, JoinSockets, UnionSockets, UniqueSockets } from '../domain/workflow/constants/socketIds';
+import { TOOL_DEFAULT_CONFIGS } from '../domain/workflow/constants/toolDefaults';
 
 const DOCS_BASE_URL = 'https://sigilweaver.app/loom/docs/user';
 
@@ -26,9 +27,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
     name: 'Read',
     icon: FileInput,
     category: 'connect',
-    defaultConfig: {
-      placeholder: 'Configuration coming soon...',
-    },
+    defaultConfig: TOOL_DEFAULT_CONFIGS.Input,
     sockets: [
       { id: CommonSockets.OUTPUT, direction: 'output' }
     ],
@@ -39,9 +38,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
     name: 'Write',
     icon: FileDown,
     category: 'connect',
-    defaultConfig: {
-      placeholder: 'Configuration coming soon...',
-    },
+    defaultConfig: TOOL_DEFAULT_CONFIGS.Output,
     sockets: [
       { id: CommonSockets.INPUT, direction: 'input' }
     ],
@@ -54,12 +51,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
     name: 'Filter',
     icon: Filter,
     category: 'compute',
-    defaultConfig: {
-      expression: '',
-      mode: 'Basic',
-      conditions: [],
-      combinator: 'and',
-    },
+    defaultConfig: TOOL_DEFAULT_CONFIGS.Filter,
     sockets: [
       { id: FilterSockets.INPUT, direction: 'input' },
       { id: FilterSockets.OUTPUT_TRUE, direction: 'output', type: 'T' },
@@ -72,9 +64,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
     name: 'Schema',
     icon: CheckSquare,
     category: 'compute',
-    defaultConfig: {
-      columnConfigs: [],
-    },
+    defaultConfig: TOOL_DEFAULT_CONFIGS.Select,
     sockets: [
       { id: CommonSockets.INPUT, direction: 'input' },
       { id: CommonSockets.OUTPUT, direction: 'output' }
@@ -87,9 +77,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
     icon: ArrowUpDown,
     category: 'compute',
     blocking: true,
-    defaultConfig: {
-      sortColumns: [],
-    },
+    defaultConfig: TOOL_DEFAULT_CONFIGS.Sort,
     sockets: [
       { id: CommonSockets.INPUT, direction: 'input' },
       { id: CommonSockets.OUTPUT, direction: 'output' }
@@ -101,11 +89,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
     name: 'Calculate',
     icon: Calculator,
     category: 'compute',
-    defaultConfig: {
-      operations: [],
-      expression: '',
-      column_name: '',
-    },
+    defaultConfig: TOOL_DEFAULT_CONFIGS.Formula,
     sockets: [
       { id: CommonSockets.INPUT, direction: 'input' },
       { id: CommonSockets.OUTPUT, direction: 'output' }
@@ -117,13 +101,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
     name: 'Sample',
     icon: FlaskRound,
     category: 'compute',
-    defaultConfig: {
-      mode: 'FirstN',
-      n: 100,
-      percent: 10.0,
-      offset: 0,
-      seed: null,
-    },
+    defaultConfig: TOOL_DEFAULT_CONFIGS.Sample,
     sockets: [
       { id: CommonSockets.INPUT, direction: 'input' },
       { id: CommonSockets.OUTPUT, direction: 'output' }
@@ -136,10 +114,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
     icon: Fingerprint,
     category: 'compute',
     blocking: true,
-    defaultConfig: {
-      columns: [],
-      mode: 'First',
-    },
+    defaultConfig: TOOL_DEFAULT_CONFIGS.Unique,
     sockets: [
       { id: UniqueSockets.INPUT, direction: 'input' },
       { id: UniqueSockets.OUTPUT_UNIQUE, direction: 'output', type: 'U' },
@@ -175,9 +150,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
     name: 'Concatenate',
     icon: Layers,
     category: 'combine',
-    defaultConfig: {
-      mode: 'ByName',
-    },
+    defaultConfig: TOOL_DEFAULT_CONFIGS.Union,
     sockets: [
       { id: UnionSockets.INPUT, direction: 'input', multiple: true },
       { id: UnionSockets.OUTPUT, direction: 'output' }
@@ -190,11 +163,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
     icon: SigilweaverIcon,
     category: 'combine',
     blocking: true,
-    defaultConfig: {
-      joinType: 'inner',
-      leftKeys: [],
-      rightKeys: [],
-    },
+    defaultConfig: TOOL_DEFAULT_CONFIGS.Join,
     sockets: [
       { id: JoinSockets.INPUT_LEFT, direction: 'input', type: 'L' },
       { id: JoinSockets.INPUT_RIGHT, direction: 'input', type: 'R' },
@@ -212,17 +181,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
     icon: Sigma,
     category: 'reshape',
     blocking: true,
-    defaultConfig: {
-      groupByColumns: [],
-      aggregations: [
-        {
-          column: '',
-          operation: 'Sum',
-          outputName: ''
-        }
-      ],
-      includeNulls: false,
-    },
+    defaultConfig: TOOL_DEFAULT_CONFIGS.Summarize,
     sockets: [
       { id: CommonSockets.INPUT, direction: 'input' },
       { id: CommonSockets.OUTPUT, direction: 'output' }
@@ -235,12 +194,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
     icon: CornerRightDown,
     category: 'reshape',
     blocking: true,
-    defaultConfig: {
-      on: '',
-      index: [],
-      values: '',
-      aggregateFunction: 'first',
-    },
+    defaultConfig: TOOL_DEFAULT_CONFIGS.Pivot,
     sockets: [
       { id: CommonSockets.INPUT, direction: 'input' },
       { id: CommonSockets.OUTPUT, direction: 'output' }
@@ -252,12 +206,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
     name: 'Unpivot',
     icon: CornerLeftUp,
     category: 'reshape',
-    defaultConfig: {
-      on: [],
-      index: [],
-      variableName: 'variable',
-      valueName: 'value',
-    },
+    defaultConfig: TOOL_DEFAULT_CONFIGS.Unpivot,
     sockets: [
       { id: CommonSockets.INPUT, direction: 'input' },
       { id: CommonSockets.OUTPUT, direction: 'output' }
