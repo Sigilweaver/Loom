@@ -498,11 +498,14 @@ const ExpressionModelSection: React.FC<ExpressionModelSectionProps> = ({
                 <div className="flex items-center justify-between mb-1">
                   <label className="text-xs font-medium text-theme-text-secondary">Model</label>
                   <button
+                    type="button"
                     onClick={fetchExprModels}
                     disabled={exprModelsFetching}
+                    aria-label="Refresh the model list"
+                    title="Refresh the model list"
                     className="flex items-center gap-1 text-xs text-theme-text-tertiary hover:text-theme-text-primary disabled:opacity-40"
                   >
-                    <RefreshCw className={`w-3 h-3 ${exprModelsFetching ? 'animate-spin' : ''}`} />
+                    <RefreshCw aria-hidden className={`w-3 h-3 ${exprModelsFetching ? 'animate-spin' : ''}`} />
                   </button>
                 </div>
                 {exprModelsError && (
@@ -723,11 +726,14 @@ const AuditModelSection: React.FC<AuditModelSectionProps> = ({
                     <div className="flex items-center justify-between mb-1">
                       <label className="text-xs font-medium text-theme-text-secondary">Model</label>
                       <button
+                        type="button"
                         onClick={fetchAuditModels}
                         disabled={auditModelsFetching}
+                        aria-label="Refresh the model list"
+                        title="Refresh the model list"
                         className="flex items-center gap-1 text-xs text-theme-text-tertiary hover:text-theme-text-primary disabled:opacity-40"
                       >
-                        <RefreshCw className={`w-3 h-3 ${auditModelsFetching ? 'animate-spin' : ''}`} />
+                        <RefreshCw aria-hidden className={`w-3 h-3 ${auditModelsFetching ? 'animate-spin' : ''}`} />
                       </button>
                     </div>
                     {auditModelsError && (

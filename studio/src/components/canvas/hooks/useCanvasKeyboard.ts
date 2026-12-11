@@ -18,6 +18,10 @@ export function useCanvasKeyboard({ isFirefox, setNodes, setEdges, onToolSelect,
     const target = e.target as HTMLElement | null;
     const isTyping = !!target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
     if (isTyping) return;
+    // Menus open from the canvas (add a tool, wire actions) are portalled out of the
+    // canvas, but React still bubbles their key presses here. Leave those keys to
+    // the menu, so arrow keys, Escape and Ctrl+A don't also act on the canvas.
+    if (target && e.currentTarget && !e.currentTarget.contains(target)) return;
     
     // Try arrow key movement first
     if (moveSelectedNodes(e)) return;

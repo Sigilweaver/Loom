@@ -213,12 +213,15 @@ export default function ToolPalette() {
                             className={`absolute -top-1 -right-1 z-10 p-0.5 rounded-full transition-all ${
                               isFavorite 
                                 ? 'text-theme-favorites opacity-100' 
-                                : 'text-theme-text-tertiary opacity-0 group-hover:opacity-100 hover:text-theme-favorites'
-                            }`}
+                                : // Hidden until the tool is hovered or focused, but always shown
+                                  // where there is no hover (touch screens), so it can be found.
+                                  'text-theme-text-tertiary opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 hover:text-theme-favorites'
+                            } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-border-focus`}
                             title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
                             aria-label={isFavorite ? `Remove ${tool.name} from favorites` : `Add ${tool.name} to favorites`}
                           >
                             <Star 
+                              aria-hidden
                               className="w-3.5 h-3.5" 
                               fill={isFavorite ? 'currentColor' : 'none'} 
                             />

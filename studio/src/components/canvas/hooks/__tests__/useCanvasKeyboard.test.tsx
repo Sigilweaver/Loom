@@ -26,6 +26,18 @@ function createKeyEvent(
   } as Partial<React.KeyboardEvent<HTMLDivElement>>;
 }
 
+// A key press from an element that is not inside the canvas, as from a menu
+// portalled to the page body: React still bubbles it to the canvas handler.
+function createPortalledKeyEvent(key: string, modifiers: { ctrl?: boolean } = {}) {
+  const canvas = document.createElement("div");
+  const menuItem = document.createElement("div");
+  return {
+    ...createKeyEvent(key, modifiers),
+    currentTarget: canvas,
+    target: menuItem,
+  } as Partial<React.KeyboardEvent<HTMLDivElement>>;
+}
+
 describe("useCanvasKeyboard", () => {
   let params: UseCanvasKeyboardParams;
   let setNodes: ReturnType<typeof vi.fn<(...args: any[]) => any>>;
@@ -473,6 +485,32 @@ describe("useCanvasKeyboard", () => {
       handler(event as React.KeyboardEvent<HTMLDivElement>);
 
       expect(doCopy).toHaveBeenCalled();
+    });
+  });
+
+  describe("key presses from portalled menus", () => {
+    it("leaves arrow keys, Escape and Ctrl+A to the menu", () => {
+      const { result } = renderHook(() => useCanvasKeyboard(params));
+      for (const event of [
+        createPortalledKeyEvent("ArrowDown"),
+        createPortalledKeyEvent("Escape"),
+        createPortalledKeyEvent("a", { ctrl: true }),
+      ]) {
+        result.current(event as React.KeyboardEvent<HTMLDivElement>);
+      }
+      expect(moveSelectedNodes).not.toHaveBeenCalled();
+      expect(setNodes).not.toHaveBeenCalled();
+      expect(onToolSelect).not.toHaveBeenCalled();
+    });
+
+    it("still handles keys pressed inside the canvas", () => {
+      const { result } = renderHook(() => useCanvasKeyboard(params));
+      const canvas = document.createElement("div");
+      const inside = document.createElement("div");
+      canvas.appendChild(inside);
+      const event = { ...createKeyEvent("Escape"), currentTarget: canvas, target: inside };
+      result.current(event as React.KeyboardEvent<HTMLDivElement>);
+      expect(setNodes).toHaveBeenCalled();
     });
   });
 });

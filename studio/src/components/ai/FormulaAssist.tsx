@@ -90,10 +90,13 @@ const FormulaAssist: React.FC<FormulaAssistProps> = ({
           AI Formula Helper
         </div>
         <button
+          type="button"
           onClick={() => setIsOpen(false)}
+          aria-label="Close the AI formula helper"
+          title="Close the AI formula helper"
           className="p-0.5 rounded hover:bg-theme-surface-hover transition-colors"
         >
-          <X className="w-3.5 h-3.5 text-theme-text-tertiary" />
+          <X aria-hidden className="w-3.5 h-3.5 text-theme-text-tertiary" />
         </button>
       </div>
 
