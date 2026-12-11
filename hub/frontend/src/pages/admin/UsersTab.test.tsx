@@ -13,6 +13,8 @@ vi.mock("@api", async (importOriginal) => ({
   createUser: vi.fn(),
   updateUser: vi.fn(),
   deleteUser: vi.fn(),
+  setUserDisabled: vi.fn(),
+  revokeUserSessions: vi.fn(),
 }));
 
 function user(id: string, username: string, role: UserRole): api.UserResponse {
@@ -143,5 +145,53 @@ describe("UsersTab", () => {
 
     expect(api.deleteUser).toHaveBeenCalledWith("b");
     expect(await screen.findByText(/You do not have permission to do this/)).toBeInTheDocument();
+  });
+
+  it("asks before disabling and marks the account as disabled", async () => {
+    signInAs(OWNER);
+    vi.mocked(api.listUsers).mockResolvedValue({ users: [OWNER, BOB], total: 2 });
+    vi.mocked(api.setUserDisabled).mockResolvedValue({ ...BOB, disabled_at: "2026-12-11T00:00:00Z" });
+    renderWithProviders(<UsersTab />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Disable bob" }));
+    const confirmDialog = await screen.findByRole("dialog");
+    expect(api.setUserDisabled).not.toHaveBeenCalled();
+    vi.mocked(api.listUsers).mockResolvedValue({
+      users: [OWNER, { ...BOB, disabled_at: "2026-12-11T00:00:00Z" }],
+      total: 2,
+    });
+    await userEvent.click(within(confirmDialog).getByRole("button", { name: "Disable user" }));
+
+    expect(api.setUserDisabled).toHaveBeenCalledWith("b", true);
+    expect(await screen.findByText("Disabled")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Enable bob" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sign out bob everywhere" })).not.toBeInTheDocument();
+  });
+
+  it("enables a disabled account without asking", async () => {
+    signInAs(OWNER);
+    vi.mocked(api.listUsers).mockResolvedValue({
+      users: [OWNER, { ...BOB, disabled_at: "2026-12-11T00:00:00Z" }],
+      total: 2,
+    });
+    vi.mocked(api.setUserDisabled).mockResolvedValue({ ...BOB, disabled_at: null });
+    renderWithProviders(<UsersTab />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Enable bob" }));
+    await waitFor(() => expect(api.setUserDisabled).toHaveBeenCalledWith("b", false));
+  });
+
+  it("signs a user out everywhere after confirming", async () => {
+    signInAs(ADMIN);
+    vi.mocked(api.listUsers).mockResolvedValue({ users: [ADMIN, BOB], total: 2 });
+    vi.mocked(api.revokeUserSessions).mockResolvedValue(undefined);
+    renderWithProviders(<UsersTab />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Sign out bob everywhere" }));
+    const confirmDialog = await screen.findByRole("dialog");
+    await userEvent.click(within(confirmDialog).getByRole("button", { name: "Sign out" }));
+
+    expect(api.revokeUserSessions).toHaveBeenCalledWith("b");
+    expect(await screen.findByText('Signed out "bob" everywhere.')).toBeInTheDocument();
   });
 });

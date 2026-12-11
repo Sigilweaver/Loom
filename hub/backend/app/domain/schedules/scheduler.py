@@ -9,7 +9,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 
 from app.db.database import async_session_maker
-from app.db.models import Schedule
+from app.db.models import Schedule, User
 from app.domain.executions.models import TriggerExecutionInput, TriggerType
 from app.domain.executions.service import (
     ExecutionService,
@@ -127,6 +127,21 @@ class Scheduler:
                 await db.commit()
                 return
             occurrence = schedule.next_trigger_at
+            owner_disabled_at = await db.scalar(
+                select(User.disabled_at).where(User.id == schedule.created_by_id)
+            )
+            if owner_disabled_at is not None:
+                # Runs execute as the owner, and a disabled account runs
+                # nothing. Skip the occurrence and keep the schedule, so it
+                # resumes on its own once the owner is enabled again.
+                schedule.next_trigger_at = trigger.get_next_fire_time(now, now)
+                await db.commit()
+                logger.warning(
+                    "Schedule %s occurrence %s skipped: its owner is disabled",
+                    schedule_id,
+                    occurrence.isoformat(),
+                )
+                return
             schedule.last_triggered_at = now
             schedule.next_trigger_at = trigger.get_next_fire_time(now, now)
             try:

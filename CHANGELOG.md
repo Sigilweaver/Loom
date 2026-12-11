@@ -13,6 +13,7 @@ and documentation checked against the code.
 
 ### Added
 
+- **Disable Hub accounts** - Owners and Admins can disable an account from **Admin > Users** instead of deleting it. A disabled account is signed out, cannot sign in and runs nothing, and Servers refuse its tokens; its workflows, schedules and groups are kept, and its schedules resume when it is enabled again (migration 014). **Sign out everywhere** ends every session of an account
 - **Local model servers for the AI assistant** - `AI_ALLOWED_PRIVATE_UPSTREAMS` (JSON array of origins, empty by default) lets the Server's AI proxy reach OpenAI-compatible servers such as Ollama on loopback or private addresses; refusals name the setting
 - **AI agent evals** - An offline eval suite drives the real agent loop with scripted model responses and a fake Server (build, recover from a tool error, data sharing, approval, cancel, step limit, Anthropic caching, provider errors)
 - **AI assistant safety settings** - **Share sample data with the AI provider** (off by default) controls whether sample rows, query results and value statistics are sent; column names, types and counts are always sent, and the assistant is told which mode is on. **Ask before destructive edits** (on by default) makes the assistant wait for approval before removing tools or replacing a non-empty canvas. Each turn that changed the canvas shows a **Canvas changes** summary with an **Undo** for that turn

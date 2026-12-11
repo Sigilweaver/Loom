@@ -422,7 +422,7 @@ class ExecutionService:
         executions run as the user who owns the schedule. Both are matched by
         user id, never by username, so a new account that reuses a deleted
         user's name does not inherit their runs. Returns None if that user no
-        longer exists.
+        longer exists or is disabled.
         """
         result = await self.db.execute(
             select(Execution.trigger_type, Execution.triggered_by_id, Schedule.created_by_id)
@@ -439,7 +439,9 @@ class ExecutionService:
             owner_id = triggered_by_id
         if owner_id is None:
             return None
-        user_id = await self.db.execute(select(User.id).where(User.id == owner_id))
+        user_id = await self.db.execute(
+            select(User.id).where(User.id == owner_id, User.disabled_at.is_(None))
+        )
         found: UUID | None = user_id.scalar_one_or_none()
         return found
 

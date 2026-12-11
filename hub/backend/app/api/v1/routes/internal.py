@@ -25,6 +25,7 @@ from app.db.models import (
     ConnectionFilesystem,
     GrantGroupConnection,
     Server,
+    User,
     UserGroup,
     UserGroupGrantGroup,
 )
@@ -198,6 +199,22 @@ async def authorize(
         return AuthorizeResponse(
             authorized=False,
             error="Token was not issued for a Hub user",
+        )
+
+    # A token outlives a sign-out by up to its lifetime; the account must still
+    # be active when the Server uses it.
+    active = await db.scalar(
+        select(User.id).where(User.id == user_uuid, User.disabled_at.is_(None))
+    )
+    if active is None:
+        logger.warning(
+            "Token from server %s is for user %s, which is disabled or deleted",
+            server.server_name,
+            user_id[:8],
+        )
+        return AuthorizeResponse(
+            authorized=False,
+            error="The user's account is disabled or no longer exists",
         )
 
     # 2. Validate every requested connection before resolving credentials.

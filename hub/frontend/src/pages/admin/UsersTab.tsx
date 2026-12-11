@@ -4,12 +4,13 @@
 
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil, Trash2, UserPlus, Users } from "lucide-react";
-import { deleteUser, listUsers, type UserResponse } from "@api";
+import { Ban, CircleCheck, LogOut, Pencil, Trash2, UserPlus, Users } from "lucide-react";
+import { deleteUser, listUsers, revokeUserSessions, setUserDisabled, type AdminUser } from "@api";
 import { useAuthStore, type UserRole } from "@state/authStore";
 import { errorMessage } from "@utils/errors";
 import { RoleBadge } from "@components/RoleBadge";
 import {
+  Badge,
   Button,
   EmptyState,
   ErrorState,
@@ -42,14 +43,14 @@ export function UsersTab() {
   const currentUser = useAuthStore((state) => state.user);
 
   // undefined: dialog closed, null: creating, otherwise the user being edited
-  const [editing, setEditing] = useState<UserResponse | null | undefined>(undefined);
+  const [editing, setEditing] = useState<AdminUser | null | undefined>(undefined);
 
   const users = useQuery({ queryKey: ["admin", "users"], queryFn: () => listUsers() });
   const reload = () => queryClient.invalidateQueries({ queryKey: ["admin", "users"] });
 
   const canCreate = currentUser?.role === "owner" || currentUser?.role === "admin";
 
-  const handleDelete = async (user: UserResponse) => {
+  const handleDelete = async (user: AdminUser) => {
     const ok = await confirm({
       title: "Delete user?",
       message: `"${user.username}" will no longer be able to sign in. This cannot be undone.`,
@@ -63,6 +64,41 @@ export function UsersTab() {
       await reload();
     } catch (err) {
       toast.error(err, "Failed to delete user");
+    }
+  };
+
+  const handleToggleDisabled = async (user: AdminUser) => {
+    const disabling = !user.disabled_at;
+    if (disabling) {
+      const ok = await confirm({
+        title: "Disable user?",
+        message: `"${user.username}" will be signed out and unable to sign in, and their schedules will skip their runs. Their workflows and schedules are kept, and you can enable the account again.`,
+        confirmLabel: "Disable user",
+        tone: "danger",
+      });
+      if (!ok) return;
+    }
+    try {
+      await setUserDisabled(user.id, disabling);
+      toast.success(disabling ? `Disabled "${user.username}".` : `Enabled "${user.username}".`);
+      await reload();
+    } catch (err) {
+      toast.error(err, disabling ? "Failed to disable user" : "Failed to enable user");
+    }
+  };
+
+  const handleSignOut = async (user: AdminUser) => {
+    const ok = await confirm({
+      title: "Sign out everywhere?",
+      message: `"${user.username}" will be signed out on every device. They can sign in again.`,
+      confirmLabel: "Sign out",
+    });
+    if (!ok) return;
+    try {
+      await revokeUserSessions(user.id);
+      toast.success(`Signed out "${user.username}" everywhere.`);
+    } catch (err) {
+      toast.error(err, "Failed to sign out user");
     }
   };
 
@@ -115,6 +151,11 @@ export function UsersTab() {
                         {user.username}
                         {isYou && <span className="ml-2 text-xs font-normal text-ink-subtle">(you)</span>}
                       </span>
+                      {user.disabled_at && (
+                        <Badge tone="warning" icon={<Ban className="h-3 w-3" />}>
+                          Disabled
+                        </Badge>
+                      )}
                     </div>
                   </Td>
                   <Td>
@@ -128,6 +169,17 @@ export function UsersTab() {
                       <>
                         <IconButton label={`Edit ${user.username}`} onClick={() => setEditing(user)}>
                           <Pencil className="h-4 w-4" />
+                        </IconButton>
+                        {!user.disabled_at && (
+                          <IconButton label={`Sign out ${user.username} everywhere`} onClick={() => void handleSignOut(user)}>
+                            <LogOut className="h-4 w-4" />
+                          </IconButton>
+                        )}
+                        <IconButton
+                          label={user.disabled_at ? `Enable ${user.username}` : `Disable ${user.username}`}
+                          onClick={() => void handleToggleDisabled(user)}
+                        >
+                          {user.disabled_at ? <CircleCheck className="h-4 w-4" /> : <Ban className="h-4 w-4" />}
                         </IconButton>
                         <IconButton label={`Delete ${user.username}`} tone="danger" onClick={() => void handleDelete(user)}>
                           <Trash2 className="h-4 w-4" />

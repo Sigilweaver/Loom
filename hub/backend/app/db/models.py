@@ -52,6 +52,11 @@ class User(Base):
     last_login: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # Set while an admin has disabled the account (migration 014). A disabled
+    # account cannot sign in, its sessions are refused and its runs fail.
+    disabled_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     # Relationships
     sessions: Mapped[list["Session"]] = relationship(
