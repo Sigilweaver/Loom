@@ -53,7 +53,7 @@ Credentials travel from Hub to the Server. They do not go to Studio or to the us
 | A stolen, old token                   | Tokens expire after `SERVER_TOKEN_TTL_SECONDS` (five minutes by default).            |
 | A token used on the wrong Server      | A token is issued for one Server, and Hub checks that Server's identity when it consumes the token. |
 | Using a connection you were not granted | Hub checks the user's grants at authorize time, not only in the interface.          |
-| Weak or missing secrets               | Hub refuses to start with an empty `SESSION_SECRET`, `SECRET_KEY`, `CONNECTION_ENCRYPTION_KEY` or `SERVER_REGISTRATION_SECRET`. |
+| Weak or missing secrets               | Hub refuses to start when `SESSION_SECRET`, `CONNECTION_ENCRYPTION_KEY` or `SERVER_REGISTRATION_SECRET` is empty or still the example placeholder `CHANGE_ME_IN_PRODUCTION`. |
 | Fake Servers registering              | Registration needs the shared registration secret, compared in constant time.        |
 | Password theft from the database      | Passwords are hashed with Argon2id.                                                  |
 | Credential theft from the database    | Connection credentials are encrypted with Fernet. The key is not in the database.    |

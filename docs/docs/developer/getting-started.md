@@ -83,7 +83,7 @@ Hub refuses to start without four secrets. The dev script does not create them. 
 cp hub/backend/.env.example hub/backend/.env
 ```
 
-Then either fill in `SESSION_SECRET`, `SECRET_KEY`, `CONNECTION_ENCRYPTION_KEY` and `SERVER_REGISTRATION_SECRET`, or add this line to make Hub invent throwaway values on each start:
+Then either fill in `SESSION_SECRET`, `CONNECTION_ENCRYPTION_KEY` and `SERVER_REGISTRATION_SECRET`, or add this line to make Hub invent throwaway values on each start:
 
 ```bash
 ALLOW_INSECURE_DEFAULTS=true

@@ -47,7 +47,6 @@ mkdir -p .secrets
 chmod 700 .secrets
 
 openssl rand -hex 32 > .secrets/session_secret
-openssl rand -hex 32 > .secrets/secret_key
 openssl rand -hex 32 > .secrets/server_registration_secret
 openssl rand -hex 16 > .secrets/postgres_password
 
@@ -60,7 +59,6 @@ chmod 600 .secrets/*
 | Secret file                  | Used for                                                           |
 | ---------------------------- | ------------------------------------------------------------------ |
 | `session_secret`             | Signing Hub sessions                                               |
-| `secret_key`                 | Legacy signing key. Still required, and must not be empty          |
 | `connection_encryption_key`  | Encrypting connection credentials in the database                  |
 | `server_registration_secret` | Shared secret that Servers present when they register              |
 | `postgres_password`          | PostgreSQL password                                                |

@@ -128,6 +128,7 @@ and documentation checked against the code.
 
 ### Security
 
+- **Hub refuses the example session secret** - Hub would start with `SESSION_SECRET=CHANGE_ME_IN_PRODUCTION`, the value in `hub/backend/.env.example`, although that secret signs CSRF tokens and the single sign-on state. A required secret that is still `CHANGE_ME_IN_PRODUCTION` is now treated like an empty one: Hub refuses to start, or with `ALLOW_INSECURE_DEFAULTS=1` makes a throwaway value
 - **Hub security headers** - Every Hub response now forbids framing by other sites, turns off content-type guessing and limits the `Referer` sent to other sites, and API answers are marked `no-store`, also when Hub runs without the Caddy proxy. A header a route sets itself is kept. HSTS stays with the TLS proxy
 - **Hub Server auth tokens at rest** - Hub no longer stores a Server's auth token in plain text. It keeps a SHA-256 hash, which it recognises the Server by, and a copy encrypted with `CONNECTION_ENCRYPTION_KEY`, which it decrypts only to call the Server. Migration 018 converts existing tokens in place and needs `CONNECTION_ENCRYPTION_KEY` when any Server has one; its downgrade decrypts them back. A Server that re-registers refreshes the encrypted copy. An empty token is stored as no token
 - **Hub web sessions in HttpOnly cookies** - The Hub web app no longer keeps its session token in `localStorage`. `POST /auth/login` (and first-run `POST /auth/register`) accept `session_mode: "cookie"`, which sets an `HttpOnly`, `Secure`, `SameSite=Strict` session cookie and returns no token; the app restores the session from `/auth/me` on load and removes the old `localStorage` entry. State-changing cookie requests must send an `X-CSRF-Token` header bound to the session, or get 403. Bearer tokens for Studio and scripts are unchanged. New setting `SESSION_COOKIE_SECURE` (default `true`) (#118)
@@ -156,6 +157,7 @@ and documentation checked against the code.
 
 ### Removed
 
+- **Hub `SECRET_KEY` requirement** - Hub no longer needs `SECRET_KEY`, which nothing used. It is gone from the Docker setup, the entrypoint, `reset.py` and the docs. `SECRET_KEY`, `ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES`, `JWT_PRIVATE_KEY` and `JWT_ISSUER` are still accepted in an older `.env` so it keeps loading, and an existing `secret_key` Docker secret file can be deleted
 - **`users.api_key` column** - Never read or written; dropped by migration 016 in favour of `api_tokens`
 - **Hub Admin > Settings** - The placeholder page and its navigation entry; Hub is configured through environment variables
 - Completed B2-to-R2 migration scripts, `convert-tags.sh`, `generate-downloads-manifest.py`, `cleanup-r2-staging.py` and the orphaned `scripts/lint_repo.py` (#140)

@@ -27,7 +27,6 @@ from typing import AsyncGenerator
 from cryptography.fernet import Fernet as _Fernet
 
 _os.environ.setdefault("SESSION_SECRET", "test-session-secret-do-not-use-in-prod")
-_os.environ.setdefault("SECRET_KEY", "test-secret-key-do-not-use-in-prod")
 _os.environ.setdefault("SERVER_REGISTRATION_SECRET", "test-registration-secret")
 _os.environ.setdefault("CONNECTION_ENCRYPTION_KEY", _Fernet.generate_key().decode())
 # Rate limiting is on by default; tests call login and registration in tight

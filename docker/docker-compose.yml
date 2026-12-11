@@ -23,7 +23,6 @@ name: sigilweaver-loom
 # =============================================================================
 # Create secrets with:
 #   echo "your-secret-value" | docker secret create session_secret -
-#   echo "your-secret-value" | docker secret create secret_key -
 #   echo "your-fernet-key" | docker secret create connection_encryption_key -
 #   echo "your-secret-value" | docker secret create server_registration_secret -
 #   echo "your-password" | docker secret create postgres_password -
@@ -33,8 +32,6 @@ name: sigilweaver-loom
 secrets:
   session_secret:
     file: ${SECRETS_DIR:-./.secrets}/session_secret
-  secret_key:
-    file: ${SECRETS_DIR:-./.secrets}/secret_key
   connection_encryption_key:
     file: ${SECRETS_DIR:-./.secrets}/connection_encryption_key
   server_registration_secret:
@@ -93,7 +90,6 @@ services:
         condition: service_healthy
     secrets:
       - session_secret
-      - secret_key
       - connection_encryption_key
       - server_registration_secret
       - postgres_password
@@ -107,13 +103,11 @@ services:
 
       # Security secrets (read from Docker secrets)
       SESSION_SECRET_FILE: /run/secrets/session_secret
-      SECRET_KEY_FILE: /run/secrets/secret_key
       CONNECTION_ENCRYPTION_KEY_FILE: /run/secrets/connection_encryption_key
       SERVER_REGISTRATION_SECRET_FILE: /run/secrets/server_registration_secret
 
       # Fallback to env vars if secrets not mounted (for backwards compatibility)
       SESSION_SECRET: ${SESSION_SECRET:-}
-      SECRET_KEY: ${SECRET_KEY:-}
       CONNECTION_ENCRYPTION_KEY: ${CONNECTION_ENCRYPTION_KEY:-}
       SERVER_REGISTRATION_SECRET: ${SERVER_REGISTRATION_SECRET:-}
 

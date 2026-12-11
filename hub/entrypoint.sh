@@ -55,7 +55,6 @@ load_secret_from_file() {
 
 # Load secrets from Docker secret files (if mounted)
 load_secret_from_file "SESSION_SECRET"
-load_secret_from_file "SECRET_KEY"
 load_secret_from_file "CONNECTION_ENCRYPTION_KEY"
 load_secret_from_file "SERVER_REGISTRATION_SECRET"
 load_secret_from_file "POSTGRES_PASSWORD"
@@ -127,7 +126,6 @@ echo "Validating configuration..."
 # Required variables
 validate_required_env "DATABASE_URL"
 validate_required_env "SESSION_SECRET"
-validate_required_env "SECRET_KEY"
 validate_required_env "CONNECTION_ENCRYPTION_KEY"
 
 # Warn if server registration is open

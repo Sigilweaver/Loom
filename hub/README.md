@@ -130,7 +130,9 @@ services:
       - "8080:25802"
     environment:
       DATABASE_URL: postgresql+asyncpg://sigilweaver:${POSTGRES_PASSWORD}@postgres:5432/sigilweaver_hub
-      SECRET_KEY: ${SECRET_KEY}
+      SESSION_SECRET: ${SESSION_SECRET}
+      CONNECTION_ENCRYPTION_KEY: ${CONNECTION_ENCRYPTION_KEY}
+      SERVER_REGISTRATION_SECRET: ${SERVER_REGISTRATION_SECRET}
     depends_on:
       - postgres
 
