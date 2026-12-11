@@ -20,6 +20,10 @@ interface ExecutionState {
   error: string | null;
   /** The tool the Server named as the cause of the last failed run. */
   failedToolId: string | null;
+  /** Id of the running run, so it can be stopped. */
+  runId: string | null;
+  /** A stop was asked for and the run has not ended yet. */
+  isStopping: boolean;
   
   // Logs
   logs: ExecutionLog[];
@@ -27,7 +31,11 @@ interface ExecutionState {
   // Actions
   setActiveTab: (tabId: string | null) => void;
   removeTab: (tabId: string) => void;
-  startExecution: (tabId?: string) => void;
+  startExecution: (tabId?: string, runId?: string) => void;
+  /** Mark that a stop was asked for (or, with false, that it did not go through). */
+  setStopping: (isStopping: boolean, tabId?: string) => void;
+  /** The run ended because it was stopped: neither a result nor a failure. */
+  stopExecution: (tabId?: string) => void;
   finishExecution: (result: WorkflowExecuteResponse, tabId?: string) => void;
   failExecution: (error: string, tabId?: string, toolId?: string) => void;
   clearExecution: (tabId?: string) => void;
@@ -41,6 +49,8 @@ export interface ExecutionTabState {
   result: WorkflowExecuteResponse | null;
   error: string | null;
   failedToolId: string | null;
+  runId: string | null;
+  isStopping: boolean;
   logs: ExecutionLog[];
 }
 
@@ -50,6 +60,8 @@ const emptyExecution = (): ExecutionTabState => ({
   result: null,
   error: null,
   failedToolId: null,
+  runId: null,
+  isStopping: false,
   logs: [],
 });
 
@@ -62,6 +74,8 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
   result: null,
   error: null,
   failedToolId: null,
+  runId: null,
+  isStopping: false,
   logs: [],
 
   setActiveTab: (tabId) => set((state) => {
@@ -79,23 +93,34 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
   }),
 
   // Start execution
-  startExecution: (tabId) => set((state) => updateTab(state, tabId, {
+  startExecution: (tabId, runId) => set((state) => updateTab(state, tabId, {
     isExecuting: true, result: null, error: null, failedToolId: null,
+    runId: runId ?? null, isStopping: false,
+  })),
+
+  setStopping: (isStopping, tabId) => set((state) => updateTab(state, tabId, { isStopping })),
+
+  stopExecution: (tabId) => set((state) => updateTab(state, tabId, {
+    isExecuting: false, result: null, error: null, failedToolId: null,
+    runId: null, isStopping: false,
   })),
 
   // Finish execution successfully
   finishExecution: (result, tabId) => set((state) => updateTab(state, tabId, {
     isExecuting: false, result, error: null, failedToolId: null,
+    runId: null, isStopping: false,
   })),
 
   // Finish execution with error
   failExecution: (error, tabId, toolId) => set((state) => updateTab(state, tabId, {
     isExecuting: false, result: null, error, failedToolId: toolId ?? null,
+    runId: null, isStopping: false,
   })),
 
   // Clear execution state
   clearExecution: (tabId) => set((state) => updateTab(state, tabId, {
     isExecuting: false, currentToolId: null, result: null, error: null, failedToolId: null,
+    runId: null, isStopping: false,
   })),
 
   // Add a log entry
@@ -138,6 +163,8 @@ function getCurrentExecution(state: ExecutionState, tabId: string): ExecutionTab
       result: state.result,
       error: state.error,
       failedToolId: state.failedToolId,
+      runId: state.runId,
+      isStopping: state.isStopping,
       logs: state.logs,
     };
   }

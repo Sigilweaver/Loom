@@ -131,6 +131,14 @@ export class BackendError extends Error {
   }
 }
 
+/** error_type the Server sends when a run was stopped on request. */
+export const RUN_STOPPED_ERROR_TYPE = 'run_stopped';
+
+/** True when ``error`` says the run was stopped on request, not that it failed. */
+export function isRunStopped(error: unknown): boolean {
+  return error instanceof BackendError && error.errorType === RUN_STOPPED_ERROR_TYPE;
+}
+
 /**
  * Make a request to the backend API
  */
@@ -275,7 +283,8 @@ export async function executeWorkflow(
   workflow: WorkflowJSON,
   targetToolId?: string,
   forceRefresh = false,
-  context?: RequestContext
+  context?: RequestContext,
+  runId?: string
 ): Promise<WorkflowExecuteResponse> {
   return apiRequest<WorkflowExecuteResponse>('/workflow/execute', {
     method: 'POST',
@@ -283,8 +292,28 @@ export async function executeWorkflow(
       workflow,
       target_tool_id: targetToolId,
       force_refresh: forceRefresh,
+      ...(runId ? { run_id: runId } : {}),
     }),
   }, context);
+}
+
+/**
+ * Stop a run started with ``runId``.
+ *
+ * @returns true when the Server told the run to stop, false when it has no
+ * such run (it has already finished).
+ */
+export async function cancelWorkflowRun(runId: string): Promise<boolean> {
+  try {
+    await apiRequest<{ cancelled: boolean }>('/workflow/execute/cancel', {
+      method: 'POST',
+      body: JSON.stringify({ run_id: runId }),
+    });
+    return true;
+  } catch (error) {
+    if (error instanceof BackendError && error.statusCode === 404) return false;
+    throw error;
+  }
 }
 
 /**

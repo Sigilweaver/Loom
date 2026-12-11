@@ -57,6 +57,7 @@ const headerActions = vi.hoisted(() => ({
   handlePreviewWorkflow: vi.fn(),
   handleToggleWorkflowViewer: vi.fn(),
   handleRunWorkflow: vi.fn(),
+  handleStopWorkflow: vi.fn(),
 }));
 
 vi.mock("../components/shell/Header", () => {
@@ -133,6 +134,14 @@ describe("App workflow shortcuts", () => {
     const notCancelled = fireEvent.keyDown(window, { key: "F5" });
     expect(notCancelled).toBe(false);
     expect(headerActions.handleRunWorkflow).toHaveBeenCalledTimes(1);
+  });
+
+  test("Shift+F5 stops the run and does not start one", () => {
+    render(<App />);
+    const notCancelled = fireEvent.keyDown(window, { key: "F5", shiftKey: true });
+    expect(notCancelled).toBe(false);
+    expect(headerActions.handleStopWorkflow).toHaveBeenCalledTimes(1);
+    expect(headerActions.handleRunWorkflow).not.toHaveBeenCalled();
   });
 
   test("plain typing is left alone", () => {

@@ -46,13 +46,30 @@ Execute entire workflow or up to a specific tool.
 {
   "workflow": { /* Workflow object */ },
   "target_tool_id": "tool-123",  // optional
-  "preview_limit": 100           // optional
+  "preview_limit": 100,          // optional
+  "run_id": "0f8fad5b-d9cb-469f-a165-70867728950e"  // optional
 }
 ```
 
 **Notes:**
 - `target_tool_id`: Execute only up to this tool (partial execution for debugging)
 - `preview_limit`: Rows returned per output, clamped to server's `max_preview_rows`
+- `run_id`: An id the client picks (8 to 64 letters, digits, `-` or `_`) so it can stop the run with `/execute/cancel`. Another active run with the same id gives `409`. A stopped run ends with `409` and `{"detail": "Run stopped", "error_type": "run_stopped"}`.
+
+### POST /api/workflow/execute/cancel
+
+Stop a run started with a `run_id`.
+
+**Request:**
+```json
+{ "run_id": "0f8fad5b-d9cb-469f-a165-70867728950e" }
+```
+
+**Response:** `{"cancelled": true}`, or `404` when there is no such run: it has finished, never started, or was started by someone else.
+
+The request must carry the same `Authorization` header as the run. In Hub mode that is the run's single-use server token, which the Server has already spent on authorizing the run and accepts once more only to stop that run. The Server keeps a SHA-256 digest of the header, not the header itself, and forgets it when the run ends.
+
+The executor checks for a stop before each tool. A query that is collecting is interrupted. Polars cannot interrupt a file that is being streamed out, so a Write tool that has started writing finishes its file first, and the run stops after it.
 
 ### POST /api/workflow/tool/execute
 

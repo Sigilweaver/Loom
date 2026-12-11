@@ -14,6 +14,8 @@ describe("ExecutionStore", () => {
       result: null,
       error: null,
       failedToolId: null,
+      runId: null,
+      isStopping: false,
       logs: [],
     });
   });
@@ -176,6 +178,75 @@ describe("ExecutionStore", () => {
 
       expect(useExecutionStore.getState().failedToolId).toBeNull();
       expect(useExecutionStore.getState().executions.b?.failedToolId).toBe("sort1");
+    });
+  });
+
+  describe("stopping a run", () => {
+    it("keeps the run id while the run goes on", () => {
+      useExecutionStore.getState().startExecution(undefined, "run-1");
+      expect(useExecutionStore.getState()).toMatchObject({ runId: "run-1", isStopping: false });
+    });
+
+    it("marks a stop as asked for, and can take it back", () => {
+      const store = useExecutionStore.getState();
+      store.startExecution(undefined, "run-1");
+      store.setStopping(true);
+      expect(useExecutionStore.getState().isStopping).toBe(true);
+      useExecutionStore.getState().setStopping(false);
+      expect(useExecutionStore.getState().isStopping).toBe(false);
+    });
+
+    it("ends a stopped run with neither a result nor a failure", () => {
+      const store = useExecutionStore.getState();
+      store.failExecution("old", undefined, "sort1");
+      store.startExecution(undefined, "run-1");
+      store.setStopping(true);
+      useExecutionStore.getState().stopExecution();
+      expect(useExecutionStore.getState()).toMatchObject({
+        isExecuting: false,
+        isStopping: false,
+        runId: null,
+        result: null,
+        error: null,
+        failedToolId: null,
+      });
+    });
+
+    it.each([
+      ["finishes", () => useExecutionStore.getState().finishExecution({ tool_id: "t", outputs: {} })],
+      ["fails", () => useExecutionStore.getState().failExecution("boom")],
+      ["is cleared", () => useExecutionStore.getState().clearExecution()],
+    ])("forgets the run id and the stop when the run %s", (_when, action) => {
+      const store = useExecutionStore.getState();
+      store.startExecution(undefined, "run-1");
+      store.setStopping(true);
+      action();
+      expect(useExecutionStore.getState()).toMatchObject({ runId: null, isStopping: false });
+    });
+
+    it("a new run starts without an old stop", () => {
+      const store = useExecutionStore.getState();
+      store.startExecution(undefined, "run-1");
+      store.setStopping(true);
+      useExecutionStore.getState().startExecution(undefined, "run-2");
+      expect(useExecutionStore.getState()).toMatchObject({ runId: "run-2", isStopping: false });
+    });
+
+    it("keeps each tab's run and stop when switching tabs", () => {
+      const store = useExecutionStore.getState();
+      store.setActiveTab("a");
+      store.startExecution("a", "run-a");
+      store.setStopping(true, "a");
+      store.addLog({ level: "info", message: "Stopping the run" }, "a");
+      useExecutionStore.getState().setActiveTab("b");
+      expect(useExecutionStore.getState()).toMatchObject({ runId: null, isStopping: false });
+
+      useExecutionStore.getState().setActiveTab("a");
+      expect(useExecutionStore.getState()).toMatchObject({ runId: "run-a", isStopping: true });
+      expect(useExecutionStore.getState().executions.a).toMatchObject({
+        runId: "run-a",
+        isStopping: true,
+      });
     });
   });
 

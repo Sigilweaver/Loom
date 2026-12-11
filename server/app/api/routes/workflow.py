@@ -13,6 +13,13 @@ from app.api.routes.cache import ClearCacheResponse, WorkflowCacheRequest
 from app.api.routes.cache import clear_workflow_cache as clear_cache_route
 from app.config import settings
 from app.domain.connections.resolver import ConnectionResolver, get_connection_resolver
+from app.domain.execution.cancellation import (
+    RunIdInUseError,
+    credential_digest,
+    run_registry,
+    run_scope,
+    valid_run_id,
+)
 from app.domain.execution.executor import WorkflowExecutor
 from app.domain.hub import AuthorizationResult, get_hub_client
 from app.domain.models.workflow import Workflow
@@ -278,6 +285,25 @@ class ExecuteWorkflowRequest(BaseModel):
     force_refresh: bool = Field(
         False, description="Optional: Clear cache before execution (for manual refresh)"
     )
+    run_id: str | None = Field(
+        None,
+        description=(
+            "Optional: An id the client picks so it can stop this run with "
+            "POST /workflow/execute/cancel. 8 to 64 letters, digits, '-' or '_'."
+        ),
+    )
+
+
+class CancelRunRequest(BaseModel):
+    """Request to stop a running workflow"""
+
+    run_id: str = Field(description="The run_id the run was started with")
+
+
+class CancelRunResponse(BaseModel):
+    """Result of a stop request"""
+
+    cancelled: bool = Field(description="True when the run was found and told to stop")
 
 
 class ExecuteToolRequest(BaseModel):
@@ -351,15 +377,58 @@ async def execute_workflow(
     Server connections are resolved before execution. Client connections must
     have their source URI already populated. In hub mode, Bearer token is
     required and hub connections are resolved from Hub.
+
+    Use run_id to be able to stop the run with POST /workflow/execute/cancel.
     """
+    if request.run_id is not None and not valid_run_id(request.run_id):
+        raise HTTPException(
+            status_code=400,
+            detail="run_id must be 8 to 64 letters, digits, '-' or '_'",
+        )
     with _map_unexpected_errors():
         async with _authorized_workflow(request.workflow, authorization, resolver) as workflow:
-            return await WorkflowExecutor().execute_workflow(
+            executor = WorkflowExecutor()
+            run = executor.execute_workflow(
                 workflow=workflow,
                 target_tool_id=request.target_tool_id,
                 preview_limit=_clamp_preview_limit(request.preview_limit),
                 force_refresh=request.force_refresh,
             )
+            if request.run_id is None:
+                return await run
+            # Bind the run to the credential that started it, so only the
+            # same caller can stop it. In hub mode that is the single-use
+            # server token, already consumed by authorization above.
+            try:
+                registration = run_registry.register(
+                    request.run_id, credential_digest(authorization)
+                )
+                with registration as token, run_scope(token):
+                    return await run
+            except RunIdInUseError:
+                run.close()
+                raise HTTPException(status_code=409, detail="A run with this id is already active")
+
+
+@router.post("/execute/cancel", response_model=CancelRunResponse)
+async def cancel_workflow_run(
+    request: CancelRunRequest,
+    authorization: Annotated[str | None, Header()] = None,
+) -> CancelRunResponse:
+    """
+    Stop a run started with this run_id.
+
+    The caller must send the same Authorization header the run was started
+    with. A run that has finished, was never started, or was started by
+    someone else gives 404, so the answer does not reveal other people's runs.
+    The run itself then ends with 409 and error_type "run_stopped". A file
+    that is already being written finishes first.
+    """
+    if not valid_run_id(request.run_id):
+        raise HTTPException(status_code=404, detail="No such run")
+    if not run_registry.cancel(request.run_id, credential_digest(authorization)):
+        raise HTTPException(status_code=404, detail="No such run")
+    return CancelRunResponse(cancelled=True)
 
 
 @router.post("/tool/execute")

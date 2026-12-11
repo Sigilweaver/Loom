@@ -11,6 +11,11 @@ import polars as pl
 
 from app.config import settings
 from app.domain.execution.cache_manager import CacheManager
+from app.domain.execution.cancellation import (
+    RunCancelledError,
+    check_cancelled,
+    collect_cancellable,
+)
 from app.domain.execution.planner import ExecutionPlan, ExecutionPlanner
 from app.domain.models.common import DataSchema
 from app.domain.models.workflow import Tool, Workflow
@@ -131,7 +136,7 @@ class WorkflowExecutor:
             # Format results. Collecting runs the lazy plans, so a mistake in
             # any tool can surface here: name the tool to blame.
             try:
-                result = self._format_results(final_tool_id, preview_limit)
+                result = await self._format_results(final_tool_id, preview_limit)
             except pl.exceptions.PolarsError as e:
                 raise self._runtime_failure(e, plan, plan.get_tool(final_tool_id)) from e
             if config_warnings:
@@ -155,7 +160,9 @@ class WorkflowExecutor:
                 import uuid as _uuid
 
                 error_id = _uuid.uuid4().hex
-            if isinstance(e, ExecutionTimeoutError):
+            if isinstance(e, RunCancelledError):
+                execution_log["status"] = "stopped"
+            elif isinstance(e, ExecutionTimeoutError):
                 execution_log["status"] = "timed_out"
                 execution_log["timeout_seconds"] = settings.max_execution_time_seconds
             else:
@@ -163,11 +170,15 @@ class WorkflowExecutor:
             execution_log["error"] = str(e)
             execution_log["error_type"] = type(e).__name__
             execution_log["error_id"] = error_id
-            logger.error(
-                "workflow execution failed",
-                exc_info=True,
-                extra={"error_id": error_id, "error_type": type(e).__name__},
-            )
+            if isinstance(e, RunCancelledError):
+                # Stopping a run on request is not a failure.
+                logger.info("workflow execution stopped", extra={"error_id": error_id})
+            else:
+                logger.error(
+                    "workflow execution failed",
+                    exc_info=True,
+                    extra={"error_id": error_id, "error_type": type(e).__name__},
+                )
             self._save_execution_log(execution_log, start_time)
             raise
 
@@ -217,7 +228,7 @@ class WorkflowExecutor:
         for tool_id, tool_outputs in self.results.items():
             outputs = {}
             for socket_id, lf in tool_outputs.items():
-                df = lf.head(preview_limit).collect()
+                df = await collect_cancellable(lf.head(preview_limit))
                 outputs[str(socket_id)] = {
                     "data_schema": schema_from_polars(df),
                     "data": dataframe_to_dict_list(df),
@@ -431,10 +442,11 @@ class WorkflowExecutor:
 
         The single entry point for running tools: sequential or parallel mode
         is chosen from settings.execution_mode, and every path shares the same
-        timeout. Timeout is honored at await boundaries; long-running
-        synchronous Polars collects inside asyncio.to_thread cannot be
-        cancelled mid-flight and may therefore overrun the budget by up to one
-        collect duration.
+        timeout. Timeout is honored at await boundaries. Collects that go
+        through collect_cancellable (Output tools) are interrupted when the
+        budget runs out; a file Polars is already streaming out, and collects
+        that still run synchronously, can overrun the budget by up to their
+        own duration.
 
         Raises:
             ExecutionTimeoutError: If the budget is exceeded.
@@ -472,6 +484,7 @@ class WorkflowExecutor:
         cache_hits = 0
 
         for tool_id in plan:
+            check_cancelled()
             entry = await self._execute_single_tool_tracked(tool_id, plan, cache_mgr)
             tool_logs.append(entry)
             if entry["from_cache"]:
@@ -501,6 +514,7 @@ class WorkflowExecutor:
         max_concurrent = settings.max_parallel_tools or len(plan)
 
         for level_idx, level_tools in enumerate(execution_levels):
+            check_cancelled()
             level_start = time.time()
             logger.debug(
                 f"Executing level {level_idx + 1}/{len(execution_levels)} "
@@ -520,6 +534,7 @@ class WorkflowExecutor:
 
                 async def limited_execute(tool_id: str) -> dict[str, Any]:
                     async with semaphore:
+                        check_cancelled()
                         return await self._execute_single_tool_tracked(tool_id, plan, cache_mgr)
 
                 raw_results = await asyncio.gather(
@@ -712,7 +727,7 @@ class WorkflowExecutor:
 
         return input_schemas
 
-    def _format_results(
+    async def _format_results(
         self, target_tool_id: str, preview_limit: int | None = None
     ) -> dict[str, Any]:
         """Format execution results for API response."""
@@ -721,7 +736,7 @@ class WorkflowExecutor:
 
         outputs = {}
         for socket_id, lf in self.results[target_tool_id].items():
-            df = lf.head(preview_limit).collect() if preview_limit else lf.collect()
+            df = await collect_cancellable(lf.head(preview_limit) if preview_limit else lf)
             outputs[str(socket_id)] = {
                 "data_schema": schema_from_polars(df),
                 "data": dataframe_to_dict_list(df),

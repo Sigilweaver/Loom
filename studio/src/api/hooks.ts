@@ -183,7 +183,13 @@ export interface UseWorkflowExecuteResult {
   loading: boolean;
   error: string | null;
   /** Rejects with the error when the run fails, after setting `error`. */
-  execute: (workflow: WorkflowJSON, targetToolId?: string, context?: RequestContext) => Promise<void>;
+  execute: (
+    workflow: WorkflowJSON,
+    targetToolId?: string,
+    context?: RequestContext,
+    /** Lets the run be stopped with cancelRun(runId). */
+    runId?: string
+  ) => Promise<void>;
 }
 
 /**
@@ -215,7 +221,12 @@ export function useWorkflowExecute(): UseWorkflowExecuteResult & { needsLogin: b
   const loginRequired = needsHubLogin();
 
   const execute = useCallback(
-    async (workflow: WorkflowJSON, targetToolId?: string, context?: RequestContext) => {
+    async (
+      workflow: WorkflowJSON,
+      targetToolId?: string,
+      context?: RequestContext,
+      runId?: string
+    ) => {
       setLoading(true);
       setError(null);
       
@@ -224,7 +235,9 @@ export function useWorkflowExecute(): UseWorkflowExecuteResult & { needsLogin: b
         const resolvedWorkflow = await resolveWorkflowConnections(workflow);
         
         // executeWorkflow from execution.ts handles Hub mode transparently
-        const execResult = await executeWorkflow(resolvedWorkflow, targetToolId, false, context);
+        const execResult = await executeWorkflow(
+          resolvedWorkflow, targetToolId, false, context, runId
+        );
         
         setResult(execResult);
       } catch (err) {
