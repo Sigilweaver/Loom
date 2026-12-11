@@ -22,6 +22,9 @@ export type MeResponse = UserResponse;
 
 export type UpdateProfileRequest = Schemas["UpdateProfileRequest"];
 
+/** One of the signed-in user's own sessions; `current` marks this one. */
+export type OwnSession = Schemas["SessionResponse"];
+
 /** Check if any users exist (for first-run detection). */
 export function getAuthStatus(): Promise<AuthStatusResponse> {
   return request("/auth/status", { auth: false });
@@ -60,4 +63,19 @@ export function getMe(): Promise<MeResponse> {
 
 export function updateProfile(data: UpdateProfileRequest): Promise<UserResponse> {
   return request("/auth/me", { method: "PATCH", json: data });
+}
+
+/** The signed-in user's sessions that have not expired, most recently used first. */
+export function listOwnSessions(): Promise<OwnSession[]> {
+  return request("/auth/sessions");
+}
+
+/** End one of the signed-in user's other sessions. */
+export function revokeOwnSession(sessionId: string): Promise<void> {
+  return requestVoid(`/auth/sessions/${encodeURIComponent(sessionId)}`, { method: "DELETE" });
+}
+
+/** End every session of the signed-in user except this one. */
+export function revokeOtherSessions(): Promise<void> {
+  return requestVoid("/auth/sessions", { method: "DELETE" });
 }

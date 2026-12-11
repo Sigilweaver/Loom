@@ -1,11 +1,12 @@
 """Authentication routes (API v1)"""
 
+import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Literal, NoReturn
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import (
@@ -18,6 +19,7 @@ from app.config import settings
 from app.config import settings as _rl_settings
 from app.db.database import get_db
 from app.db.models import Session, User
+from app.db.utils import rows_affected
 from app.domain.audit import AuditService
 from app.domain.audit.requests import client_context, log_request_event
 from app.domain.auth.cookies import (
@@ -522,6 +524,104 @@ async def update_profile(
         )
 
     return _user_to_response(user)
+
+
+class SessionResponse(BaseModel):
+    """One of the signed-in user's own sessions."""
+
+    id: str
+    created_at: str
+    last_used_at: str | None
+    expires_at: str
+    user_agent: str | None
+    ip_address: str | None
+    current: bool = Field(description="True for the session making this request")
+
+
+def _iso(value: datetime | None) -> str | None:
+    return value.isoformat() if value else None
+
+
+@router.get("/sessions", response_model=list[SessionResponse])
+async def list_own_sessions(
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+) -> list[SessionResponse]:
+    """List the signed-in user's sessions that have not expired, newest use first."""
+    rows = (
+        await db.execute(
+            select(Session)
+            .where(Session.user_id == current_user.user_id)
+            .where(Session.expires_at > datetime.now(UTC))
+            .order_by(Session.last_used_at.desc().nulls_last(), Session.created_at.desc())
+        )
+    ).scalars().all()
+    return [
+        SessionResponse(
+            id=str(row.id),
+            created_at=_iso(row.created_at) or "",
+            last_used_at=_iso(row.last_used_at),
+            expires_at=_iso(row.expires_at) or "",
+            user_agent=row.user_agent,
+            ip_address=row.ip_address,
+            current=row.id == current_user.session_id,
+        )
+        for row in rows
+    ]
+
+
+@router.delete("/sessions/{session_id}", response_model=MessageResponse)
+async def revoke_own_session(
+    session_id: uuid.UUID,
+    current_user: CurrentUser,
+    http_request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> MessageResponse:
+    """End one of the signed-in user's other sessions.
+
+    The session making the request is ended with ``POST /auth/logout``
+    instead, so that a cookie session's cookies are cleared too.
+    """
+    if session_id == current_user.session_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This is your current session. Sign out to end it.",
+        )
+    result = await db.execute(
+        delete(Session)
+        .where(Session.id == session_id)
+        .where(Session.user_id == current_user.user_id)
+    )
+    if rows_affected(result) == 0:
+        await db.rollback()
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
+    await log_request_event(
+        db, http_request, current_user, "auth.session_revoked",
+        details={"session_id": str(session_id)},
+    )
+    await db.commit()
+    return MessageResponse(message="Session ended")
+
+
+@router.delete("/sessions", response_model=MessageResponse)
+async def revoke_other_sessions(
+    current_user: CurrentUser,
+    http_request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> MessageResponse:
+    """End every session of the signed-in user except the one making the request."""
+    result = await db.execute(
+        delete(Session)
+        .where(Session.user_id == current_user.user_id)
+        .where(Session.id != current_user.session_id)
+    )
+    count = rows_affected(result)
+    await log_request_event(
+        db, http_request, current_user, "auth.other_sessions_revoked",
+        details={"count": count},
+    )
+    await db.commit()
+    return MessageResponse(message=f"Ended {count} other session{'' if count == 1 else 's'}")
 
 
 @router.get("/status", response_model=AuthStatusResponse)

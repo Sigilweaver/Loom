@@ -1,6 +1,6 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import clsx from "clsx";
-import { Check, ChevronDown, LogOut, Moon, Sparkles, Sun, UserCog } from "lucide-react";
+import { Check, ChevronDown, LogOut, MonitorSmartphone, Moon, Sparkles, Sun, UserCog } from "lucide-react";
 import type { ComponentType } from "react";
 import { useThemeStore, type Theme } from "@state/themeStore";
 import { ROLE_LABELS } from "./navigation";
@@ -20,11 +20,19 @@ interface UserMenuProps {
   collapsed?: boolean;
   signingOut: boolean;
   onEditProfile: () => void;
+  onShowSessions: () => void;
   onSignOut: () => void;
 }
 
-/** Account menu at the foot of the sidebar: profile, theme and sign out. */
-export function UserMenu({ user, collapsed = false, signingOut, onEditProfile, onSignOut }: UserMenuProps) {
+/** Account menu at the foot of the sidebar: theme, profile, sessions and sign out. */
+export function UserMenu({
+  user,
+  collapsed = false,
+  signingOut,
+  onEditProfile,
+  onShowSessions,
+  onSignOut,
+}: UserMenuProps) {
   const { theme, setTheme } = useThemeStore();
   const name = user?.username ?? "Unknown";
   const role = user?.role ? ROLE_LABELS[user.role] : "";
@@ -80,6 +88,10 @@ export function UserMenu({ user, collapsed = false, signingOut, onEditProfile, o
           <DropdownMenu.Item className={itemClass} onSelect={onEditProfile}>
             <UserCog className="h-4 w-4" />
             Edit profile
+          </DropdownMenu.Item>
+          <DropdownMenu.Item className={itemClass} onSelect={onShowSessions}>
+            <MonitorSmartphone className="h-4 w-4" />
+            Your sessions
           </DropdownMenu.Item>
           <DropdownMenu.Item className={itemClass} disabled={signingOut} onSelect={onSignOut}>
             <LogOut className="h-4 w-4" />
