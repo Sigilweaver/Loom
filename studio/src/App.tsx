@@ -13,6 +13,7 @@ import LeftPane from "./components/LeftPane";
 import Header, { HeaderRef } from "./components/shell/Header";
 import Notification from "./components/shell/Notification";
 import KeyboardShortcutsDialog from "./components/shell/KeyboardShortcutsDialog";
+import SessionRecovery from "./components/shell/SessionRecovery";
 import BottomPane from "./components/shell/BottomPane";
 import TabBar from "./components/shell/TabBar";
 import { ThemeProvider } from "./contexts/ThemeContext";
@@ -348,6 +349,7 @@ function App() {
             {/* Notification System - uses uiStore internally */}
             <Notification />
             <KeyboardShortcutsDialog />
+            <SessionRecovery />
           </div>
         </TooltipProvider>
       </ThemeProvider>
