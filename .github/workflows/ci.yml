@@ -210,6 +210,12 @@ jobs:
         run: cd hub/frontend && bun install --frozen-lockfile
 
       - name: Run all tests
+        # The backup script tests run pg_dump and pg_restore inside the
+        # postgres service container, as Docker Compose does in production;
+        # the runner's own client is newer than 16 and its dumps do not
+        # restore into 16.
+        env:
+          FAKE_PG_CONTAINER: ${{ job.services.postgres.id }}
         run: python scripts/test.py --full --ci --server --studio --hub --repo -p
 
       - name: Upload Server coverage

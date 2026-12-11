@@ -211,6 +211,10 @@ Run each Server with its own `HUB_SERVER_TOKEN`, `SERVER_NAME` and `PUBLIC_ENDPO
 | `sigilweaver_loom_hub_artifacts` | Execution outputs (artifacts)     |
 | `sigilweaver_loom_server_data`   | Data files for server (read-only) |
 
+## Backup and restore
+
+`./backup.sh --output DIR` saves the Hub database and its workflow and artifact volumes; `./restore.sh BACKUP_DIR --yes` puts them back and waits for Hub to be ready. Secrets are not included. See [Deployment](../docs/docs/admin/deployment.md#back-up).
+
 ## Health Checks
 
 Both Hub and Server expose health endpoints:
