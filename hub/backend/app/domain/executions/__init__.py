@@ -10,6 +10,7 @@ from app.domain.executions.service import (
     ExecutionService,
     ExecutionServiceError,
     NoAvailableServerError,
+    ServerAccessError,
     ServerNotFoundError,
     WorkflowNotFoundError,
 )
@@ -20,6 +21,7 @@ __all__ = [
     "ExecutionService",
     "ExecutionServiceError",
     "NoAvailableServerError",
+    "ServerAccessError",
     "ServerNotFoundError",
     "TriggerExecutionInput",
     "TriggerType",

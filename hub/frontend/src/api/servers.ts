@@ -11,7 +11,7 @@ export type ServerTestResponse = Schemas["ServerTestResponse"];
 
 type ServerInput = Schemas["ServerCreate"];
 
-/** List servers (auto-filtered by group membership for regular users). */
+/** List servers (for regular users: open Servers and those of their groups). */
 export function listServers(): Promise<ServerListResponse> {
   return request("/servers");
 }

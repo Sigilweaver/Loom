@@ -24,7 +24,7 @@ Hub has four roles. Administration and operation are kept apart on purpose.
 | User groups      | CRUD     | CRUD     | R       | R (own groups)     |
 | Grant groups     | CRUD     | CRUD     | R       | -                  |
 | Connections      | CRUD     | CRUD     | R       | R (granted ones)   |
-| Servers          | CRUD     | CRUD     | R       | R (via own groups) |
+| Servers          | CRUD     | CRUD     | R       | R (open Servers and own groups) |
 | Workflows        | R, D (all) | R, D (all) | R     | CRUD (own)         |
 | Schedules        | R, D (all) | R, D (all) | R     | CRUD (own)         |
 | Executions       | R        | R        | R       | Create and read (own) |
@@ -62,4 +62,4 @@ Only accounts with the **User** role can be members of user groups. Owners, Admi
 
 ## What decides who can use a Server
 
-Users see the Servers assigned to their groups. When a user or schedule does not name a Server, Hub chooses one automatically from the Servers that are online. The group assignment controls what appears in a user's list, not which Server Hub picks. See [Server Management](./servers.md).
+A Server with no group is open to every user. A Server assigned to groups can be used only by members of those groups, whether the user names it or Hub picks it automatically. Owners and Admins can use every Server. See [Server Management](./servers.md#server-groups).

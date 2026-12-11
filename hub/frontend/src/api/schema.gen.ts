@@ -1088,7 +1088,8 @@ export interface paths {
          * List Servers
          * @description List servers.
          *
-         *     For regular users: Returns servers available via group membership.
+         *     For regular users: Returns the servers they may run work on: those with no
+         *     group assignment, and those assigned to one of their groups.
          *     For Auditor+: Returns all registered servers.
          */
         get: operations["list_servers_api_v1_servers_get"];

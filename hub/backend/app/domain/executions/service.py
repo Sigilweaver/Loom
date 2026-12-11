@@ -21,6 +21,11 @@ from app.domain.executions.models import (
     TriggerExecutionInput,
     TriggerType,
 )
+from app.domain.servers.access import (
+    can_use_server,
+    usable_by_condition,
+    user_role,
+)
 from app.domain.servers.selection import NoOnlineServerError, select_online_server
 from app.domain.workflows.store import WorkflowFileStore
 
@@ -83,6 +88,10 @@ class WorkflowNotFoundError(ExecutionServiceError):
     """Raised when the workflow doesn't exist."""
 
     pass
+
+
+class ServerAccessError(ExecutionServiceError):
+    """The user may not run work on the named Server (Server groups)."""
 
 
 class ServerNotFoundError(ExecutionServiceError):
@@ -181,29 +190,47 @@ class ExecutionService:
         event["completed_at"] = self._iso_utc(execution.completed_at)
         return event
 
-    async def _select_server(self, server_id: UUID | None = None) -> Server:
+    async def _select_server(
+        self, server_id: UUID | None = None, user_id: UUID | None = None
+    ) -> Server:
         """Select a server for execution.
+
+        Only Servers the user may run work on are considered (see
+        ``app.domain.servers.access``). The user's role is read from the
+        database, so a scheduled run follows its owner's current role and
+        groups.
 
         Args:
             server_id: Specific server to use, or None for auto-select.
+            user_id: The user the run belongs to and runs as.
 
         Returns:
             Selected Server.
 
         Raises:
             ServerNotFoundError: If specified server doesn't exist.
+            ServerAccessError: If the user may not use the specified server.
             NoAvailableServerError: If no healthy server is available.
         """
+        role = await user_role(self.db, user_id)
         if server_id:
             result = await self.db.execute(select(Server).where(Server.id == server_id))
             server = result.scalar_one_or_none()
             if not server:
                 raise ServerNotFoundError(f"Server not found: {server_id}")
+            if not await can_use_server(self.db, server.id, user_id, role):
+                raise ServerAccessError(
+                    f"Server {server.name} is limited to its groups, "
+                    "and the run's user is not in any of them"
+                )
             return server
 
-        # Auto-select: least-loaded online server (ties broken at random).
+        # Auto-select: least-loaded online server the user may use (ties
+        # broken at random).
         try:
-            return await select_online_server(self.db)
+            return await select_online_server(
+                self.db, allowed=usable_by_condition(user_id, role)
+            )
         except NoOnlineServerError:
             raise NoAvailableServerError("No healthy servers available") from None
 
@@ -342,6 +369,7 @@ class ExecutionService:
         Raises:
             WorkflowNotFoundError: If workflow doesn't exist.
             NoAvailableServerError: If no server is available.
+            ServerAccessError: If the user may not use the named server.
         """
         # Verify workflow exists
         wf_result = await self.db.execute(
@@ -352,7 +380,7 @@ class ExecutionService:
             raise WorkflowNotFoundError(f"Workflow not found: {input.workflow_id}")
 
         # Select server
-        server = await self._select_server(input.server_id)
+        server = await self._select_server(input.server_id, triggered_by_id)
 
         # Create execution record
         execution = Execution(
