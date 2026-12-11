@@ -2954,6 +2954,18 @@
             "description": "New role for the user",
             "title": "Role"
           },
+          "unlock": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "True ends a sign-in lock after repeated wrong passwords",
+            "title": "Unlock"
+          },
           "username": {
             "anyOf": [
               {
@@ -3643,6 +3655,18 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "locked_until": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When a sign-in lock after repeated wrong passwords ends; null when unlocked",
+            "title": "Locked Until"
           },
           "role": {
             "title": "Role",
@@ -7277,7 +7301,7 @@
     },
     "/api/v1/users/{user_id}/sessions": {
       "delete": {
-        "description": "Sign a user out everywhere by ending all of their sessions.\n\nOwners can sign out anyone but other owners; admins can sign out auditors\nand users. To end your own other sessions use the /auth/me endpoints.",
+        "description": "Sign a user out everywhere by ending all of their sessions.\n\nOwners can sign out anyone but other owners; admins can sign out auditors\nand users. To end your own other sessions use the /auth/sessions endpoints.",
         "operationId": "revoke_user_sessions_api_v1_users__user_id__sessions_delete",
         "parameters": [
           {

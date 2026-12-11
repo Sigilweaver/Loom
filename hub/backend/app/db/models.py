@@ -57,6 +57,14 @@ class User(Base):
     disabled_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # Wrong passwords since the last good sign-in or lock, and when a lock
+    # ends (migration 015). See Settings.login_lockout_threshold.
+    failed_login_count: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    locked_until: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     # Relationships
     sessions: Mapped[list["Session"]] = relationship(

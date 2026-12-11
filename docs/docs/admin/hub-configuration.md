@@ -124,6 +124,17 @@ Behind a proxy, every request reaches Hub from the proxy's address. Unless Hub t
 
 Set it only to addresses that belong to your proxy. Any address in the list can claim to be any client.
 
+## Account lockout
+
+After `LOGIN_LOCKOUT_THRESHOLD` wrong passwords in a row, an account cannot sign in for `LOGIN_LOCKOUT_MINUTES`, even with the right password. Hub answers as it would a wrong password, so a guesser cannot tell that the account is locked. The rate limit above counts per client address; lockout counts per account, so it also slows guessing spread across many addresses. A good sign-in starts the count again, and wrong passwords during a lock are not counted, so a lock never lasts longer than `LOGIN_LOCKOUT_MINUTES`.
+
+Anyone who knows a username can lock that account for a while by guessing. An Owner or Admin can unlock it early from **Admin > Users**, and setting a new password unlocks it too.
+
+| Variable                   | Default | Meaning                                          |
+| -------------------------- | ------- | ------------------------------------------------ |
+| `LOGIN_LOCKOUT_THRESHOLD`  | `10`    | Wrong passwords in a row before a lock. `0` turns lockout off |
+| `LOGIN_LOCKOUT_MINUTES`    | `15`    | How long a lock lasts                            |
+
 ## Legacy settings
 
 `ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES`, `JWT_PRIVATE_KEY` and `JWT_ISSUER` are still defined but are not used by the current authentication flow. You do not need to set them.

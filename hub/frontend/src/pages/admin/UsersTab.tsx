@@ -4,8 +4,9 @@
 
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, CircleCheck, LogOut, Pencil, Trash2, UserPlus, Users } from "lucide-react";
-import { deleteUser, listUsers, revokeUserSessions, setUserDisabled, type AdminUser } from "@api";
+import { Ban, CircleCheck, Lock, LockOpen, LogOut, Pencil, Trash2, UserPlus, Users } from "lucide-react";
+import { deleteUser, listUsers, revokeUserSessions, setUserDisabled, unlockUser, type AdminUser } from "@api";
+import { formatDateTime } from "@utils/format";
 import { useAuthStore, type UserRole } from "@state/authStore";
 import { errorMessage } from "@utils/errors";
 import { RoleBadge } from "@components/RoleBadge";
@@ -87,6 +88,16 @@ export function UsersTab() {
     }
   };
 
+  const handleUnlock = async (user: AdminUser) => {
+    try {
+      await unlockUser(user.id);
+      toast.success(`Unlocked "${user.username}".`);
+      await reload();
+    } catch (err) {
+      toast.error(err, "Failed to unlock user");
+    }
+  };
+
   const handleSignOut = async (user: AdminUser) => {
     const ok = await confirm({
       title: "Sign out everywhere?",
@@ -156,6 +167,15 @@ export function UsersTab() {
                           Disabled
                         </Badge>
                       )}
+                      {user.locked_until && (
+                        <Badge
+                          tone="warning"
+                          icon={<Lock className="h-3 w-3" />}
+                          title={`Too many wrong passwords. Locked until ${formatDateTime(user.locked_until)}.`}
+                        >
+                          Locked
+                        </Badge>
+                      )}
                     </div>
                   </Td>
                   <Td>
@@ -170,6 +190,11 @@ export function UsersTab() {
                         <IconButton label={`Edit ${user.username}`} onClick={() => setEditing(user)}>
                           <Pencil className="h-4 w-4" />
                         </IconButton>
+                        {user.locked_until && (
+                          <IconButton label={`Unlock ${user.username}`} onClick={() => void handleUnlock(user)}>
+                            <LockOpen className="h-4 w-4" />
+                          </IconButton>
+                        )}
                         {!user.disabled_at && (
                           <IconButton label={`Sign out ${user.username} everywhere`} onClick={() => void handleSignOut(user)}>
                             <LogOut className="h-4 w-4" />

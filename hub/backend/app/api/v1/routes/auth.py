@@ -1,11 +1,11 @@
 """Authentication routes (API v1)"""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Literal, NoReturn
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import (
@@ -14,6 +14,7 @@ from app.api.dependencies import (
     extract_session_token,
     get_optional_user,
 )
+from app.config import settings
 from app.config import settings as _rl_settings
 from app.db.database import get_db
 from app.db.models import Session, User
@@ -273,8 +274,17 @@ async def login(
         burn_password_check(request.password)
         await _reject_login(db, http_request, request.username)
 
-    # Verify password
-    if not verify_password(request.password, user.password_hash):
+    now = datetime.now(UTC)
+    password_ok = verify_password(request.password, user.password_hash)
+
+    # A locked account is refused even with the right password, with the same
+    # answer as a wrong one. Wrong passwords during a lock are not counted,
+    # so a guesser cannot keep the account locked for longer than one lock.
+    if user.locked_until is not None and user.locked_until > now:
+        await _reject_login(db, http_request, request.username, reason="account_locked")
+
+    if not password_ok:
+        await _count_failed_password(db, http_request, user, now)
         await _reject_login(db, http_request, request.username)
 
     # A disabled account gets the same answer as a wrong password, checked
@@ -282,11 +292,62 @@ async def login(
     if user.disabled_at is not None:
         await _reject_login(db, http_request, request.username, reason="account_disabled")
 
+    # A good sign-in starts the count of wrong passwords again.
+    user.failed_login_count = 0
+    user.locked_until = None
+
     # Update last login. The audit row commits with the new session below.
-    user.last_login = datetime.now(UTC)
+    user.last_login = now
     await _log_user_event(db, http_request, user, "auth.login_succeeded", auth_method="password")
 
     return await _start_session(db, user, request.session_mode, http_request, http_response)
+
+
+async def _count_failed_password(
+    db: AsyncSession, http_request: Request, user: User, now: datetime
+) -> None:
+    """Count a wrong password, and lock the account when the count is reached.
+
+    The count is raised in the database, so two guesses at once cannot both
+    read the old value. Nothing is committed here: ``_reject_login`` commits
+    this together with its own audit row.
+    """
+    threshold = settings.login_lockout_threshold
+    if threshold <= 0:
+        return
+    count = (
+        await db.execute(
+            update(User)
+            .where(User.id == user.id)
+            .values(failed_login_count=User.failed_login_count + 1)
+            .returning(User.failed_login_count)
+        )
+    ).scalar_one()
+    if count < threshold:
+        return
+    locked_until = now + timedelta(minutes=settings.login_lockout_minutes)
+    await db.execute(
+        update(User)
+        .where(User.id == user.id)
+        .values(failed_login_count=0, locked_until=locked_until)
+    )
+    # Hub, not the person guessing, locks the account: the actor is the
+    # system, and the details name the account.
+    client_ip, user_agent = client_context(http_request)
+    await AuditService(db).log_event(
+        event_type="auth.account_locked",
+        actor_type="system",
+        actor_identity="login-lockout",
+        auth_method="password",
+        client_ip=client_ip,
+        user_agent=user_agent,
+        details={
+            "user_id": str(user.id),
+            "username": user.username,
+            "failed_attempts": count,
+            "locked_until": locked_until.isoformat(),
+        },
+    )
 
 
 async def _reject_login(
@@ -302,7 +363,8 @@ async def _reject_login(
     session dependency would otherwise roll it back. It is the same row for
     an unknown username and a wrong password, and holds neither the password
     nor whether the account exists. A correct password on a disabled account
-    is recorded with ``reason="account_disabled"``.
+    is recorded with ``reason="account_disabled"``, and any password on a
+    locked account with ``reason="account_locked"``.
     """
     client_ip, user_agent = client_context(http_request)
     await AuditService(db).log_event(

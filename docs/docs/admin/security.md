@@ -110,11 +110,13 @@ Hub logs these events:
 | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | `auth.login_succeeded`, `auth.logout`                               | A user signed in with a password, or signed out.                                                                     |
 | `auth.login_failed`                                                 | A sign-in was refused. The actor is the username that was tried; the event does not say whether that account exists. |
+| `auth.account_locked`                                               | Hub locked an account after repeated wrong passwords. The actor is `system`; the details give the account and when the lock ends. A sign-in while locked is `auth.login_failed` with the reason `account_locked`. |
 | `auth.registered`                                                   | An account was created through registration (the first Owner, or by an Admin), with its role.                        |
 | `auth.profile_updated`                                              | A user changed their own username or password. The event lists the fields, and the old and new username on a rename. |
 | `user.created`, `user.updated`, `user.deleted`                      | An Admin or Owner managed an account. A role change records the old and new role.                                    |
 | `user.disabled`, `user.enabled`                                     | An Admin or Owner disabled or enabled an account. A sign-in to a disabled account is `auth.login_failed` with the reason `account_disabled`. |
 | `user.sessions_revoked`                                             | An Admin or Owner signed a user out everywhere.                                                                      |
+| `user.unlocked`                                                     | An Admin or Owner unlocked an account, or ended its lock by setting a new password.                                 |
 | `group.created`, `group.updated`, `group.deleted`                   | A user group was managed.                                                                                            |
 | `group.member_added`, `group.member_removed`                        | A user joined or left a group.                                                                                       |
 | `group.grant_group_added`, `group.grant_group_removed`              | A grant group was assigned to or removed from a group.                                                               |

@@ -29,6 +29,10 @@ Changing a User to an Admin or Auditor removes their access to the user area (wo
 
 Admins can manage Auditors and Users. Only the Owner can manage Admins.
 
+## Locked accounts
+
+After too many wrong passwords in a row, Hub locks an account for a while (15 minutes by default; see [Hub configuration](./hub-configuration.md#account-lockout)). The list shows a **Locked** badge. Click the unlock icon to let the user sign in again at once. Setting a new password for the user also unlocks the account.
+
 ## Disable a user
 
 Click the disable icon and confirm. A disabled account:
