@@ -286,6 +286,17 @@ class TestRowOrderAndTypes:
         assert out["__window_row"].to_list() == ["x", "y", "z"]
         assert out["n"].to_list() == [3, 1, 2]
 
+    async def test_new_column_with_the_row_index_name_is_kept(self, tool: WindowTool):
+        lf = pl.LazyFrame({"g": ["x", "y", "z"], "t": [3, 1, 2]})
+        config = {
+            "order_by": [{"column": "t"}],
+            "operations": [calc("row_number", "__window_row")],
+        }
+        out = await run(tool, lf, config)
+        assert out.columns == ["g", "t", "__window_row"]
+        assert out["g"].to_list() == ["x", "y", "z"]
+        assert out["__window_row"].to_list() == [3, 1, 2]
+
     async def test_narrow_integer_totals_do_not_wrap(self, tool: WindowTool):
         lf = pl.LazyFrame({"v": pl.Series([2**31 - 1, 1], dtype=pl.Int32)})
         config = {
@@ -523,6 +534,7 @@ class TestCodeExport:
             grouped(calc("running_mean", "m"), descending=True),
             {"operations": [calc("running_sum", "s"), calc("row_number", "n")]},
             {"order_by": [{"column": "t"}], "operations": [calc("lag", "p", column="g")]},
+            {"order_by": [{"column": "t"}], "operations": [calc("row_number", "__window_row")]},
         ],
     )
     async def test_exported_code_matches_engine(

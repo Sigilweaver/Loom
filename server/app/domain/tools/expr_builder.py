@@ -1141,7 +1141,7 @@ _WINDOW_ROW = "__window_row"
 
 
 def window_row_index_name(names: list[str]) -> str:
-    """A row index name that is not already a column."""
+    """A row index name that is not an input column or a new column's name."""
     name = _WINDOW_ROW
     while name in names:
         name = "_" + name
@@ -1294,7 +1294,8 @@ class WindowOperation:
         if not self.order_by:
             return lf.with_columns(exprs)
 
-        row = window_row_index_name(schema.names())
+        taken = schema.names() + [c.output_name for c in self.calculations]
+        row = window_row_index_name(taken)
         return (
             lf.with_row_index(row)
             .sort(
@@ -1330,11 +1331,12 @@ class WindowOperation:
             return lines
 
         by = ", ".join(_q(o.column) for o in self.order_by)
+        outs = ", ".join(_q(c.output_name) for c in self.calculations)
         desc = ", ".join(str(o.descending) for o in self.order_by)
         lines.extend(
             [
                 f"_row = {_q(_WINDOW_ROW)}",
-                "while _row in _schema.names():",
+                f"while _row in _schema.names() + [{outs}]:",
                 '    _row = "_" + _row',
                 f"{output_var} = (",
                 f"    {input_var}.with_row_index(_row)",
