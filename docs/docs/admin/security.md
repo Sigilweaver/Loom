@@ -73,7 +73,7 @@ Tokens are held in memory by default, so a Hub restart invalidates every token t
 
 - **Trust your Servers.** A Server receives plaintext credentials while it works, and it executes workflows. Anyone with shell access to a Server host can read what the Server process can read. Run Servers on hosts you control.
 - **Use HTTPS.** Without TLS, session tokens, Server tokens and passwords cross the network in clear text. See [HTTPS with Caddy](./deployment.md#https-with-caddy).
-- **Protect the Owner account.** The first registration on a fresh Hub becomes the Owner. Register it before anyone else can reach Hub.
+- **Protect the Owner account.** The first registration on a fresh Hub becomes the Owner. Register it before anyone else can reach Hub. The database allows only one Owner, so if two first registrations arrive at once, one is refused. If yours is refused and you did not send the other, someone else holds the Owner account: start again with a new database.
 - **Use read-only database logins.** Loom rejects queries that contain write or DDL keywords, but that is a filter, not a substitute for database permissions.
 - **Set file access deliberately.** See [file access](#file-access).
 - **Back up the encryption key.** Losing `CONNECTION_ENCRYPTION_KEY` makes stored connections unrecoverable, and leaking it lets anyone with a database copy read them and the Server auth tokens.

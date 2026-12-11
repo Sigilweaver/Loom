@@ -369,3 +369,40 @@ async def test_018_runs_without_the_key_when_no_server_has_a_token(scratch_db):
     _, alembic = scratch_db
     result = await alembic("upgrade", "018", env={"CONNECTION_ENCRYPTION_KEY": ""})
     assert result.returncode == 0, result.stderr
+
+
+async def test_019_allows_one_owner(scratch_db):
+    engine, alembic = scratch_db
+    assert (await alembic("upgrade", "019")).returncode == 0
+    insert = text(
+        "INSERT INTO users (id, username, password_hash, role, created_at) "
+        "VALUES (gen_random_uuid(), :name, 'x', :role, now())"
+    )
+    async with engine.begin() as conn:
+        await conn.execute(insert, {"name": "owner", "role": "owner"})
+        await conn.execute(insert, {"name": "admin1", "role": "admin"})
+        await conn.execute(insert, {"name": "admin2", "role": "admin"})
+    with pytest.raises(Exception, match="uq_users_single_owner"):
+        async with engine.begin() as conn:
+            await conn.execute(insert, {"name": "second", "role": "owner"})
+    assert (await alembic("downgrade", "018")).returncode == 0
+    async with engine.begin() as conn:
+        await conn.execute(insert, {"name": "second", "role": "owner"})
+
+
+async def test_019_refuses_a_hub_with_two_owners(scratch_db):
+    engine, alembic = scratch_db
+    assert (await alembic("upgrade", "018")).returncode == 0
+    insert = text(
+        "INSERT INTO users (id, username, password_hash, role, created_at) "
+        "VALUES (gen_random_uuid(), :name, 'x', 'owner', now())"
+    )
+    async with engine.begin() as conn:
+        await conn.execute(insert, {"name": "alice"})
+        await conn.execute(insert, {"name": "bob"})
+    result = await alembic("upgrade", "019")
+    assert result.returncode != 0
+    assert "more than one Owner" in result.stderr
+    async with engine.connect() as conn:
+        version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar()
+    assert version == "018"

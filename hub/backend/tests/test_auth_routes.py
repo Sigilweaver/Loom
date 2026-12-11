@@ -1,8 +1,13 @@
 """Tests for authentication routes"""
 
-import pytest
+import asyncio
 
-from tests.conftest import new_client
+import pytest
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+
+from app.db.models import AuditEvent, Session, User
+from tests.conftest import TestSessionLocal, create_user_direct, new_client
 
 
 @pytest.fixture
@@ -163,6 +168,59 @@ class TestRegister:
             )
 
         assert response.status_code == 403
+
+
+class TestFirstOwnerRace:
+    """Two first registrations at the same moment make exactly one Owner."""
+
+    @staticmethod
+    async def _register(username: str):
+        # A client of its own, so each request gets its own database session.
+        async with new_client() as client:
+            return await client.post(
+                "/api/v1/auth/register",
+                json={"username": username, "password": "password123"},
+            )
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("usernames", "refusals"),
+        [
+            (("first", "second"), {"This Hub already has an owner"}),
+            # Either unique index may refuse the second insert first.
+            (("same", "same"), {"This Hub already has an owner", "Username already exists"}),
+        ],
+    )
+    async def test_concurrent_first_registrations_make_one_owner(
+        self, setup_database, usernames, refusals
+    ):
+        responses = await asyncio.gather(*(self._register(name) for name in usernames))
+
+        codes = sorted(r.status_code for r in responses)
+        assert codes == [201, 409], [r.text for r in responses]
+        loser = next(r for r in responses if r.status_code == 409)
+        assert loser.json()["detail"] in refusals
+
+        async with TestSessionLocal() as db:
+            users = (await db.execute(select(User))).scalars().all()
+            sessions = (await db.execute(select(func.count()).select_from(Session))).scalar()
+            registered = (
+                await db.execute(
+                    select(func.count())
+                    .select_from(AuditEvent)
+                    .where(AuditEvent.event_type == "auth.registered")
+                )
+            ).scalar()
+        assert [u.role for u in users] == ["owner"]
+        # The refused request left no account, session or audit row behind.
+        assert sessions == 1
+        assert registered == 1
+
+    @pytest.mark.asyncio
+    async def test_database_refuses_a_second_owner(self, setup_database):
+        await create_user_direct("owner", "owner")
+        with pytest.raises(IntegrityError, match="uq_users_single_owner"):
+            await create_user_direct("owner2", "owner")
 
 
 class TestLogin:

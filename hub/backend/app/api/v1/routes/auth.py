@@ -7,6 +7,7 @@ from typing import Literal, NoReturn
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import (
@@ -237,7 +238,25 @@ async def register(
         role=role,
     )
     db.add(user)
-    await db.flush()
+    try:
+        await db.flush()
+    except IntegrityError as e:
+        # The checks above cannot see a row another request inserts at the
+        # same moment; the unique indexes can. Two first registrations at
+        # once both count no users, and the database lets only one become
+        # Owner. Nothing of this request is kept.
+        await db.rollback()
+        if "uq_users_single_owner" in str(e.orig):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This Hub already has an owner",
+            ) from e
+        if "username" in str(e.orig):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Username already exists",
+            ) from e
+        raise
 
     details: dict[str, object] = {
         "user_id": str(user.id),
