@@ -13,6 +13,7 @@ import {
   triggerExecution,
   type WorkflowMetadata,
 } from "@api";
+import { useClientPage } from "@hooks/useClientPage";
 import { saveBlob } from "@utils/download";
 import { errorMessage } from "@utils/errors";
 import {
@@ -23,6 +24,7 @@ import {
   LoadingState,
   Page,
   PageHeader,
+  Pagination,
   useConfirm,
   useToast,
 } from "@components/ui";
@@ -34,6 +36,9 @@ import { UploadDialog } from "./workflows/UploadDialog";
 import { WorkflowCard, type WorkflowActions } from "./workflows/WorkflowCard";
 import { buildFolderTree, isInFolder } from "./workflows/folders";
 import { searchWorkflows } from "./workflows/search";
+
+/** Workflow cards per page. Search and folders work on every workflow, not just one page. */
+const PAGE_SIZE = 24;
 
 type Dialog =
   | { kind: "upload" }
@@ -65,6 +70,8 @@ export function WorkflowsPage() {
     () => searchWorkflows((all ?? []).filter((w) => isInFolder(w.folder_path, folder)), search),
     [all, folder, search]
   );
+
+  const { page, setPage, pageItems } = useClientPage(visible, PAGE_SIZE, `${folder}\u0000${search}`);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["workflows"] });
   const selected = dialog && dialog.kind !== "upload" ? all?.find((w) => w.id === dialog.id) : undefined;
@@ -189,13 +196,22 @@ export function WorkflowsPage() {
             }
           />
         ) : (
-          <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
-            {visible.map((workflow) => (
-              <li key={workflow.id}>
-                <WorkflowCard workflow={workflow} actions={actions} />
-              </li>
-            ))}
-          </ul>
+          <>
+            <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
+              {pageItems.map((workflow) => (
+                <li key={workflow.id}>
+                  <WorkflowCard workflow={workflow} actions={actions} />
+                </li>
+              ))}
+            </ul>
+            <Pagination
+              page={page}
+              pageSize={PAGE_SIZE}
+              total={visible.length}
+              onPageChange={setPage}
+              noun="workflows"
+            />
+          </>
         )}
       </Page>
 

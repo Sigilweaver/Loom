@@ -3,8 +3,24 @@
  */
 
 import { useState } from "react";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Calendar, Check, Clock, Pause, Pencil, Play, Plus, RefreshCw, Server, Trash2 } from "lucide-react";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import {
+  Calendar,
+  Check,
+  Clock,
+  Pause,
+  Pencil,
+  Play,
+  Plus,
+  RefreshCw,
+  Server,
+  Trash2,
+} from "lucide-react";
 import {
   createSchedule,
   deleteSchedule,
@@ -32,7 +48,10 @@ import {
   useConfirm,
   useToast,
 } from "@components/ui";
-import { ScheduleDialog, type ScheduleFormData } from "./schedules/ScheduleDialog";
+import {
+  ScheduleDialog,
+  type ScheduleFormData,
+} from "./schedules/ScheduleDialog";
 
 const PAGE_SIZE = 20;
 
@@ -43,18 +62,31 @@ export function SchedulesPage() {
 
   const [page, setPage] = useState(0);
   // undefined: dialog closed, null: creating, otherwise the schedule being edited
-  const [editing, setEditing] = useState<ScheduleResponse | null | undefined>(undefined);
+  const [editing, setEditing] = useState<ScheduleResponse | null | undefined>(
+    undefined,
+  );
 
   const schedules = useQuery({
     queryKey: ["schedules", page],
-    queryFn: () => listSchedules({ limit: PAGE_SIZE, offset: page * PAGE_SIZE }),
+    queryFn: () =>
+      listSchedules({ limit: PAGE_SIZE, offset: page * PAGE_SIZE }),
     placeholderData: keepPreviousData,
+    // Next and last run times move on their own as the scheduler fires.
+    refetchInterval: 30_000,
   });
-  const workflows = useQuery({ queryKey: ["schedules", "workflows"], queryFn: () => listWorkflows() });
+  const workflows = useQuery({
+    queryKey: ["schedules", "workflows"],
+    queryFn: () => listWorkflows(),
+  });
   // Users without group assignments have no servers, which is fine.
-  const servers = useQuery({ queryKey: ["schedules", "servers"], queryFn: () => listServers(), retry: false });
+  const servers = useQuery({
+    queryKey: ["schedules", "servers"],
+    queryFn: () => listServers(),
+    retry: false,
+  });
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["schedules"] });
+  const refresh = () =>
+    queryClient.invalidateQueries({ queryKey: ["schedules"] });
 
   const save = useMutation({
     mutationFn: async (data: ScheduleFormData) => {
@@ -115,7 +147,9 @@ export function SchedulesPage() {
   const handleRunNow = async (schedule: ScheduleResponse) => {
     try {
       await triggerSchedule(schedule.id);
-      toast.success(`Started "${schedule.workflow_name ?? "workflow"}". See Executions for progress.`);
+      toast.success(
+        `Started "${schedule.workflow_name ?? "workflow"}". See Executions for progress.`,
+      );
     } catch (err) {
       toast.error(err, "Failed to start the workflow");
     }
@@ -132,13 +166,21 @@ export function SchedulesPage() {
           <>
             <Button
               variant="ghost"
-              icon={<RefreshCw className={`h-4 w-4 ${schedules.isFetching ? "animate-spin" : ""}`} />}
+              icon={
+                <RefreshCw
+                  className={`h-4 w-4 ${schedules.isFetching ? "animate-spin" : ""}`}
+                />
+              }
               onClick={() => void schedules.refetch()}
               disabled={schedules.isFetching}
             >
               Refresh
             </Button>
-            <Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => setEditing(null)}>
+            <Button
+              variant="primary"
+              icon={<Plus className="h-4 w-4" />}
+              onClick={() => setEditing(null)}
+            >
               Create schedule
             </Button>
           </>
@@ -160,7 +202,11 @@ export function SchedulesPage() {
           description="Create a schedule to run a workflow automatically."
           className="rounded-xl border border-line bg-surface-raised"
           action={
-            <Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => setEditing(null)}>
+            <Button
+              variant="primary"
+              icon={<Plus className="h-4 w-4" />}
+              onClick={() => setEditing(null)}
+            >
               Create schedule
             </Button>
           }
@@ -183,7 +229,9 @@ export function SchedulesPage() {
                       </div>
 
                       {schedule.description && (
-                        <p className="mb-3 text-sm text-ink-muted">{schedule.description}</p>
+                        <p className="mb-3 text-sm text-ink-muted">
+                          {schedule.description}
+                        </p>
                       )}
 
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-muted">
@@ -192,7 +240,9 @@ export function SchedulesPage() {
                           <code className="rounded bg-surface-hover px-1.5 py-0.5 font-mono text-xs">
                             {schedule.cron_expression}
                           </code>
-                          <span className="text-ink-subtle">({schedule.timezone})</span>
+                          <span className="text-ink-subtle">
+                            ({schedule.timezone})
+                          </span>
                         </span>
                         {schedule.target_server_name && (
                           <span className="flex items-center gap-1.5">
@@ -208,26 +258,45 @@ export function SchedulesPage() {
                         )}
                         {schedule.last_triggered_at && (
                           <span className="text-ink-subtle">
-                            Last run {formatRelativeTime(schedule.last_triggered_at)}
+                            Last run{" "}
+                            {formatRelativeTime(schedule.last_triggered_at)}
                           </span>
                         )}
                       </div>
                     </div>
 
                     <div className="flex items-center gap-1">
-                      <IconButton label="Run now" onClick={() => void handleRunNow(schedule)}>
+                      <IconButton
+                        label="Run now"
+                        onClick={() => void handleRunNow(schedule)}
+                      >
                         <Play className="h-4 w-4" />
                       </IconButton>
                       <IconButton
-                        label={schedule.enabled ? "Pause schedule" : "Enable schedule"}
+                        label={
+                          schedule.enabled
+                            ? "Pause schedule"
+                            : "Enable schedule"
+                        }
                         onClick={() => void handleToggle(schedule)}
                       >
-                        {schedule.enabled ? <Pause className="h-4 w-4" /> : <Check className="h-4 w-4" />}
+                        {schedule.enabled ? (
+                          <Pause className="h-4 w-4" />
+                        ) : (
+                          <Check className="h-4 w-4" />
+                        )}
                       </IconButton>
-                      <IconButton label="Edit schedule" onClick={() => setEditing(schedule)}>
+                      <IconButton
+                        label="Edit schedule"
+                        onClick={() => setEditing(schedule)}
+                      >
                         <Pencil className="h-4 w-4" />
                       </IconButton>
-                      <IconButton label="Delete schedule" tone="danger" onClick={() => void handleDelete(schedule)}>
+                      <IconButton
+                        label="Delete schedule"
+                        tone="danger"
+                        onClick={() => void handleDelete(schedule)}
+                      >
                         <Trash2 className="h-4 w-4" />
                       </IconButton>
                     </div>
@@ -237,7 +306,13 @@ export function SchedulesPage() {
             ))}
           </ul>
 
-          <Pagination page={page} pageSize={PAGE_SIZE} total={schedules.data?.total ?? 0} onPageChange={setPage} noun="schedules" />
+          <Pagination
+            page={page}
+            pageSize={PAGE_SIZE}
+            total={schedules.data?.total ?? 0}
+            onPageChange={setPage}
+            noun="schedules"
+          />
         </>
       )}
 
