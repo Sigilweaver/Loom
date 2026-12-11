@@ -70,6 +70,7 @@ def test_registry_bug_surfaces_as_500(monkeypatch: pytest.MonkeyPatch) -> None:
         ("Summarize", "aggregations"),
         ("Union", "mode"),
         ("Unique", "columns"),
+        ("SplitText", "column"),
         ("Input", "type"),
         ("Output", "type"),
     ],

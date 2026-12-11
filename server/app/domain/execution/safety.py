@@ -37,7 +37,8 @@ def check_cardinality(
     """Generic cardinality safety check.
 
     Args:
-        label: Short label for logs, e.g. "Pivot", "Cross join", "Unpivot".
+        label: Short label for logs, e.g. "Pivot", "Cross join", "Unpivot",
+            "Split rows".
         count: Computed/estimated cardinality (rows, columns, ...).
         limit: Maximum allowed cardinality. 0 disables the check.
         message: Optional custom message used when count > limit.
@@ -133,6 +134,39 @@ def check_unpivot_safety(
             f"Consider unpivoting fewer columns or filtering your data first."
         )
     return check_cardinality("Unpivot", estimated_output, limit, message=message)
+
+
+def check_split_rows_safety(
+    lf: pl.LazyFrame, column: str, pieces: pl.Expr
+) -> SafetyCheckResult:
+    """Check Split Text (rows mode) safety by counting the rows it would produce.
+
+    ``pieces`` is the list-of-pieces expression the tool explodes. A null or
+    empty list still produces one row, so each row counts at least once.
+    """
+    limit = settings.safety_max_split_rows
+    if limit == 0:
+        return SafetyCheckResult(safe=True)
+
+    try:
+        row_count = (
+            lf.select(pieces.list.len().fill_null(1).clip(lower_bound=1).sum())
+            .collect()
+            .item()
+        )
+    except Exception as e:
+        logger.warning(f"Could not perform split rows safety check: {e}")
+        return SafetyCheckResult(safe=True)
+
+    row_count = int(row_count or 0)
+    message = None
+    if row_count > limit:
+        message = (
+            f"Split Text would produce {row_count:,} rows from column '{column}' "
+            f"(limit: {limit:,}). "
+            "Consider filtering your data first or splitting into columns instead."
+        )
+    return check_cardinality("Split rows", row_count, limit, message=message)
 
 
 def raise_if_unsafe(result: SafetyCheckResult) -> None:

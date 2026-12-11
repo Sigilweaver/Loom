@@ -285,6 +285,31 @@ describe("commentGenerator", () => {
     });
   });
 
+  describe("SplitText tool", () => {
+    it("should be empty until a column is chosen", () => {
+      expect(generateComment("SplitText", { column: "", delimiter: "," })).toBe("");
+    });
+
+    it("should describe columns mode with the count", () => {
+      const config: ToolConfig = { column: "name", delimiter: ",", count: 3 };
+      expect(generateComment("SplitText", config)).toBe('Split name on "," into 3 columns');
+    });
+
+    it("should use the default delimiter and count", () => {
+      expect(generateComment("SplitText", { column: "name" })).toBe('Split name on "," into 2 columns');
+    });
+
+    it("should use the singular for one column", () => {
+      const config: ToolConfig = { column: "name", delimiter: ";", count: 1 };
+      expect(generateComment("SplitText", config)).toBe('Split name on ";" into 1 column');
+    });
+
+    it("should describe rows mode and name a space delimiter", () => {
+      const config: ToolConfig = { column: "tags", delimiter: " ", mode: "rows" };
+      expect(generateComment("SplitText", config)).toBe("Split tags on space into rows");
+    });
+  });
+
   describe("Unknown tool type", () => {
     it("should return empty string", () => {
       expect(generateComment("CustomTool", {})).toBe("");

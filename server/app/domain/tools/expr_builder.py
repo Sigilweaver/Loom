@@ -995,3 +995,118 @@ def build_select_expr(col_config: dict[str, Any]) -> ExprNode | None:
     expr = Alias(expr, output_name)
 
     return expr
+
+
+SplitMode = Literal["columns", "rows"]
+SplitExtra = Literal["drop", "keep_in_last"]
+
+
+@dataclass
+class SplitTextOperation:
+    """Split one text column by a literal delimiter, into columns or into rows.
+
+    - "columns": ``count`` new String columns ``<column>_1 .. <column>_<count>``
+      are placed where the column was (after it when ``keep_original``).
+      Missing pieces are null. Pieces past ``count`` are dropped, or with
+      ``extra="keep_in_last"`` the last column keeps the rest of the text.
+    - "rows": each piece becomes its own row; the column keeps its name and the
+      other columns are repeated. A null value stays one row with null, and so
+      does a value with no pieces left after ``skip_empty``.
+
+    ``trim`` strips leading and trailing whitespace from every piece. The
+    delimiter is always literal text, never a regular expression.
+    """
+
+    column: str
+    delimiter: str
+    mode: SplitMode = "columns"
+    count: int = 2
+    extra: SplitExtra = "drop"
+    keep_original: bool = True
+    trim: bool = True
+    skip_empty: bool = False
+
+    def output_names(self) -> list[str]:
+        """Names of the generated columns in "columns" mode."""
+        return [f"{self.column}_{i + 1}" for i in range(self.count)]
+
+    def _source(self) -> pl.Expr:
+        return pl.col(self.column).cast(pl.String)
+
+    def _fields_n(self) -> int:
+        # splitn(n) keeps the remainder in field n-1. For "drop" ask for one
+        # more field than needed and never read it, so it absorbs the rest.
+        return self.count if self.extra == "keep_in_last" else self.count + 1
+
+    def column_exprs(self) -> list[pl.Expr]:
+        """The new columns for "columns" mode, in order."""
+        split = self._source().str.splitn(self.delimiter, self._fields_n())
+        exprs: list[pl.Expr] = []
+        for i, name in enumerate(self.output_names()):
+            piece = split.struct.field(f"field_{i}")
+            if self.trim:
+                piece = piece.str.strip_chars()
+            exprs.append(piece.alias(name))
+        return exprs
+
+    def pieces_expr(self) -> pl.Expr:
+        """The list of pieces per row for "rows" mode (named after the column)."""
+        pieces = self._source().str.split(self.delimiter, literal=True)
+        if self.trim:
+            pieces = pieces.list.eval(pl.element().str.strip_chars())
+        if self.skip_empty:
+            pieces = pieces.list.filter(pl.element() != "")
+        return pieces.alias(self.column)
+
+    def execute(self, lf: pl.LazyFrame) -> pl.LazyFrame:
+        """Execute the split, keeping the plan lazy."""
+        if self.mode == "rows":
+            return lf.with_columns(self.pieces_expr()).explode(
+                self.column, empty_as_null=True, keep_nulls=True
+            )
+
+        names = lf.collect_schema().names()
+        pos = names.index(self.column)
+        selection: list[pl.Expr] = [pl.col(c) for c in names[:pos]]
+        if self.keep_original:
+            selection.append(pl.col(self.column))
+        selection.extend(self.column_exprs())
+        selection.extend(pl.col(c) for c in names[pos + 1 :])
+        return lf.select(selection)
+
+    def to_code(self, input_var: str, output_var: str) -> list[str]:
+        """Generate Python code for the split."""
+        col = _q(self.column)
+        delim = _q(self.delimiter)
+        source = f"pl.col({col}).cast(pl.String)"
+
+        if self.mode == "rows":
+            lines = [f"_pieces = {source}.str.split({delim}, literal=True)"]
+            if self.trim:
+                lines.append("_pieces = _pieces.list.eval(pl.element().str.strip_chars())")
+            if self.skip_empty:
+                lines.append('_pieces = _pieces.list.filter(pl.element() != "")')
+            lines.append(
+                f"{output_var} = {input_var}.with_columns(_pieces.alias({col}))"
+                f".explode({col}, empty_as_null=True, keep_nulls=True)"
+            )
+            return lines
+
+        strip = ".str.strip_chars()" if self.trim else ""
+        prefix = _q(f"{self.column}_")
+        keep = [f"    + [pl.col({col})]"] if self.keep_original else []
+        return [
+            f"_split = {source}.str.splitn({delim}, {self._fields_n()})",
+            "_split_cols = [",
+            f'    _split.struct.field(f"field_{{i}}"){strip}.alias({prefix} + str(i + 1))',
+            f"    for i in range({self.count})",
+            "]",
+            f"_names = {input_var}.collect_schema().names()",
+            f"_pos = _names.index({col})",
+            f"{output_var} = {input_var}.select(",
+            "    [pl.col(c) for c in _names[:_pos]]",
+            *keep,
+            "    + _split_cols",
+            "    + [pl.col(c) for c in _names[_pos + 1 :]]",
+            ")",
+        ]

@@ -210,6 +210,7 @@ These prevent tools from creating outputs that could crash the application.
 | `SAFETY_MAX_PIVOT_COLUMNS`   | `1000`      | Max unique values in pivot column |
 | `SAFETY_MAX_CROSS_JOIN_ROWS` | `10000000`  | Max rows from cross join          |
 | `SAFETY_MAX_UNPIVOT_ROWS`    | `100000000` | Max rows after unpivot            |
+| `SAFETY_MAX_SPLIT_ROWS`      | `100000000` | Max rows after Split Text (rows)  |
 
 ### Connection Store
 

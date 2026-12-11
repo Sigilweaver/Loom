@@ -30,7 +30,7 @@ studio/src/
 |   |-- workflow/       WorkflowNode, code viewer, comment editor
 |   |-- config/         One config component per tool, by palette group
 |   |   |-- inout/      Read and Write: one component per format
-|   |   |-- prepare/    Filter, Schema, Sort, Calculate, Sample, Unique
+|   |   |-- prepare/    Filter, Schema, Sort, Calculate, Sample, Unique, Split Text
 |   |   |-- join/       Join, Concatenate
 |   |   `-- aggregate/  Aggregate, Pivot, Unpivot
 |   |-- shell/          Header, tabs, tool palette, settings pane, bottom pane

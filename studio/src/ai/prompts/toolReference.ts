@@ -77,6 +77,15 @@ export const TOOL_CONFIG_EXAMPLES: ToolConfigExample[] = [
     notes: 'Empty columns means all columns. Duplicates go to output-duplicate.',
   },
   {
+    type: 'SplitText',
+    examples: [
+      { column: 'full_name', mode: 'columns', delimiter: ' ', count: 2, extra: 'keep_in_last' },
+      { column: 'tags', mode: 'rows', delimiter: ',', skip_empty: true },
+    ],
+    notes: 'Delimiter is literal text, not a regex. Columns mode adds <column>_1 .. <column>_N (count 1-100) right after the column; these names must not already exist. Rows mode makes one row per piece and keeps the column name.',
+    listEnums: ['mode', 'extra'],
+  },
+  {
     type: 'Union',
     examples: [{ mode: 'ByName' }],
     notes: 'Connect every input to the single "input" socket.',

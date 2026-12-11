@@ -114,6 +114,9 @@ class Settings(BaseSettings):
     safety_max_unpivot_rows: int = (
         100_000_000  # Max rows after unpivot (rows * columns)
     )
+    safety_max_split_rows: int = (
+        100_000_000  # Max rows after Split Text in rows mode (total pieces)
+    )
 
     # Server Connection Store
     # Fernet encryption key for credentials

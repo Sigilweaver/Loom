@@ -9,6 +9,7 @@ from app.domain.tools.implementations.pivot import PivotTool
 from app.domain.tools.implementations.sample import SampleTool
 from app.domain.tools.implementations.select import SelectTool
 from app.domain.tools.implementations.sort import SortTool
+from app.domain.tools.implementations.split_text import SplitTextTool
 from app.domain.tools.implementations.summarize import SummarizeTool
 from app.domain.tools.implementations.union import UnionTool
 from app.domain.tools.implementations.unique import UniqueTool
@@ -28,4 +29,5 @@ __all__ = [
     "UniqueTool",
     "PivotTool",
     "UnpivotTool",
+    "SplitTextTool",
 ]

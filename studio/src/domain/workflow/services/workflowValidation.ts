@@ -64,6 +64,12 @@ const nonEmptyArray = (value: unknown): value is unknown[] =>
 const asRecord = (value: unknown): Record<string, unknown> =>
   typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
 
+// Split Text limits (match the Server's SplitTextTool).
+const SPLIT_TEXT_DEFAULT_DELIMITER = ',';
+const SPLIT_TEXT_DEFAULT_COUNT = 2;
+const SPLIT_TEXT_MIN_COUNT = 1;
+const SPLIT_TEXT_MAX_COUNT = 100;
+
 type ConfigRule = (config: ToolConfig) => Array<{ severity: IssueSeverity; message: string }>;
 
 const error = (message: string) => ({ severity: 'error' as const, message });
@@ -163,6 +169,30 @@ const CONFIG_RULES: Record<string, ConfigRule> = {
 
   Unpivot: (config) =>
     nonEmptyArray(config.on) ? [] : [error('Choose at least one column to unpivot.')],
+
+  SplitText: (config) => {
+    const issues = [];
+    if (!isNonEmptyString(config.column)) issues.push(error('Choose the column to split.'));
+    // A space is a valid delimiter, so only an empty one is an error.
+    const delimiter = config.delimiter ?? SPLIT_TEXT_DEFAULT_DELIMITER;
+    if (typeof delimiter !== 'string' || delimiter.length === 0) {
+      issues.push(error('Enter a delimiter to split on.'));
+    }
+    if ((config.mode ?? 'columns') === 'columns') {
+      const count = config.count ?? SPLIT_TEXT_DEFAULT_COUNT;
+      if (
+        typeof count !== 'number' ||
+        !Number.isInteger(count) ||
+        count < SPLIT_TEXT_MIN_COUNT ||
+        count > SPLIT_TEXT_MAX_COUNT
+      ) {
+        issues.push(
+          error(`Choose between ${SPLIT_TEXT_MIN_COUNT} and ${SPLIT_TEXT_MAX_COUNT} new columns.`)
+        );
+      }
+    }
+    return issues;
+  },
 };
 
 // ---------------------------------------------------------------------------

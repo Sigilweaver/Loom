@@ -178,6 +178,7 @@ These stop a single tool from producing an output large enough to crash the Serv
 | `SAFETY_MAX_PIVOT_COLUMNS`   | `1000`      | Most unique values allowed in a Pivot's column field |
 | `SAFETY_MAX_CROSS_JOIN_ROWS` | `10000000`  | Most rows a cross join (a Join with no keys) may produce |
 | `SAFETY_MAX_UNPIVOT_ROWS`    | `100000000` | Most rows an Unpivot may produce              |
+| `SAFETY_MAX_SPLIT_ROWS`      | `100000000` | Most rows a Split Text in rows mode may produce |
 
 ## Rate limiting
 

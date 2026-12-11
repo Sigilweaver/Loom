@@ -7,6 +7,7 @@ from app.domain.execution.safety import (
     SafetyCheckResult,
     check_cross_join_safety,
     check_pivot_safety,
+    check_split_rows_safety,
     check_unpivot_safety,
     raise_if_unsafe,
 )
@@ -357,3 +358,61 @@ class TestUnpivotToolSafetyIntegration:
 
         result = await unpivot_tool.execute(config, {"input": lf})
         assert "output" in result
+
+
+class TestCheckSplitRowsSafety:
+    """Tests for the Split Text (rows mode) safety check."""
+
+    @staticmethod
+    def _pieces(column: str = "v") -> pl.Expr:
+        return pl.col(column).str.split(",", literal=True)
+
+    def test_counts_every_piece_and_null_rows(self, monkeypatch):
+        monkeypatch.setattr("app.domain.execution.safety.settings.safety_max_split_rows", 100)
+        lf = pl.LazyFrame({"v": ["a,b,c", None, "d"]})
+        result = check_split_rows_safety(lf, "v", self._pieces())
+        assert result.safe is True
+        assert result.actual_value == 5  # 3 pieces + 1 null row + 1 piece
+
+    def test_empty_lists_still_count_one_row(self, monkeypatch):
+        monkeypatch.setattr("app.domain.execution.safety.settings.safety_max_split_rows", 100)
+        lf = pl.LazyFrame({"v": [",", "a"]})
+        pieces = self._pieces().list.filter(pl.element() != "")
+        assert check_split_rows_safety(lf, "v", pieces).actual_value == 2
+
+    def test_unsafe_when_over_limit(self, monkeypatch):
+        monkeypatch.setattr("app.domain.execution.safety.settings.safety_max_split_rows", 3)
+        lf = pl.LazyFrame({"v": ["a,b", "c,d"]})
+        result = check_split_rows_safety(lf, "v", self._pieces())
+        assert result.safe is False
+        assert result.message is not None
+        assert "Split Text would produce 4 rows from column 'v'" in result.message
+
+    def test_disabled_when_limit_zero(self, monkeypatch):
+        monkeypatch.setattr("app.domain.execution.safety.settings.safety_max_split_rows", 0)
+        lf = pl.LazyFrame({"v": ["a,b"] * 10})
+        result = check_split_rows_safety(lf, "v", self._pieces())
+        assert result.safe is True
+        assert result.actual_value is None
+
+
+class TestSplitTextToolSafetyIntegration:
+    """Integration tests for Split Text (rows mode) with safety checks."""
+
+    @pytest.mark.asyncio
+    async def test_rows_mode_raises_on_row_explosion(self, monkeypatch):
+        from app.domain.tools.implementations.split_text import SplitTextTool
+
+        monkeypatch.setattr("app.domain.execution.safety.settings.safety_max_split_rows", 5)
+        lf = pl.LazyFrame({"id": [1, 2], "v": ["a,b,c", "d,e,f"]})
+        with pytest.raises(ToolError, match="Split Text would produce 6 rows"):
+            await SplitTextTool().execute({"column": "v", "mode": "rows"}, {"input": lf})
+
+    @pytest.mark.asyncio
+    async def test_columns_mode_is_not_row_checked(self, monkeypatch):
+        from app.domain.tools.implementations.split_text import SplitTextTool
+
+        monkeypatch.setattr("app.domain.execution.safety.settings.safety_max_split_rows", 1)
+        lf = pl.LazyFrame({"id": [1, 2], "v": ["a,b,c", "d,e,f"]})
+        result = await SplitTextTool().execute({"column": "v", "count": 3}, {"input": lf})
+        assert result["output"].collect().height == 2
