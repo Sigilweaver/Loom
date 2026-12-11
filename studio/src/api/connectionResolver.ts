@@ -19,7 +19,7 @@
 import type { WorkflowJSON } from '../domain/workflow/services/WorkflowSerializer';
 import type { Tool } from '../domain/workflow/entities/workflow';
 import type { ConnectionOwner, DatabaseType } from '../types/connections';
-import { platform, hasSecureStorage } from '@platform';
+import { platform, hasSecureStorage, capabilitiesReady } from '@platform';
 import { connectionRef } from '../platform/connectionUri';
 import { useSettingsStore } from '../state/settingsStore';
 import { createLogger } from '../utils/logger';
@@ -38,7 +38,8 @@ const HUB_MODE_REFUSED =
  * request must not be headed for a Hub-chosen Server, which the shell will
  * not send local credentials to.
  */
-function assertClientConnectionsUsable(): void {
+async function assertClientConnectionsUsable(): Promise<void> {
+  await capabilitiesReady();
   if (!hasSecureStorage() || !platform.capabilities.credentialProxy) {
     throw new Error(DESKTOP_REQUIRED);
   }
@@ -63,7 +64,7 @@ function assertClientConnectionsUsable(): void {
 export async function resolveConnectionUri(
   connectionId: string
 ): Promise<{ uri: string; type: DatabaseType }> {
-  assertClientConnectionsUsable();
+  await assertClientConnectionsUsable();
 
   const info = await platform.credentials.get(connectionId);
   if (!info) {
@@ -133,7 +134,7 @@ export async function resolveWorkflowConnections(
 
   if (clientTools.length > 0) {
     try {
-      assertClientConnectionsUsable();
+      await assertClientConnectionsUsable();
     } catch (error) {
       logger.error('Client connections are not usable here');
       throw error;

@@ -112,4 +112,8 @@ export const webPlatform: PlatformAdapter = {
     await webAuthOps.getSessionToken();
     console.info('[Platform] Running in browser mode - some features will be limited');
   },
+
+  capabilitiesReady() {
+    return Promise.resolve();
+  },
 };

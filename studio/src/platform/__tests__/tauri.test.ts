@@ -166,8 +166,49 @@ describe('tauri adapter: initialize', () => {
       return null;
     });
     await tauri.initialize();
-    expect(tauri.capabilities.secureStorage).toBe(true);
     expect(tauri.capabilities.credentialProxy).toBe(true);
+    await tauri.capabilitiesReady();
+    expect(tauri.capabilities.secureStorage).toBe(true);
     expect(invoke).not.toHaveBeenCalledWith('connection_proxy_available', undefined);
+  });
+
+  it('returns before the keyring probe answers', async () => {
+    const tauri = await loadAdapter();
+    let answerProbe: (available: boolean) => void = () => {};
+    invoke.mockImplementation((cmd: string) => {
+      if (cmd === 'get_session_token') return Promise.resolve('tok');
+      if (cmd === 'is_encryption_available') {
+        return new Promise<boolean>((resolve) => {
+          answerProbe = resolve;
+        });
+      }
+      return Promise.resolve(null);
+    });
+
+    await tauri.initialize();
+    expect(tauri.capabilities.secureStorage).toBe(false);
+
+    let ready = false;
+    const settled = tauri.capabilitiesReady().then(() => {
+      ready = true;
+    });
+    await Promise.resolve();
+    expect(ready).toBe(false);
+
+    answerProbe(true);
+    await settled;
+    expect(tauri.capabilities.secureStorage).toBe(true);
+  });
+
+  it('settles with secure storage off when the probe fails', async () => {
+    const tauri = await loadAdapter();
+    invoke.mockImplementation(async (cmd: string) => {
+      if (cmd === 'get_session_token') return 'tok';
+      if (cmd === 'is_encryption_available') throw new Error('no secret service');
+      return null;
+    });
+    await tauri.initialize();
+    await tauri.capabilitiesReady();
+    expect(tauri.capabilities.secureStorage).toBe(false);
   });
 });

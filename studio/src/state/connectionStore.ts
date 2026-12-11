@@ -12,7 +12,7 @@
  */
 
 import { create } from 'zustand';
-import { platform, hasSecureStorage } from '@platform';
+import { platform, hasSecureStorage, capabilitiesReady } from '@platform';
 import type { 
   ConnectionInfo, 
   CreateConnectionInput, 
@@ -58,11 +58,13 @@ export const useConnectionStore = create<ConnectionState>()((set, get) => ({
       // Load client-managed connections from platform secure storage
       const clientConnections: ConnectionInfo[] = [];
       let encryptionAvailable = false;
-      
+
+      // The keyring probe runs after the first render; wait for its answer.
+      await capabilitiesReady();
       if (hasSecureStorage()) {
         const platformConns = await platform.credentials.list();
         clientConnections.push(...platformConns);
-        encryptionAvailable = await platform.credentials.isAvailable();
+        encryptionAvailable = true;
       } else {
         console.warn('[ConnectionStore] Secure storage not available - client connections unavailable');
       }
@@ -84,6 +86,7 @@ export const useConnectionStore = create<ConnectionState>()((set, get) => ({
   },
 
   createConnection: async (input: CreateConnectionInput) => {
+    await capabilitiesReady();
     if (!hasSecureStorage()) {
       throw new Error('Secure storage not available');
     }
@@ -104,6 +107,7 @@ export const useConnectionStore = create<ConnectionState>()((set, get) => ({
   },
 
   updateConnection: async (id: string, input: UpdateConnectionInput) => {
+    await capabilitiesReady();
     if (!hasSecureStorage()) {
       throw new Error('Secure storage not available');
     }
@@ -124,6 +128,7 @@ export const useConnectionStore = create<ConnectionState>()((set, get) => ({
   },
 
   deleteConnection: async (id: string) => {
+    await capabilitiesReady();
     if (!hasSecureStorage()) {
       throw new Error('Secure storage not available');
     }
@@ -143,6 +148,7 @@ export const useConnectionStore = create<ConnectionState>()((set, get) => ({
   },
 
   testConnection: async (id: string) => {
+    await capabilitiesReady();
     if (!hasSecureStorage()) {
       return { success: false, message: 'Secure storage not available' };
     }

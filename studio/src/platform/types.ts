@@ -209,4 +209,14 @@ export interface PlatformAdapter {
    * Should be called once at app startup.
    */
   initialize(): Promise<void>;
+
+  /**
+   * Resolves once `capabilities` hold their final values. `initialize`
+   * returns before the slow probes finish (the OS keyring can take seconds
+   * to answer on a first run, or time out on Linux without a Secret
+   * Service), so the first render never waits on them. Until then a
+   * capability that needs a probe reads false. Await this before acting on
+   * `secureStorage`.
+   */
+  capabilitiesReady(): Promise<void>;
 }

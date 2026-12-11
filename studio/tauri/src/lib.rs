@@ -207,6 +207,7 @@ pub fn run() {
         .setup(|app| {
             // Initialize session token on app startup
             credentials::initialize_session(app.handle())?;
+            credentials::warm_encryption_probe();
             exit_on_termination_signal(app.handle().clone());
             create_main_window(app)?;
 

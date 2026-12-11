@@ -12,8 +12,9 @@ function render() {
   )
 }
 
-// Resolve the platform's real capabilities (secure storage, credential proxy)
-// before the first render so nothing reads them while they are still defaults.
+// Set up the platform before the first render. The keyring probe behind
+// secure storage finishes later (see platform.capabilitiesReady); code that
+// depends on it waits for it rather than holding up the window.
 initializePlatform()
   .catch((error) => console.error('[Platform] Initialization failed:', error))
   .finally(render)
