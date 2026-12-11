@@ -94,3 +94,11 @@ def needs_rehash(password_hash: str) -> bool:
         True if the hash should be regenerated, False otherwise.
     """
     return _hasher.check_needs_rehash(password_hash)
+
+
+def has_usable_password(password_hash: str) -> bool:
+    """False for an account that has no password, such as one made by single sign-on.
+
+    Such accounts store a value starting with "!", which no hasher produces.
+    """
+    return not password_hash.startswith("!")

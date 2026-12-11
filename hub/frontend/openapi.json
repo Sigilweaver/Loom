@@ -2069,6 +2069,25 @@
         "title": "MessageResponse",
         "type": "object"
       },
+      "OidcConfigResponse": {
+        "description": "Whether the sign-in page should offer single sign-on.",
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "label"
+        ],
+        "title": "OidcConfigResponse",
+        "type": "object"
+      },
       "PathType": {
         "description": "Supported filesystem path types.",
         "enum": [
@@ -3889,6 +3908,12 @@
             "title": "Role",
             "type": "string"
           },
+          "sso_linked": {
+            "default": false,
+            "description": "True when the account signs in with the single sign-on provider",
+            "title": "Sso Linked",
+            "type": "boolean"
+          },
           "username": {
             "title": "Username",
             "type": "string"
@@ -4280,6 +4305,57 @@
           }
         },
         "summary": "Update Profile",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/oidc/callback": {
+      "get": {
+        "description": "Finish a sign-in: check the provider's answer and start a session.",
+        "operationId": "oidc_callback_api_v1_auth_oidc_callback_get",
+        "responses": {
+          "303": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Oidc Callback",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/oidc/config": {
+      "get": {
+        "operationId": "oidc_config_api_v1_auth_oidc_config_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OidcConfigResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Oidc Config",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/oidc/login": {
+      "get": {
+        "description": "Send the browser to the provider's sign-in page.",
+        "operationId": "oidc_login_api_v1_auth_oidc_login_get",
+        "responses": {
+          "303": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Oidc Login",
         "tags": [
           "auth"
         ]

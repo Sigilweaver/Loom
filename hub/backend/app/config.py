@@ -135,5 +135,34 @@ class Settings(BaseSettings):
     login_lockout_threshold: int = 10
     login_lockout_minutes: int = 15
 
+    # Single sign-on with an OpenID Connect provider (Keycloak, Authentik,
+    # Entra ID, Google and others). Off while OIDC_ISSUER is empty. Hub uses
+    # the authorization code flow with PKCE as a confidential client.
+    oidc_issuer: str = ""
+    oidc_client_id: str = ""
+    oidc_client_secret: str = ""
+    # Hub's callback as the provider sees it, for example
+    # https://hub.example.com/api/v1/auth/oidc/callback
+    oidc_redirect_uri: str = ""
+    oidc_scopes: str = "openid profile email"
+    # How Hub sends the client secret to the token endpoint.
+    oidc_token_auth_method: str = "client_secret_basic"  # or client_secret_post
+    # The claim used as the username of an account Hub creates.
+    oidc_username_claim: str = "preferred_username"
+    # Create an account (role User) the first time someone signs in.
+    oidc_allow_signup: bool = True
+    # Optional role mapping. When OIDC_ROLE_CLAIM is set (for example
+    # "groups"), every sign-in sets the role from that claim: a value listed
+    # in OIDC_ADMIN_VALUES makes an Admin, one in OIDC_AUDITOR_VALUES an
+    # Auditor, anything else a User. The Owner's role never changes.
+    oidc_role_claim: str = ""
+    oidc_admin_values: str = ""
+    oidc_auditor_values: str = ""
+    # Text of the button on the sign-in page.
+    oidc_button_label: str = "Sign in with SSO"
+    # Allow http:// provider URLs. For a provider on localhost in
+    # development only: tokens and codes then cross the network in clear.
+    oidc_allow_insecure_http: bool = False
+
 
 settings = Settings()

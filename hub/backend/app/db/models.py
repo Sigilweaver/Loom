@@ -63,6 +63,11 @@ class User(Base):
     locked_until: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # The single sign-on account this user signs in with, as "issuer|sub"
+    # (migration 017). Null for password-only accounts.
+    oidc_subject: Mapped[Optional[str]] = mapped_column(
+        String(512), unique=True, nullable=True
+    )
 
     # Relationships
     sessions: Mapped[list["Session"]] = relationship(

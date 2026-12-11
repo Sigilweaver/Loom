@@ -7,12 +7,22 @@
  */
 
 import { useState, useEffect, type FormEvent } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router-dom";
-import { LogIn, UserPlus } from "lucide-react";
+import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { KeySquare, LogIn, UserPlus } from "lucide-react";
 import { useAuthStore, type UserRole } from "@state/authStore";
-import { ApiError, getAuthStatus, login, readCsrfToken, register, type LoginResponse } from "@api";
+import {
+  ApiError,
+  OIDC_LOGIN_PATH,
+  getAuthStatus,
+  getOidcConfig,
+  login,
+  readCsrfToken,
+  register,
+  type LoginResponse,
+  type OidcConfig,
+} from "@api";
 import { errorMessage, fieldError } from "@utils/errors";
-import { Alert, Button, Card, Field, Input, LoadingState } from "@components/ui";
+import { Alert, Button, Card, Field, Input, LoadingState, buttonClasses } from "@components/ui";
 
 type PageMode = "loading" | "login" | "setup";
 
@@ -22,6 +32,34 @@ const MIN_PASSWORD_LENGTH = 8;
 export const COOKIE_REJECTED_MESSAGE =
   "Signed in, but the browser did not keep the session cookie. Open Hub over HTTPS, " +
   "or ask an administrator to set SESSION_COOKIE_SECURE=false for a plain-HTTP Hub.";
+
+/** What to say when single sign-on sent the browser back with an error code. */
+export function ssoErrorMessage(code: string): string {
+  switch (code) {
+    case "provider_refused":
+      return "The sign-in provider did not sign you in. Try again, or use your Hub password.";
+    case "state_missing":
+    case "state_invalid":
+    case "state_expired":
+    case "state_mismatch":
+      return "That single sign-on attempt expired or was started in another tab. Try again.";
+    case "signup_disabled":
+      return "Your account is not set up in this Hub yet. Ask an administrator to add it.";
+    case "username_taken":
+      return (
+        "A Hub account with your username already exists and is not linked to single " +
+        "sign-on. Ask an administrator."
+      );
+    case "username_missing":
+      return "The sign-in provider did not send a usable username. Ask an administrator.";
+    case "setup_required":
+      return "This Hub has no owner yet. Create the owner account first.";
+    case "account_disabled":
+      return "This account is disabled. Ask an administrator.";
+    default:
+      return "Single sign-on did not work. Try again, or ask an administrator.";
+  }
+}
 
 /** Where to go after signing in: the page that required login, else the role-based home. */
 function destinationAfterLogin(state: unknown): string {
@@ -34,12 +72,15 @@ export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { isAuthenticated, sessionExpired, setAuth } = useAuthStore();
+  const [searchParams] = useSearchParams();
+  const ssoError = searchParams.get("sso_error");
 
   const [mode, setMode] = useState<PageMode>("loading");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(ssoError ? ssoErrorMessage(ssoError) : null);
+  const [sso, setSso] = useState<OidcConfig | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
 
@@ -54,6 +95,10 @@ export function LoginPage() {
       .then((status) => !cancelled && setMode(status.initialized ? "login" : "setup"))
       // If the status check fails, fall back to sign-in; login errors will explain the rest.
       .catch(() => !cancelled && setMode("login"));
+    // Single sign-on is optional; if the check fails, offer only the password form.
+    getOidcConfig()
+      .then((config) => !cancelled && setSso(config))
+      .catch(() => undefined);
     return () => {
       cancelled = true;
     };
@@ -214,6 +259,20 @@ export function LoginPage() {
                   : "Sign in"}
             </Button>
           </form>
+
+          {!isSetup && sso?.enabled && (
+            <>
+              <div className="my-5 flex items-center gap-3 text-xs text-ink-subtle">
+                <span className="h-px flex-1 bg-line" />
+                or
+                <span className="h-px flex-1 bg-line" />
+              </div>
+              <a href={OIDC_LOGIN_PATH} className={buttonClasses("secondary", "md", "h-10 w-full")}>
+                <KeySquare className="h-4 w-4" aria-hidden="true" />
+                {sso.label}
+              </a>
+            </>
+          )}
 
           {isSetup && (
             <p className="mt-4 text-center text-xs text-ink-subtle">

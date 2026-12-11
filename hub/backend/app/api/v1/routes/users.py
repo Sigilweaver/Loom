@@ -37,6 +37,9 @@ class UserResponse(BaseModel):
         None,
         description="When a sign-in lock after repeated wrong passwords ends; null when unlocked",
     )
+    sso_linked: bool = Field(
+        False, description="True when the account signs in with the single sign-on provider"
+    )
 
 
 class UserListResponse(BaseModel):
@@ -109,6 +112,7 @@ def _user_to_response(user: User) -> UserResponse:
         created_at=user.created_at.isoformat() if user.created_at else "",
         disabled_at=user.disabled_at.isoformat() if user.disabled_at else None,
         locked_until=_active_lock(user),
+        sso_linked=user.oidc_subject is not None,
     )
 
 

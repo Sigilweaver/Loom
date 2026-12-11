@@ -13,6 +13,7 @@ and documentation checked against the code.
 
 ### Added
 
+- **Hub single sign-on (OIDC)** - With `OIDC_ISSUER` set, the sign-in page offers single sign-on with an OpenID Connect provider (authorization code flow with PKCE). Provider accounts are linked by issuer and subject, never by username; a first sign-in can make the account (`OIDC_ALLOW_SIGNUP`), and an optional role claim sets Admin, Auditor or User at each sign-in, never the Owner. Hub refuses to start with a half-configured provider. Admins see an **SSO** badge on linked accounts (migration 017)
 - **Hub API tokens** - Personal API tokens for scripts, from **API tokens** in the account menu. Each is read-only or read-and-write, expires within a year, and is shown once and stored as a hash. Tokens act with their user's current role and cannot manage the account (password, sessions or tokens). Disabling a user or signing them out everywhere revokes their tokens (migration 016)
 - **Your sessions in Hub** - The account menu lists where you are signed in, with the browser, address and last use, and can sign out any other session or all of them at once (`GET` and `DELETE /auth/sessions`)
 - **Hub account lockout** - After 10 wrong passwords in a row (`LOGIN_LOCKOUT_THRESHOLD`), an account cannot sign in for 15 minutes (`LOGIN_LOCKOUT_MINUTES`), even with the right password. Owners and Admins see a **Locked** badge and can unlock it from **Admin > Users**; a new password also unlocks it (migration 015)

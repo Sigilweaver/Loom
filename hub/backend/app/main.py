@@ -129,6 +129,26 @@ def validate_required_secrets() -> None:
 validate_required_secrets()
 
 
+def validate_oidc_settings() -> None:
+    """Refuse to boot with single sign-on half set up.
+
+    An issuer with no client secret or redirect address would fail at the
+    first sign-in, and a plain http:// provider would send ID tokens in the
+    clear, so both stop Hub at startup instead.
+    """
+    from app.domain.auth import oidc
+
+    problems = oidc.configuration_problems()
+    if not problems:
+        return
+    msg = "FATAL: Hub refuses to start - OIDC_ISSUER is set but " + "; ".join(problems) + "."
+    logger.critical(msg)
+    raise SystemExit(msg)
+
+
+validate_oidc_settings()
+
+
 # Session cleanup interval (default 1 hour, configurable via settings)
 SESSION_CLEANUP_INTERVAL = settings.session_cleanup_interval_seconds
 
