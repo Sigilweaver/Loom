@@ -1,14 +1,55 @@
 """A stand-in for ``docker compose`` that runs the backup scripts' commands here.
 
 ``exec -T postgres CMD`` runs CMD against the test PostgreSQL named by the
-PG* environment variables. ``run ... --entrypoint E hub ARGS`` runs E with
+PG* environment variables, with the client tools of the server's own major
+version, as the real postgres container has. ``run ... --entrypoint E hub ARGS`` runs E with
 ``/app/data`` mapped to FAKE_DATA. ``exec -T hub curl ...`` answers with
 FAKE_READY. Every call is appended to FAKE_LOG so tests can check order.
 """
 
 import os
+import shutil
 import subprocess
 import sys
+from pathlib import Path
+
+# Where Debian and Ubuntu put each installed PostgreSQL version's tools.
+PG_LIB = Path("/usr/lib/postgresql")
+
+
+def server_major() -> str:
+    """The test server's major version, such as "16"."""
+    who = []
+    if os.environ.get("POSTGRES_USER"):
+        who += ["-U", os.environ["POSTGRES_USER"]]
+    if os.environ.get("POSTGRES_DB"):
+        who += ["-d", os.environ["POSTGRES_DB"]]
+    out = subprocess.run(
+        ["psql", *who, "-Atqc", "SHOW server_version_num"],
+        check=True, capture_output=True, text=True,
+    ).stdout.strip()
+    return str(int(out) // 10000)
+
+
+def client_tool(name: str) -> str | None:
+    """The path of a client tool that matches the server's major version.
+
+    A newer pg_dump writes settings that an older server refuses on restore,
+    so the tests must not mix versions. None when no matching tool is found.
+    """
+    major = server_major()
+    versioned = PG_LIB / major / "bin" / name
+    if versioned.is_file():
+        return str(versioned)
+    found = shutil.which(name)
+    if found is None:
+        return None
+    version = subprocess.run(
+        [found, "--version"], check=True, capture_output=True, text=True
+    ).stdout.split()
+    if len(version) >= 3 and version[2].split(".")[0] == major:
+        return found
+    return None
 
 
 def main(argv: list[str]) -> int:
@@ -27,7 +68,11 @@ def main(argv: list[str]) -> int:
             rest = rest[1:]
         service, cmd = rest[0], rest[1:]
         if service == "postgres":
-            return subprocess.call(cmd)
+            tool = client_tool(cmd[0])
+            if tool is None:
+                sys.stderr.write(f"no {cmd[0]} for this server's PostgreSQL version\n")
+                return 127
+            return subprocess.call([tool, *cmd[1:]])
         if service == "hub" and cmd[:1] == ["curl"]:
             if os.environ.get("FAKE_READY") == "1":
                 sys.stdout.write('{"status":"ready"}')

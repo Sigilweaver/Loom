@@ -15,6 +15,9 @@ from pathlib import Path
 
 import pytest
 
+sys.path.insert(0, str(Path(__file__).parent))
+from fake_compose import client_tool
+
 DOCKER_DIR = Path(__file__).resolve().parents[1]
 FAKE = Path(__file__).with_name("fake_compose.py")
 PORT = os.environ.get("HUB_TEST_DB_PORT", "25801")
@@ -31,17 +34,29 @@ def _psql(db: str, sql: str) -> str:
 
 
 def _postgres_available() -> bool:
-    if not all(shutil.which(tool) for tool in ("pg_dump", "pg_restore", "psql")):
+    if not shutil.which("psql"):
         return False
     try:
         _psql("postgres", "SELECT 1")
     except (subprocess.CalledProcessError, OSError):
         return False
-    return True
+    env = {"PGHOST": "localhost", "PGPORT": PORT, "PGUSER": USER, "PGPASSWORD": PASSWORD,
+           "PGDATABASE": "postgres"}
+    saved = {key: os.environ.get(key) for key in env}
+    os.environ.update(env)
+    try:
+        return all(client_tool(tool) for tool in ("pg_dump", "pg_restore", "psql"))
+    finally:
+        for key, value in saved.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
 
 
 pytestmark = pytest.mark.skipif(
-    not _postgres_available(), reason="needs PostgreSQL client tools and the Hub test database"
+    not _postgres_available(),
+    reason="needs the Hub test database and PostgreSQL client tools of the same major version",
 )
 
 

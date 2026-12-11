@@ -197,6 +197,14 @@ jobs:
       - name: Setup bun
         uses: oven-sh/setup-bun@v2
 
+      # The backup script tests run pg_dump and pg_restore against the
+      # postgres:16 service above. The runner's default client may be newer,
+      # and a newer dump will not restore into 16, so install 16's own tools.
+      - name: Install PostgreSQL 16 client tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-16
+
       - name: Install Server dependencies
         run: cd server && uv sync --all-extras
 

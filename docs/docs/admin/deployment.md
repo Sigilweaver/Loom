@@ -197,7 +197,7 @@ Pass `-f` for each compose file if you start the stack with more than `docker-co
 
 It checks the files against the manifest, stops Hub and the Servers, empties the database and restores the dump, replaces the workflows and artifacts, starts Hub and the Servers again and waits until `/api/v1/health/ready` answers. Without `--yes` it only says what it would replace.
 
-Hub runs newer migrations when it starts, so a backup from an older Hub restores into a newer one. A backup from a newer Hub does not restore into an older one: Hub then reports `migrations: ahead` and the script says so. Restore with the same `connection_encryption_key` the backup was made with.
+Hub runs newer migrations when it starts, so a backup from an older Hub restores into a newer one. A backup from a newer Hub does not restore into an older one: Hub then reports `migrations: ahead` and the script says so. Restore with the same `connection_encryption_key` the backup was made with. The dump is made by the `postgres` container, so restore into the same PostgreSQL major version (the compose file pins 16); a dump from a newer PostgreSQL may not restore into an older one.
 
 Try a restore on a spare machine now and then. A backup you have never restored is a guess.
 
