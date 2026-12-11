@@ -15,7 +15,7 @@ Tools are grouped into collapsible categories. Click a category header to collap
 | ------------- | ---------------------------------------------- | ------------------------------------ |
 | **Favorites** | Your starred tools                             | Quick access                         |
 | **Connect**   | Read, Write                                    | Load and save data                   |
-| **Compute**   | Filter, Schema, Sort, Calculate, Sample, Unique, Split Text, Window | Clean and transform rows and columns |
+| **Compute**   | Filter, Schema, Sort, Calculate, Sample, Unique, Split Text, Window, Cleanse | Clean and transform rows and columns |
 | **Reshape**   | Aggregate, Pivot, Unpivot                      | Summarize and change table shape     |
 | **Combine**   | Concatenate, Join                              | Merge datasets                       |
 

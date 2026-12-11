@@ -73,6 +73,10 @@ const SPLIT_TEXT_MAX_COUNT = 100;
 // Window functions that read no column (match the Server's WindowTool).
 const WINDOW_COLUMNLESS = new Set(['row_number']);
 
+// Cleanse defaults (match the Server's CleanseTool).
+const CLEANSE_DEFAULT_TRIM = 'both';
+const CLEANSE_DEFAULT_CASE = 'none';
+
 const isWholeAtLeastOne = (value: unknown): boolean =>
   typeof value === 'number' && Number.isInteger(value) && value >= 1;
 
@@ -230,6 +234,35 @@ const CONFIG_RULES: Record<string, ConfigRule> = {
     });
     if (badWindow) {
       issues.push(error('Moving windows need a size of 1 or more and at most that many minimum values.'));
+    }
+    return issues;
+  },
+
+  Cleanse: (config) => {
+    const issues = [];
+    const allText = config.all_text_columns === true;
+    if (!allText && !nonEmptyArray(config.columns)) {
+      issues.push(error('Choose the columns to clean, or turn on All text columns.'));
+    }
+    if (config.blanks_to_null === true && config.nulls_to_blank === true) {
+      issues.push(error('Blanks to null and Nulls to blank cannot both be on. Turn one of them off.'));
+    }
+    const textOn =
+      (config.trim ?? CLEANSE_DEFAULT_TRIM) !== 'none' ||
+      (config.case ?? CLEANSE_DEFAULT_CASE) !== 'none' ||
+      config.collapse_whitespace === true ||
+      config.remove_digits === true ||
+      config.remove_punctuation === true ||
+      config.blanks_to_null === true ||
+      config.nulls_to_blank === true;
+    if (!textOn) {
+      if (config.nulls_to_zero !== true) {
+        issues.push(warning('No cleaning options are on, so the data passes through unchanged.'));
+      } else if (allText) {
+        issues.push(
+          warning('All text columns chooses only text columns, so Nulls to zero has nothing to change.')
+        );
+      }
     }
     return issues;
   },

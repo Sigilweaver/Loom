@@ -25,6 +25,7 @@ import { SampleConfiguration } from "@components/config/prepare/SampleConfigurat
 import { UniqueConfiguration } from "@components/config/prepare/UniqueConfiguration";
 import { SplitTextConfiguration } from "@components/config/prepare/SplitTextConfiguration";
 import { WindowConfiguration } from "@components/config/prepare/WindowConfiguration";
+import { CleanseConfiguration } from "@components/config/prepare/CleanseConfiguration";
 // Tool configuration components - Join
 import { UnionConfiguration } from "@components/config/join/UnionConfiguration";
 import { JoinConfiguration } from "@components/config/join/JoinConfiguration";
@@ -112,6 +113,10 @@ export const TOOL_CONFIG_REGISTRY: Record<string, ToolConfigEntry> = {
   },
   Window: {
     component: WindowConfiguration,
+    needsWorkflowContext: true,
+  },
+  Cleanse: {
+    component: CleanseConfiguration,
     needsWorkflowContext: true,
   },
 

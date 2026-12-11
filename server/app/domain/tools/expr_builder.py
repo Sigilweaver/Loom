@@ -1348,3 +1348,162 @@ class WindowOperation:
             ]
         )
         return lines
+
+
+CleanseTrim = Literal["none", "both", "start", "end"]
+CLEANSE_TRIM_MODES: tuple[str, ...] = get_args(CleanseTrim)
+CleanseCase = Literal["none", "upper", "lower", "title"]
+CLEANSE_CASES: tuple[str, ...] = get_args(CleanseCase)
+
+# ASCII digits 0 to 9. Digits of other scripts are kept.
+CLEANSE_DIGIT_PATTERN = "[0-9]"
+# The 32 ASCII punctuation characters: ! " # $ % & ' ( ) * + , - . / : ; < = >
+# ? @ [ \ ] ^ _ ` { | } ~ (the POSIX class, which Polars' regex engine reads as
+# ASCII only). Punctuation of other scripts, such as ¿ or …, is kept.
+CLEANSE_PUNCTUATION_PATTERN = "[[:punct:]]"
+# A run of whitespace, Unicode included (tabs, line breaks, no-break spaces).
+CLEANSE_WHITESPACE_PATTERN = r"\s+"
+
+_CLEANSE_TRIM_METHODS = {
+    "both": "strip_chars",
+    "start": "strip_chars_start",
+    "end": "strip_chars_end",
+}
+_CLEANSE_CASE_METHODS = {
+    "upper": "to_uppercase",
+    "lower": "to_lowercase",
+    "title": "to_titlecase",
+}
+
+
+@dataclass
+class CleanseOperation:
+    """Clean many columns in place: same names, same order, same types.
+
+    ``columns`` lists the columns to clean; ``None`` means every String column.
+    Text options apply to the String columns among them, in this order:
+
+    1. remove digits (0-9) and punctuation (ASCII punctuation)
+    2. trim whitespace at both ends, the start or the end
+    3. collapse each run of whitespace inside the text to one space
+    4. change the case to upper, lower or title case
+    5. turn an empty string into null, or a null into an empty string
+
+    ``nulls_to_zero`` applies to the number columns among them: a null becomes
+    0 of the column's own type. Columns of other types, and columns that are
+    not chosen, are left as they are.
+    """
+
+    columns: list[str] | None = None
+    trim: CleanseTrim = "both"
+    collapse_whitespace: bool = False
+    remove_digits: bool = False
+    remove_punctuation: bool = False
+    case: CleanseCase = "none"
+    blanks_to_null: bool = False
+    nulls_to_blank: bool = False
+    nulls_to_zero: bool = False
+
+    def _string_steps(self) -> list[tuple[str, tuple[str, ...]]]:
+        """The ``.str`` methods to call in order, with their arguments."""
+        steps: list[tuple[str, tuple[str, ...]]] = []
+        if self.remove_digits:
+            steps.append(("replace_all", (CLEANSE_DIGIT_PATTERN, "")))
+        if self.remove_punctuation:
+            steps.append(("replace_all", (CLEANSE_PUNCTUATION_PATTERN, "")))
+        if self.trim in _CLEANSE_TRIM_METHODS:
+            steps.append((_CLEANSE_TRIM_METHODS[self.trim], ()))
+        if self.collapse_whitespace:
+            steps.append(("replace_all", (CLEANSE_WHITESPACE_PATTERN, " ")))
+        if self.case in _CLEANSE_CASE_METHODS:
+            steps.append((_CLEANSE_CASE_METHODS[self.case], ()))
+        return steps
+
+    def has_text_steps(self) -> bool:
+        return bool(self._string_steps()) or self.blanks_to_null or self.nulls_to_blank
+
+    def is_noop(self) -> bool:
+        """True when no option is on, so the data passes through unchanged."""
+        return not self.has_text_steps() and not self.nulls_to_zero
+
+    def chosen(self, schema: pl.Schema) -> list[str]:
+        """The chosen columns, in input order for ``columns=None``."""
+        if self.columns is None:
+            return [name for name, dtype in schema.items() if dtype == pl.String]
+        return list(self.columns)
+
+    def text_expr(self, name: str) -> pl.Expr:
+        """The cleaned String column ``name``."""
+        expr = pl.col(name)
+        for method, args in self._string_steps():
+            expr = getattr(expr.str, method)(*args)
+        if self.blanks_to_null:
+            expr = expr.replace("", None)
+        elif self.nulls_to_blank:
+            expr = expr.fill_null("")
+        return expr
+
+    def exprs(self, schema: pl.Schema) -> list[pl.Expr]:
+        """One expression per column that changes, each keeping its name."""
+        result: list[pl.Expr] = []
+        text = self.has_text_steps()
+        for name in self.chosen(schema):
+            dtype = schema[name]
+            if text and dtype == pl.String:
+                result.append(self.text_expr(name))
+            elif self.nulls_to_zero and dtype.is_numeric():
+                result.append(pl.col(name).fill_null(pl.lit(0).cast(dtype)))
+        return result
+
+    def execute(self, lf: pl.LazyFrame) -> pl.LazyFrame:
+        """Clean the columns, keeping the plan lazy and the column order."""
+        exprs = self.exprs(lf.collect_schema())
+        return lf.with_columns(exprs) if exprs else lf
+
+    def text_code(self) -> str:
+        """Code for text_expr, with ``c`` as the column name."""
+        code = "pl.col(c)"
+        for method, args in self._string_steps():
+            code += f".str.{method}({', '.join(_q(a) for a in args)})"
+        if self.blanks_to_null:
+            code += '.replace("", None)'
+        elif self.nulls_to_blank:
+            code += '.fill_null("")'
+        return code
+
+    def to_code(self, input_var: str, output_var: str) -> list[str]:
+        """Generate Python code for the clean-up."""
+        if self.is_noop():
+            return [f"{output_var} = {input_var}"]
+
+        if self.columns is None:
+            chosen = "[c for c, t in _schema.items() if t == pl.String]"
+        else:
+            chosen = f"[{', '.join(_q(c) for c in self.columns)}]"
+        lines = [
+            f"_schema = {input_var}.collect_schema()",
+            f"_cleanse_cols = {chosen}",
+            "_cleanse_exprs = []",
+        ]
+        if self.has_text_steps():
+            lines.extend(
+                [
+                    "_cleanse_exprs += [",
+                    f"    {self.text_code()}",
+                    "    for c in _cleanse_cols",
+                    "    if _schema[c] == pl.String",
+                    "]",
+                ]
+            )
+        if self.nulls_to_zero:
+            lines.extend(
+                [
+                    "_cleanse_exprs += [",
+                    "    pl.col(c).fill_null(pl.lit(0).cast(_schema[c]))",
+                    "    for c in _cleanse_cols",
+                    "    if _schema[c].is_numeric()",
+                    "]",
+                ]
+            )
+        lines.append(f"{output_var} = {input_var}.with_columns(_cleanse_exprs)")
+        return lines

@@ -80,6 +80,18 @@ export const TOOL_DEFAULT_CONFIGS = {
     variableName: "variable",
     valueName: "value",
   },
+  Cleanse: {
+    columns: [],
+    all_text_columns: false,
+    trim: "both",
+    collapse_whitespace: false,
+    remove_digits: false,
+    remove_punctuation: false,
+    case: "none",
+    blanks_to_null: false,
+    nulls_to_blank: false,
+    nulls_to_zero: false,
+  },
 } satisfies Record<string, ToolConfig>;
 
 /** Default config for a tool type, or undefined for an unknown type. */

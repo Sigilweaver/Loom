@@ -310,6 +310,51 @@ describe("commentGenerator", () => {
     });
   });
 
+  describe("Cleanse tool", () => {
+    it("should be empty without columns", () => {
+      expect(generateComment("Cleanse", { columns: [] })).toBe("");
+    });
+
+    it("should be empty when no option is on", () => {
+      expect(generateComment("Cleanse", { columns: ["name"], trim: "none" })).toBe("");
+    });
+
+    it("should name the default trim and up to two columns", () => {
+      expect(generateComment("Cleanse", { columns: ["name", "city"] })).toBe("Trim in name, city");
+    });
+
+    it("should list the steps in the order they run", () => {
+      const config: ToolConfig = {
+        columns: ["name"],
+        trim: "end",
+        case: "title",
+        remove_punctuation: true,
+      };
+      expect(generateComment("Cleanse", config)).toBe(
+        "Remove punctuation, trim end, title case in name"
+      );
+    });
+
+    it("should count columns and many steps", () => {
+      const config: ToolConfig = {
+        columns: ["a", "b", "c"],
+        collapse_whitespace: true,
+        remove_digits: true,
+        blanks_to_null: true,
+      };
+      expect(generateComment("Cleanse", config)).toBe("4 clean-ups in 3 columns");
+    });
+
+    it("should describe all text columns and number nulls", () => {
+      expect(generateComment("Cleanse", { all_text_columns: true, case: "upper" })).toBe(
+        "Trim, upper case in all text columns"
+      );
+      expect(generateComment("Cleanse", { columns: ["n"], trim: "none", nulls_to_zero: true })).toBe(
+        "Nulls to 0 in n"
+      );
+    });
+  });
+
   describe("Window tool", () => {
     it("should be empty without calculations", () => {
       expect(generateComment("Window", { group_by: [], order_by: [], operations: [] })).toBe("");

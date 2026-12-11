@@ -72,4 +72,6 @@ const NON_TOOL_IDENTIFIERS = new Set([
   'column_name', 'is_null', 'is_not_null', 'not_contains', 'starts_with', 'ends_with',
   'has_header', 'sheet_name', 'sheet_id', 'include_header', 'is_true', 'is_false',
   'count_distinct',
+  // Cleanse config keys.
+  'remove_digits', 'remove_punctuation',
 ]);

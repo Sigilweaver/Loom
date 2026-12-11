@@ -102,6 +102,15 @@ export const TOOL_CONFIG_EXAMPLES: ToolConfigExample[] = [
     listEnums: ['operations.function', 'operations.method'],
   },
   {
+    type: 'Cleanse',
+    examples: [
+      { columns: ['name', 'city', 'amount'], trim: 'both', collapse_whitespace: true, case: 'title', blanks_to_null: true, nulls_to_zero: true },
+      { all_text_columns: true, trim: 'both', remove_punctuation: true, case: 'lower' },
+    ],
+    notes: 'Cleans in place: same columns, order and types. Text options change only String columns among those chosen; nulls_to_zero changes only number columns. Order: remove digits/punctuation, trim, collapse, case, then blanks_to_null or nulls_to_blank (not both). trim defaults to "both".',
+    listEnums: ['trim', 'case'],
+  },
+  {
     type: 'Union',
     examples: [{ mode: 'ByName' }],
     notes: 'Connect every input to the single "input" socket.',

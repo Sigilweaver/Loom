@@ -2,6 +2,7 @@
 
 # Import tool implementations to trigger @register_tool decorators
 from app.domain.tools.implementations import (
+    CleanseTool,
     FilterTool,
     FormulaTool,
     InputTool,
@@ -38,4 +39,5 @@ __all__ = [
     "UnpivotTool",
     "SplitTextTool",
     "WindowTool",
+    "CleanseTool",
 ]

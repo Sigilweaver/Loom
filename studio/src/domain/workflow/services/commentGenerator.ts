@@ -36,6 +36,8 @@ export function generateComment(toolType: string, config: ToolConfig): string {
       return generateSplitTextComment(config);
     case "Window":
       return generateWindowComment(config);
+    case "Cleanse":
+      return generateCleanseComment(config);
     case "Union":
       return generateUnionComment(config);
     case "Join":
@@ -278,6 +280,46 @@ function generateWindowComment(config: ToolConfig): string {
   const label = WINDOW_LABELS[safeString(op.function)] ?? safeString(op.function);
   const column = op.function === "row_number" ? "" : safeString(op.column);
   return `${label}${column ? ` of ${column}` : ""}${per}`;
+}
+
+const CLEANSE_TRIM_LABELS: Record<string, string> = {
+  both: "trim",
+  start: "trim start",
+  end: "trim end",
+};
+
+const CLEANSE_CASE_LABELS: Record<string, string> = {
+  upper: "upper case",
+  lower: "lower case",
+  title: "title case",
+};
+
+function generateCleanseComment(config: ToolConfig): string {
+  // Defaults match the Server: trim "both", case "none", every toggle off.
+  const steps: string[] = [];
+  if (config.remove_digits === true) steps.push("remove digits");
+  if (config.remove_punctuation === true) steps.push("remove punctuation");
+  const trim = CLEANSE_TRIM_LABELS[safeString(config.trim ?? "both")];
+  if (trim) steps.push(trim);
+  if (config.collapse_whitespace === true) steps.push("collapse spaces");
+  const kase = CLEANSE_CASE_LABELS[safeString(config.case)];
+  if (kase) steps.push(kase);
+  if (config.blanks_to_null === true) steps.push("blanks to null");
+  if (config.nulls_to_blank === true) steps.push("nulls to blank");
+  if (config.nulls_to_zero === true) steps.push("nulls to 0");
+
+  let target: string;
+  if (config.all_text_columns === true) {
+    target = "all text columns";
+  } else {
+    const columns = Array.isArray(config.columns) ? config.columns.map(safeString).filter(Boolean) : [];
+    if (columns.length === 0) return "";
+    target = columns.length <= 2 ? columns.join(", ") : `${columns.length} columns`;
+  }
+  if (steps.length === 0) return "";
+
+  const what = steps.length > 3 ? `${steps.length} clean-ups` : steps.join(", ");
+  return `${capitalize(what)} in ${target}`;
 }
 
 function generateUnionComment(config: ToolConfig): string {

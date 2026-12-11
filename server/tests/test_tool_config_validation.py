@@ -165,6 +165,21 @@ class TestUnknownConfigKeys:
                 },
             ),
             ("Window", {"group_by": [], "order_by": [], "operations": []}),
+            (
+                "Cleanse",
+                {
+                    "columns": [],
+                    "all_text_columns": False,
+                    "trim": "both",
+                    "collapse_whitespace": False,
+                    "remove_digits": False,
+                    "remove_punctuation": False,
+                    "case": "none",
+                    "blanks_to_null": False,
+                    "nulls_to_blank": False,
+                    "nulls_to_zero": False,
+                },
+            ),
         ],
     )
     def test_studio_default_configs_report_nothing(self, tool_type, config):
