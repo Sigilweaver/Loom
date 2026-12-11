@@ -218,7 +218,7 @@ Run each Server with its own `HUB_SERVER_TOKEN`, `SERVER_NAME` and `PUBLIC_ENDPO
 
 Both Hub and Server expose health endpoints:
 
-- **Hub**: `GET /api/v1/health`
+- **Hub**: `GET /api/v1/health` (the process runs) and `GET /api/v1/health/ready` (the database answers and is migrated; the container health check uses this one)
 - **Server**: `GET /api/health`
 
 Docker Compose uses these for container orchestration.

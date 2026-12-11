@@ -74,7 +74,7 @@ services:
       - hub_workflows:/app/data/workflows
       - hub_artifacts:/app/data/artifacts
     healthcheck:
-      test: [ "CMD", "curl", "-f", "http://localhost:25802/api/v1/health" ]
+      test: [ "CMD", "curl", "-f", "http://localhost:25802/api/v1/health/ready" ]
       interval: 10s
       timeout: 5s
       start_period: 30s
