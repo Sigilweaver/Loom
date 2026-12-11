@@ -8,6 +8,8 @@
  */
 
 import { DEFAULT_ENGINE, Tool, ToolConfig, Wire, WorkflowMeta } from "@domain/workflow/entities/workflow";
+import { getToolDefaultConfig } from "@domain/workflow/constants/toolDefaults";
+import { configValuesEqual, emitMapForLoadedConfig } from "@domain/workflow/services/emission";
 
 /**
  * Engine-specific configuration block.
@@ -49,22 +51,34 @@ export class WorkflowSerializer {
    * Always includes structural fields regardless of emission:
    * - category: Data source category (file, database, etc.)
    * - type: Data source type (csv, parquet, etc.)
-   * - csvMode: CSV reading mode (scan, read)
+   * - csvMode, parquetMode, ipcMode, jsonMode: file read/write mode
+   *   (scan/read, sink/write) - the Server falls back to scan/sink without it
    * - source: File path for Input tools (critical for execution)
    * - destination: File path for Output tools (critical for execution)
    *
+   * Also includes, as a safety net, an unmarked top-level field that is a key
+   * of the tool type's default config and whose value differs from that
+   * default. A config writer that forgets to mark a field it changed can then
+   * not silently lose the user's setting. Unmarked fields left at their
+   * default are still omitted, and unmarked fields that are not in the
+   * default config (editor-only state) still are too.
+   *
    * @param config - Tool configuration
    * @param emit - Emission map indicating which fields to serialize
+   * @param defaults - Default config of the tool type (top level only)
    * @returns Filtered configuration with only emitted fields
    */
   private static filterEmittedFields(
     config: Record<string, unknown>,
-    emit: Record<string, unknown> | undefined
+    emit: Record<string, unknown> | undefined,
+    defaults?: ToolConfig
   ): ToolConfig {
     // Structural/discriminator fields that must always be included
     // These are critical for workflow execution and must survive serialization
     const alwaysInclude = new Set([
-      'category', 'type', 'csvMode', 'source', 'destination',
+      'category', 'type', 'source', 'destination',
+      // File read/write mode for each format
+      'csvMode', 'parquetMode', 'ipcMode', 'jsonMode',
       // Database connection fields
       'connectionId', 'query',
     ]);
@@ -110,8 +124,15 @@ export class WorkflowSerializer {
         if (Object.keys(nested).length > 0) {
           result[key] = nested;
         }
+      } else if (
+        defaults &&
+        Object.prototype.hasOwnProperty.call(defaults, key) &&
+        !configValuesEqual(value, defaults[key])
+      ) {
+        // Not marked, but a known setting changed from its default: keep it
+        result[key] = value;
       }
-      // If emitValue is false/undefined, don't include the field
+      // Otherwise (unmarked and at its default, or not a known setting) omit it
     }
 
     return result as ToolConfig;
@@ -135,7 +156,8 @@ export class WorkflowSerializer {
       const emit = tool.config._emit as Record<string, unknown> | undefined;
       const filteredConfig = this.filterEmittedFields(
         tool.config as Record<string, unknown>,
-        emit
+        emit,
+        getToolDefaultConfig(tool.type)
       );
 
       const serialized: Record<string, unknown> = {
@@ -207,7 +229,7 @@ export class WorkflowSerializer {
         meta: WorkflowMeta;
         engines?: Record<string, EngineConfig>;
       } = {
-        tools: data.tools,
+        tools: data.tools.map((tool) => this.withLoadedEmitMap(tool)),
         wires: data.wires,
         meta: data.meta,
       };
@@ -223,6 +245,23 @@ export class WorkflowSerializer {
       }
       throw error;
     }
+  }
+
+  /**
+   * Mark every config key of a tool read from a saved workflow for emission.
+   *
+   * Saved files carry no `_emit` map, so a loaded config would otherwise get
+   * a fresh map on its first edit that marks only the edited key, and the
+   * next save would drop every other saved setting. Marking what was loaded
+   * keeps a save-load-edit-save round trip lossless.
+   */
+  private static withLoadedEmitMap(tool: Tool): Tool {
+    const config = tool.config;
+    if (typeof config !== "object" || config === null || config._emit) {
+      return tool;
+    }
+    const emit = emitMapForLoadedConfig(config);
+    return emit ? { ...tool, config: { ...config, _emit: emit } } : tool;
   }
 
   /**

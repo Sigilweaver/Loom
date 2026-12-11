@@ -20,6 +20,7 @@ import { OPERATIONS_BY_ID } from '@components/config/prepare/formulaOperations';
 import { useAIStore } from '@state/aiStore';
 import { useTabStore } from '@state/tabStore';
 import { setConfigPath, removeConfigPath } from './configPath';
+import { markChangedConfigKeys } from '@domain/workflow/services/emission';
 import { defaultOutputSocket, resolveToolType, unknownToolTypeError } from './toolTypes';
 import type { Tool, Wire, ToolConfig } from '@domain/workflow/entities/workflow';
 
@@ -677,7 +678,7 @@ export const updateTool = tool({
       // Enrich tool-specific configs for UI compatibility
       const resolvedConfig = enrichToolConfig(existing.type, config);
       const mergedConfig = { ...existing.config, ...resolvedConfig } as ToolConfig;
-      updateToolConfiguration(toolId, mergedConfig);
+      updateToolConfiguration(toolId, markChangedConfigKeys(existing.config, mergedConfig));
       updatedFields.push(...Object.keys(config));
     }
 
@@ -723,7 +724,7 @@ export const updateTools = tool({
       if (config) {
         const resolvedConfig = enrichToolConfig(existing.type, config);
         const mergedConfig = { ...existing.config, ...resolvedConfig } as ToolConfig;
-        updateToolConfiguration(toolId, mergedConfig);
+        updateToolConfiguration(toolId, markChangedConfigKeys(existing.config, mergedConfig));
         updatedFields.push(...Object.keys(config));
       }
 
@@ -796,7 +797,7 @@ export const patchToolConfig = tool({
 
     // Re-run enrichment so derived fields stay consistent with the patched values.
     const enriched = enrichToolConfig(existing.type, draft) as ToolConfig;
-    updateToolConfiguration(toolId, enriched);
+    updateToolConfiguration(toolId, markChangedConfigKeys(existing.config, enriched));
 
     const updatedFields = [...patchedPaths];
     if (comment !== undefined) {
@@ -1227,7 +1228,10 @@ export const batchCanvasOps = tool({
 
             if (operation.config) {
               const resolvedConfig = enrichToolConfig(existing.type, operation.config);
-              updateToolConfiguration(toolId, { ...existing.config, ...resolvedConfig } as ToolConfig);
+              updateToolConfiguration(
+                toolId,
+                markChangedConfigKeys(existing.config, { ...existing.config, ...resolvedConfig } as ToolConfig),
+              );
             }
             if (operation.comment !== undefined) {
               updateToolComment(toolId, operation.comment || undefined);

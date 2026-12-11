@@ -27,7 +27,7 @@ export function UnpivotConfiguration({
   workflowMeta,
 }: UnpivotConfigurationProps) {
   // Unified configuration hook - handles metadata and connections
-  const { columns, loading, hasInput } = useToolConfiguration({
+  const { columns, loading, hasInput, updateField, updateFields } = useToolConfiguration({
     toolId,
     socketId: CommonSockets.INPUT,
     tools,
@@ -65,16 +65,12 @@ export function UnpivotConfiguration({
         // Remove from index if it was there
         const newIndex = selectedIndex.filter((c) => c !== columnName);
         newOn = [...selectedOn, columnName];
-        onChange({
-          ...config,
-          on: newOn,
-          index: newIndex,
-        });
+        updateFields({ on: newOn, index: newIndex });
         return;
       }
-      onChange({ ...config, on: newOn });
+      updateField("on", newOn);
     },
-    [config, onChange, selectedOn, selectedIndex]
+    [updateField, updateFields, selectedOn, selectedIndex]
   );
 
   // Toggle column in 'index' list (columns to keep as identifiers)
@@ -87,32 +83,28 @@ export function UnpivotConfiguration({
         // Remove from 'on' if it was there
         const newOn = selectedOn.filter((c) => c !== columnName);
         newIndex = [...selectedIndex, columnName];
-        onChange({
-          ...config,
-          on: newOn,
-          index: newIndex,
-        });
+        updateFields({ on: newOn, index: newIndex });
         return;
       }
-      onChange({ ...config, index: newIndex });
+      updateField("index", newIndex);
     },
-    [config, onChange, selectedOn, selectedIndex]
+    [updateField, updateFields, selectedOn, selectedIndex]
   );
 
   // Handle variable name change
   const handleVariableNameChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
-      onChange({ ...config, variableName: e.target.value });
+      updateField("variableName", e.target.value);
     },
-    [config, onChange]
+    [updateField]
   );
 
   // Handle value name change
   const handleValueNameChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
-      onChange({ ...config, valueName: e.target.value });
+      updateField("valueName", e.target.value);
     },
-    [config, onChange]
+    [updateField]
   );
 
   // Select all remaining columns for 'on'
@@ -120,13 +112,13 @@ export function UnpivotConfiguration({
     const remaining = inputColumns
       .map((c) => c.name)
       .filter((name) => !selectedIndex.includes(name));
-    onChange({ ...config, on: remaining });
-  }, [config, onChange, inputColumns, selectedIndex]);
+    updateField("on", remaining);
+  }, [updateField, inputColumns, selectedIndex]);
 
   // Clear 'on' selection
   const clearOn = useCallback(() => {
-    onChange({ ...config, on: [] });
-  }, [config, onChange]);
+    updateField("on", []);
+  }, [updateField]);
 
   // Get columns not in either selection (available for selection)
   const getColumnStatus = (columnName: string): "on" | "index" | "none" => {

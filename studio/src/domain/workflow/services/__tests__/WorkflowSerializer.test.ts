@@ -7,6 +7,7 @@ import {
 } from "@domain/workflow/entities/workflow";
 import { describe, expect, it } from "vitest";
 import { WorkflowSerializer } from "../WorkflowSerializer";
+import { mergeEmitPatch } from "@components/primitives/hooks";
 
 // Helper function to create a test tool
 const createTestTool = (
@@ -19,6 +20,15 @@ const createTestTool = (
   y: 200,
   config: { filePath: "/test/data.csv" } as ToolConfig,
   sockets: [{ id: 'output', direction: 'output', multiple: true }],
+});
+
+// A tool as fromJSON returns it: every saved config key marked in _emit
+const asLoaded = (tool: Tool): Tool => ({
+  ...tool,
+  config: {
+    ...tool.config,
+    _emit: Object.fromEntries(Object.keys(tool.config).map((key) => [key, true])),
+  },
 });
 
 // Helper function to create a test wire
@@ -187,10 +197,13 @@ describe("WorkflowSerializer", () => {
         meta: parsedMeta,
       } = WorkflowSerializer.fromJSON(json);
 
-      // Verify data is preserved
-      expect(parsedTools).toEqual(tools);
+      // Verify data is preserved (loaded configs mark every saved key)
+      expect(parsedTools).toEqual(tools.map(asLoaded));
       expect(parsedWires).toEqual(wires);
       expect(parsedMeta).toEqual(meta);
+
+      // Saving again writes the same file
+      expect(WorkflowSerializer.toJSON(parsedTools, parsedWires, parsedMeta)).toBe(json);
     });
 
     it("should preserve complex tool configurations", () => {
@@ -217,7 +230,8 @@ describe("WorkflowSerializer", () => {
       const json = WorkflowSerializer.toJSON([tool], [], createTestMeta());
       const { tools } = WorkflowSerializer.fromJSON(json);
 
-      expect(tools[0]).toEqual(tool);
+      expect(tools[0]).toEqual(asLoaded(tool));
+      expect(WorkflowSerializer.toJSON(tools, [], createTestMeta())).toBe(json);
     });
   });
 
@@ -794,4 +808,126 @@ describe("WorkflowSerializer", () => {
       expect(tools[0]?.comment).toBe("Multi-line\ncomment text");
     });
   });
+
+  describe("_emit filtering with tool defaults", () => {
+    const saveOne = (type: string, config: ToolConfig): Record<string, unknown> => {
+      const tool: Tool = { id: "t1", type, x: 0, y: 0, config, sockets: [] };
+      return JSON.parse(WorkflowSerializer.toJSON([tool], [], createTestMeta())).tools[0].config;
+    };
+
+    it("keeps an unmarked setting that differs from the tool's default", () => {
+      const saved = saveOne("Unique", { mode: "Strict", columns: ["email"], _emit: { mode: true } });
+      expect(saved).toEqual({ mode: "Strict", columns: ["email"] });
+    });
+
+    it("omits an unmarked setting left at the tool's default", () => {
+      const saved = saveOne("Unique", { mode: "Strict", columns: [], _emit: { mode: true } });
+      expect(saved).toEqual({ mode: "Strict" });
+    });
+
+    it("compares nested defaults by value", () => {
+      const atDefault = saveOne("Summarize", {
+        aggregations: [{ column: "", operation: "Sum", outputName: "" }],
+        includeNulls: true,
+        _emit: { includeNulls: true },
+      });
+      expect(atDefault).toEqual({ includeNulls: true });
+
+      const changed = saveOne("Summarize", {
+        aggregations: [{ column: "sales", operation: "Sum", outputName: "total" }],
+        _emit: {},
+      });
+      expect(changed).toEqual({ aggregations: [{ column: "sales", operation: "Sum", outputName: "total" }] });
+    });
+
+    it("omits an unmarked key that is not in the tool's default config", () => {
+      const saved = saveOne("Summarize", {
+        groupByColumns: ["region"],
+        actions: [{ column: "region", action: "GroupBy" }],
+        _emit: { groupByColumns: true },
+      });
+      expect(saved).toEqual({ groupByColumns: ["region"] });
+    });
+
+    it("omits unmarked keys of an unknown tool type", () => {
+      const saved = saveOne("NotATool", { columns: ["a"], mode: "x", _emit: {} });
+      expect(saved).toEqual({});
+    });
+
+    it("keeps a marked setting even at its default", () => {
+      const saved = saveOne("Unique", { mode: "First", columns: [], _emit: { columns: true } });
+      expect(saved).toEqual({ columns: [] });
+    });
+
+    it("keeps every key when there is no _emit map", () => {
+      const saved = saveOne("Unique", { mode: "First", columns: [], extra: 1 });
+      expect(saved).toEqual({ mode: "First", columns: [], extra: 1 });
+    });
+
+    it("always keeps each file format's read/write mode", () => {
+      for (const modeKey of ["csvMode", "parquetMode", "ipcMode", "jsonMode"]) {
+        const saved = saveOne("Input", { category: "file", source: "/d/f", [modeKey]: "read", _emit: {} });
+        expect(saved[modeKey]).toBe("read");
+      }
+    });
+  });
+
+  describe("loading then editing", () => {
+    it("keeps every saved setting when a loaded tool is edited", () => {
+      const tool: Tool = {
+        id: "in1",
+        type: "Input",
+        x: 0,
+        y: 0,
+        config: {
+          category: "file",
+          type: "csv",
+          csvMode: "scan",
+          source: "/d/in.csv",
+          separator: "|",
+          has_header: false,
+        },
+        sockets: [],
+      };
+      const meta = createTestMeta();
+      const loaded = WorkflowSerializer.fromJSON(WorkflowSerializer.toJSON([tool], [], meta)).tools[0]!;
+
+      // A panel edit of one setting, the way the config panels write it
+      const edited: Tool = {
+        ...loaded,
+        config: {
+          ...loaded.config,
+          skip_rows: 2,
+          _emit: mergeEmitPatch(loaded.config._emit, { skip_rows: true }),
+        },
+      };
+
+      const saved = JSON.parse(WorkflowSerializer.toJSON([edited], [], meta)).tools[0].config;
+      expect(saved).toEqual({
+        category: "file",
+        type: "csv",
+        csvMode: "scan",
+        source: "/d/in.csv",
+        separator: "|",
+        has_header: false,
+        skip_rows: 2,
+      });
+    });
+
+    it("leaves an existing _emit map and an empty config as they are", () => {
+      const json = JSON.stringify({
+        version: "1.0",
+        meta: createTestMeta(),
+        tools: [
+          { id: "a", type: "Unique", x: 0, y: 0, config: { mode: "Strict", _emit: { mode: true } }, sockets: [] },
+          { id: "b", type: "Unique", x: 0, y: 0, config: {}, sockets: [] },
+        ],
+        wires: [],
+      });
+      const { tools } = WorkflowSerializer.fromJSON(json);
+      expect(tools[0]!.config).toEqual({ mode: "Strict", _emit: { mode: true } });
+      expect(tools[1]!.config).toEqual({});
+    });
+  });
 });
+

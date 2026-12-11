@@ -46,7 +46,7 @@ export function UniqueConfiguration({
   workflowMeta,
 }: UniqueConfigurationProps) {
   // Unified configuration hook - handles metadata and connections
-  const { columns, loading, hasInput } = useToolConfiguration({
+  const { columns, loading, hasInput, updateField } = useToolConfiguration({
     toolId,
     socketId: UniqueSockets.INPUT,
     tools,
@@ -102,33 +102,21 @@ export function UniqueConfiguration({
         newColumns = [];
       }
 
-      const newConfig = {
-        ...config,
-        columns: newColumns,
-      };
-      onChange(newConfig);
+      updateField("columns", newColumns);
     },
-    [config, onChange, selectedColumns, inputColumns]
+    [updateField, selectedColumns, inputColumns]
   );
 
   // Select all columns (reset to empty array = all)
   const selectAllColumns = useCallback(() => {
-    const newConfig = {
-      ...config,
-      columns: [],
-    };
-    onChange(newConfig);
-  }, [config, onChange]);
+    updateField("columns", []);
+  }, [updateField]);
 
   // Deselect all columns
   const deselectAllColumns = useCallback(() => {
     const firstColumn = inputColumns[0];
-    const newConfig = {
-      ...config,
-      columns: firstColumn ? [firstColumn.name] : [],
-    };
-    onChange(newConfig);
-  }, [config, onChange, inputColumns]);
+    updateField("columns", firstColumn ? [firstColumn.name] : []);
+  }, [updateField, inputColumns]);
 
   const handleModeChange = (
     value: string | undefined,
