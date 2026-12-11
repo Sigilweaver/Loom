@@ -40,6 +40,8 @@ def _postgres_available() -> bool:
         _psql("postgres", "SELECT 1")
     except (subprocess.CalledProcessError, OSError):
         return False
+    if os.environ.get("FAKE_PG_CONTAINER"):
+        return shutil.which("docker") is not None
     env = {"PGHOST": "localhost", "PGPORT": PORT, "PGUSER": USER, "PGPASSWORD": PASSWORD,
            "PGDATABASE": "postgres"}
     saved = {key: os.environ.get(key) for key in env}

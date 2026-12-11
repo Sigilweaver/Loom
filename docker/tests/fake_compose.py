@@ -2,7 +2,9 @@
 
 ``exec -T postgres CMD`` runs CMD against the test PostgreSQL named by the
 PG* environment variables, with the client tools of the server's own major
-version, as the real postgres container has. ``run ... --entrypoint E hub ARGS`` runs E with
+version, as the real postgres container has. With FAKE_PG_CONTAINER set to a
+running PostgreSQL container, CMD runs inside it with ``docker exec``, exactly
+as ``docker compose exec`` would. ``run ... --entrypoint E hub ARGS`` runs E with
 ``/app/data`` mapped to FAKE_DATA. ``exec -T hub curl ...`` answers with
 FAKE_READY. Every call is appended to FAKE_LOG so tests can check order.
 """
@@ -68,6 +70,9 @@ def main(argv: list[str]) -> int:
             rest = rest[1:]
         service, cmd = rest[0], rest[1:]
         if service == "postgres":
+            container = os.environ.get("FAKE_PG_CONTAINER")
+            if container:
+                return subprocess.call(["docker", "exec", "-i", container, *cmd])
             tool = client_tool(cmd[0])
             if tool is None:
                 sys.stderr.write(f"no {cmd[0]} for this server's PostgreSQL version\n")
