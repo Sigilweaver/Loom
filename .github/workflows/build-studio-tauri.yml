@@ -1,6 +1,6 @@
 name: Build Studio
 
-# Builds the Tauri desktop installers: Full (bundles the server as a sidecar)
+# Builds the Tauri desktop installers: Full (bundles the server folder)
 # and Client (no server), on Linux, Windows and both macOS architectures.
 # Full builds need the server artifacts from build-server.yml in the same run.
 
@@ -132,20 +132,27 @@ jobs:
           run-id: ${{ inputs.server-run-id || github.run_id }}
           github-token: ${{ inputs.server-run-id && github.token || '' }}
 
-      - name: Make server executable
-        if: matrix.variant == 'full' && matrix.platform != 'win'
-        run: chmod +x server/dist/server
+      # The artifact holds the server folder as a tar (see build-server.yml).
+      - name: Unpack the server folder
+        if: matrix.variant == 'full'
+        shell: bash
+        run: |
+          tar -xf server/dist/loom-server.tar -C server/dist
+          rm server/dist/loom-server.tar
+          ls -l server/dist/loom-server
 
-      # scripts/build.py stages the server as the sidecar and runs `tauri build`
-      # (which builds the web assets first). It is the same command used locally.
+      # scripts/build.py stages the server folder as a Tauri resource and runs
+      # `tauri build` (which builds the web assets first). It is the same command
+      # used locally.
       - name: Build Studio
         if: ${{ !inputs.sign || matrix.platform == 'linux' }}
         run: python scripts/build.py --studio-only ${{ matrix.variant == 'client' && '--client' || '' }}
 
       # Signed macOS builds: Tauri imports the Developer ID certificate into a
-      # temporary keychain, signs the app and the server sidecar with the
-      # hardened runtime and tauri/entitlements.plist, then notarizes and
-      # staples the app with the App Store Connect API key.
+      # temporary keychain, signs the app with the hardened runtime and
+      # tauri/entitlements.plist, then notarizes and staples the app with the
+      # App Store Connect API key. Every file in the bundled server folder was
+      # already signed by build-server.yml; Tauri seals it as a resource.
       - name: Build Studio (signed macOS build)
         if: matrix.platform == 'mac' && inputs.sign
         env:
@@ -161,7 +168,7 @@ jobs:
           trap 'rm -f "$APPLE_API_KEY_PATH"' EXIT
           python scripts/build.py --studio-only ${{ matrix.variant == 'client' && '--client' || '' }}
 
-      # Signed Windows builds: build.py signs the staged server sidecar and hands
+      # Signed Windows builds: build.py signs the staged server exe and hands
       # scripts/sign-windows.ps1 to Tauri as its sign command, so Tauri signs
       # the app exe after its last patch, then the installer.
       # Tauri staples the notarization ticket right after notarizing, but the
@@ -221,7 +228,7 @@ jobs:
         run: |
           $release = "studio/tauri/target/${{ matrix.target }}/release"
           $files = @(Get-ChildItem "$release/bundle/nsis/*-setup.exe")
-          if ("${{ matrix.variant }}" -eq "full") { $files += Get-Item "studio/tauri/binaries/loom-server-*.exe" }
+          if ("${{ matrix.variant }}" -eq "full") { $files += Get-Item "studio/tauri/binaries/loom-server/loom-server.exe" }
           $bad = 0
           foreach ($f in $files) {
             $sig = Get-AuthenticodeSignature $f.FullName
@@ -238,7 +245,7 @@ jobs:
           echo "path=studio/tauri/target/${{ matrix.target }}/release/$exe" >> "$GITHUB_OUTPUT"
           echo "bundles=studio/tauri/target/${{ matrix.target }}/release/bundle" >> "$GITHUB_OUTPUT"
 
-      # The built binary, with the sidecar beside it. Checks: normal stop,
+      # The built binary, with the server folder copied beside it in target/. Checks: normal stop,
       # force-quit recovery, a second launch, (Full) the server moving to a
       # free port when another program holds 25811, and (Linux, Full)
       # shutdown with a request in flight.
@@ -256,8 +263,9 @@ jobs:
             --app "${{ steps.app.outputs.path }}" ${{ matrix.variant == 'client' && '--client' || '' }} \
             --check basic --check kill --check second-instance ${{ matrix.variant == 'full' && '--check port-taken' || '' }}
 
-      # The installed layouts: where the sidecar actually ends up after
-      # packaging (inside the AppImage, /usr/bin, Contents/MacOS, the NSIS dir).
+      # The installed layouts: where the server folder actually ends up after
+      # packaging (inside the AppImage, /usr/lib/<app>, Contents/Resources, the
+      # NSIS dir).
       - name: Smoke test the AppImage (Linux)
         if: matrix.platform == 'linux'
         env:
@@ -282,7 +290,7 @@ jobs:
             ubuntu:24.04 bash -euxo pipefail -c '
               apt-get update -qq
               apt-get install -y -qq /tmp/loom.deb python3 xvfb dbus >/dev/null
-              ls -l /usr/bin/sigilweaver-loom-studio /usr/bin/loom-server || true
+              ls -l /usr/bin/sigilweaver-loom-studio "/usr/lib/Sigilweaver Loom/loom-server/loom-server" || true
               dbus-run-session -- xvfb-run -a python3 /scripts/smoke_desktop.py \
                 --app /usr/bin/sigilweaver-loom-studio ${{ matrix.variant == 'client' && '--client' || '' }} --check basic --check kill
             '
@@ -295,9 +303,13 @@ jobs:
           trap 'hdiutil detach /tmp/loom-dmg -quiet || true' EXIT
           app="$(ls -d /tmp/loom-dmg/*.app)"
           ls -l "$app/Contents/MacOS"
+          server="$app/Contents/Resources/loom-server/loom-server"
+          if [ "${{ matrix.variant }}" = "full" ]; then ls -l "$server"; fi
           if [ "${{ inputs.sign }}" = "true" ]; then
             codesign --verify --deep --strict --verbose=2 "$app"
-            for bin in "$app"/Contents/MacOS/*; do
+            bins=("$app"/Contents/MacOS/*)
+            if [ "${{ matrix.variant }}" = "full" ]; then bins+=("$server"); fi
+            for bin in "${bins[@]}"; do
               codesign -d --verbose=2 "$bin" 2>&1 | grep -E '^(Executable|Authority=Developer ID Application|TeamIdentifier|Runtime Version)'
               codesign -d --verbose=2 "$bin" 2>&1 | grep -q 'flags=.*runtime' || { echo "::error::$bin lacks the hardened runtime"; exit 1; }
             done
@@ -323,7 +335,9 @@ jobs:
           Get-ChildItem $dir
           if ("${{ inputs.sign }}" -eq "true") {
             $bad = 0
-            foreach ($f in Get-ChildItem "$dir/*.exe" -Exclude uninstall.exe) {
+            $installed = @(Get-ChildItem "$dir/*.exe" -Exclude uninstall.exe)
+            if ("${{ matrix.variant }}" -eq "full") { $installed += Get-Item "$dir/loom-server/loom-server.exe" }
+            foreach ($f in $installed) {
               $sig = Get-AuthenticodeSignature $f.FullName
               Write-Host "installed $($f.Name): $($sig.Status)"
               if ($sig.Status -ne 'Valid') { $bad++ }

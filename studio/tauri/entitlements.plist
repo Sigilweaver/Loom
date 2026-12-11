@@ -2,9 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <!-- The bundled server is a PyInstaller one-file build: it unpacks Python
-         and its extension libraries (signed ad hoc, not with our team ID) and
-         loads them, which the hardened runtime blocks without these. -->
+    <!-- The bundled server is a PyInstaller build of Python: it loads Python's
+         extension libraries and runs code that needs writable executable
+         memory, which the hardened runtime blocks without these. -->
     <key>com.apple.security.cs.disable-library-validation</key>
     <true/>
     <key>com.apple.security.cs.allow-unsigned-executable-memory</key>

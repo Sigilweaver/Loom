@@ -7,6 +7,8 @@
 //! - Secure credential storage and the credential-injecting proxy
 //! - Backend process management
 
+#[cfg(test)]
+mod bundle_config;
 mod close_guard;
 mod commands;
 mod navigation;
@@ -17,31 +19,32 @@ use tauri::webview::{NewWindowResponse, PermissionResponse, WebviewWindowBuilder
 use tauri::Manager;
 use tauri_plugin_opener::OpenerExt;
 
+/// Whether the config this app was compiled with bundles the server folder in
+/// `bundle.resources` (recorded by `build.rs`; Tauri does not embed
+/// `bundle.resources` in the app, so it cannot be read at runtime).
+const CONFIG_BUNDLES_SERVER: bool = matches!(env!("LOOM_CONFIG_BUNDLES_SERVER").as_bytes(), b"1");
+
 /// Refuse to run if the `bundled-server` Cargo feature and the compiled
-/// config's `externalBin` disagree about whether a server sidecar exists.
+/// config's `bundle.resources` disagree about whether the server is bundled.
 /// These are two independently-toggled build inputs (feature flag vs.
 /// `-c tauri.conf.full.json`) with nothing else enforcing they're supplied
 /// together; a mismatch compiles cleanly but produces a broken binary at
 /// runtime (see `backend::start_backend`), so fail loudly at startup instead.
-fn check_bundled_server_config_matches_feature(config: &tauri::Config) {
-    let sidecar_configured = config
-        .bundle
-        .external_bin
-        .as_ref()
-        .is_some_and(|bins| bins.iter().any(|b| b == backend::SIDECAR_CONFIG_ENTRY));
+fn check_bundled_server_config_matches_feature() {
+    let server_configured = CONFIG_BUNDLES_SERVER;
 
-    if backend::HAS_BUNDLED_SERVER != sidecar_configured {
+    if backend::HAS_BUNDLED_SERVER != server_configured {
         eprintln!(
             "[Main] Build misconfiguration: the `bundled-server` Cargo feature is {} \
-             but the compiled config {} the sidecar in `externalBin`. Build both \
-             together (`--features bundled-server -c tauri/tauri.conf.full.json`) \
-             or neither.",
+             but the compiled config {} the server folder in `bundle.resources`. \
+             Build both together (`--features bundled-server -c \
+             tauri/tauri.conf.full.json`) or neither.",
             if backend::HAS_BUNDLED_SERVER {
                 "enabled"
             } else {
                 "disabled"
             },
-            if sidecar_configured {
+            if server_configured {
                 "includes"
             } else {
                 "does not include"
@@ -159,7 +162,7 @@ fn open_externally(app: &tauri::AppHandle, url: &tauri::Url) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let context = tauri::generate_context!();
-    check_bundled_server_config_matches_feature(context.config());
+    check_bundled_server_config_matches_feature();
 
     let mut builder = tauri::Builder::default();
 
@@ -260,4 +263,75 @@ pub fn run() {
         tauri::RunEvent::Exit => backend::stop_backend(app_handle),
         _ => {}
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::bundle_config::{merged_resources, resources_bundle_server};
+    use serde_json::{json, Value};
+
+    fn file(text: &str) -> Value {
+        serde_json::from_str(text).expect("valid JSON")
+    }
+
+    fn base() -> Value {
+        file(include_str!("../tauri.conf.json"))
+    }
+
+    fn full() -> Value {
+        file(include_str!("../tauri.conf.full.json"))
+    }
+
+    #[test]
+    fn full_build_config_bundles_the_server_folder() {
+        assert!(resources_bundle_server(&merged_resources(
+            &base(),
+            Some(&full())
+        )));
+    }
+
+    #[test]
+    fn base_config_does_not_bundle_the_server() {
+        assert!(!resources_bundle_server(&merged_resources(&base(), None)));
+    }
+
+    #[test]
+    fn full_config_no_longer_uses_external_bin() {
+        let bins = full().pointer("/bundle/externalBin").cloned();
+        assert!(bins.is_none_or(|b| b.as_array().is_some_and(|a| a.is_empty())));
+    }
+
+    #[test]
+    fn an_overlay_without_resources_keeps_the_base_value() {
+        let overlay = json!({ "bundle": { "windows": { "signCommand": "x" } } });
+        let base = json!({ "bundle": { "resources": { "binaries/loom-server": "loom-server" } } });
+        assert!(resources_bundle_server(&merged_resources(
+            &base,
+            Some(&overlay)
+        )));
+    }
+
+    #[test]
+    fn an_overlay_can_remove_the_server() {
+        let overlay = json!({ "bundle": { "resources": { "binaries/loom-server": null } } });
+        assert!(!resources_bundle_server(&merged_resources(
+            &full(),
+            Some(&overlay)
+        )));
+    }
+
+    #[test]
+    fn list_form_and_trailing_slash_count() {
+        assert!(resources_bundle_server(&json!([
+            "icons/x.png",
+            "binaries/loom-server/"
+        ])));
+    }
+
+    #[test]
+    fn other_resources_do_not_count() {
+        let other = json!({ "binaries/loom-server-old": "loom-server", "docs/": "docs/" });
+        assert!(!resources_bundle_server(&other));
+        assert!(!resources_bundle_server(&Value::Null));
+    }
 }

@@ -7,13 +7,14 @@
 //! - **Client build**: never spawn. No server binary is bundled; the app talks
 //!   to a separately running Server. Selected at compile time by the absence of
 //!   the `bundled-server` Cargo feature.
-//! - **Full build**: spawn the bundled PyInstaller binary (declared as a Tauri
-//!   `externalBin`, installed next to the app executable as `loom-server`).
-//!   Selected by the `bundled-server` feature plus the `externalBin` entry in
+//! - **Full build**: spawn the bundled server, a PyInstaller one-folder build
+//!   shipped as a Tauri resource: `loom-server/loom-server` (`.exe` on
+//!   Windows) in the app's resource directory. Selected by the
+//!   `bundled-server` feature plus the `bundle.resources` entry in
 //!   `tauri.conf.full.json`.
 //!
 //! Why a compile-time feature instead of a runtime probe for the binary:
-//! Tauri embeds its configuration (including `externalBin`) at build time via
+//! Tauri embeds its configuration (including `bundle.resources`) at build time via
 //! `generate_context!`, so client-vs-full is already a compile-time distinction.
 //! A Cargo feature makes the dispatch deterministic and keeps it in lockstep
 //! with which config was compiled in.
@@ -25,8 +26,7 @@
 //! screen until the status says the server is ready.
 
 //! The server runs in its own process group (Unix) or Job Object (Windows), so
-//! stopping it stops the PyInstaller bootloader and the Python child together;
-//! see `procs.rs`. A pid file records the server of the running session. After a
+//! stopping it also stops any process it started; see `procs.rs`. A pid file records the server of the running session. After a
 //! force-quit or crash the next launch uses it (or, failing that, the port's
 //! listener) to stop the leftover server, but only ever a process that is
 //! named `loom-server`, and never while another instance of the app is alive.
@@ -51,15 +51,15 @@ use crate::commands::{credentials, settings};
 /// default.
 pub(crate) const BACKEND_PORT: u16 = 25811;
 
-/// The `externalBin` entry in `tauri.conf.full.json` (the source path, without
-/// the target-triple suffix). Used to verify the compiled config matches the
-/// `bundled-server` feature.
-pub(crate) const SIDECAR_CONFIG_ENTRY: &str = "binaries/loom-server";
+/// The source path of the server folder in `tauri.conf.full.json`'s
+/// `bundle.resources` (scripts/build.py stages it there).
+#[cfg(test)]
+const SIDECAR_CONFIG_ENTRY: &str = crate::bundle_config::SERVER_RESOURCE;
 
-/// Image name of the bundled server. The bundler copies the `externalBin` file
-/// next to the app executable under its bare file name (`loom-server`, or
-/// `loom-server.exe` on Windows), so this is the file name and NOT the
-/// `binaries/` config path.
+/// Name of the bundled server: both the folder the bundler installs in the
+/// resource directory and the executable inside it (`loom-server`, or
+/// `loom-server.exe` on Windows). It is also the process image name that
+/// stale-server cleanup checks.
 const SIDECAR_NAME: &str = "loom-server";
 
 /// Image name of the app itself, used to tell a live earlier instance from a
@@ -92,8 +92,8 @@ pub(crate) const HAS_BUNDLED_SERVER: bool = cfg!(feature = "bundled-server");
 
 /// The running server's process tree.
 struct Running {
-    /// Pid of the PyInstaller bootloader, which is also the process group id
-    /// on Unix.
+    /// Pid of the server process, which is also the process group id on
+    /// Unix.
     pid: u32,
     #[cfg(windows)]
     job: procs::Job,
@@ -323,19 +323,26 @@ pub fn retry_backend(app: AppHandle) {
     });
 }
 
-/// Path of the bundled server: next to the app executable.
-fn sidecar_path() -> Result<PathBuf, String> {
-    let exe =
-        std::env::current_exe().map_err(|e| format!("Could not locate the app executable: {e}"))?;
-    let dir = exe
-        .parent()
-        .ok_or_else(|| "The app executable has no parent directory".to_string())?;
+/// Path of the server executable inside a resource directory:
+/// `<resources>/loom-server/loom-server[.exe]`.
+fn sidecar_path_in(resource_dir: &Path) -> PathBuf {
     let file = if cfg!(windows) {
         format!("{SIDECAR_NAME}.exe")
     } else {
         SIDECAR_NAME.to_string()
     };
-    let path = dir.join(file);
+    resource_dir.join(SIDECAR_NAME).join(file)
+}
+
+/// Path of the bundled server, in the app's resource directory (next to the
+/// app on Windows, `Contents/Resources` on macOS, `/usr/lib/<app>` or the
+/// AppImage's copy of it on Linux).
+fn sidecar_path(app: &AppHandle) -> Result<PathBuf, String> {
+    let resource_dir = app
+        .path()
+        .resource_dir()
+        .map_err(|e| format!("Could not locate the app's resource directory: {e}"))?;
+    let path = sidecar_path_in(&resource_dir);
     if path.is_file() {
         Ok(path)
     } else {
@@ -449,7 +456,7 @@ async fn spawn_and_wait(app: &AppHandle) -> Result<u16, String> {
     // A Full build always ships this binary. If it is missing, the package is
     // broken: fail startup with a clear message instead of opening a window
     // that has no backend behind it.
-    let path = sidecar_path()?;
+    let path = sidecar_path(app)?;
 
     println!("[Backend] Starting bundled server (Full build)");
     println!("[Backend] Server data directory: {}", data_dir.display());
@@ -468,9 +475,9 @@ async fn spawn_and_wait(app: &AppHandle) -> Result<u16, String> {
         pump_output(app.clone(), "stderr", err);
     }
 
-    // Reap the bootloader when it exits and flag it, so the readiness loop can
-    // fail fast. The process tree record is kept: on Unix the Python child can
-    // outlive the bootloader, and `stop_backend` must still be able to signal
+    // Reap the server when it exits and flag it, so the readiness loop can
+    // fail fast. The process tree record is kept: on Unix a process the server
+    // started can outlive it, and `stop_backend` must still be able to signal
     // the group.
     let terminated = Arc::new(AtomicBool::new(false));
     let terminated_waiter = terminated.clone();
@@ -867,6 +874,25 @@ fn is_2xx_status_line(status_line: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn server_executable_is_inside_its_folder_in_the_resources() {
+        let resources = Path::new("res");
+        let path = sidecar_path_in(resources);
+        let exe = if cfg!(windows) {
+            "loom-server.exe"
+        } else {
+            "loom-server"
+        };
+        assert_eq!(path, resources.join("loom-server").join(exe));
+        // The folder in the resources is the `bundle.resources` target.
+        let full: serde_json::Value =
+            serde_json::from_str(include_str!("../../tauri.conf.full.json")).unwrap();
+        assert_eq!(
+            full["bundle"]["resources"][SIDECAR_CONFIG_ENTRY],
+            serde_json::Value::String(SIDECAR_NAME.to_string())
+        );
+    }
 
     #[test]
     fn accepts_2xx_status_lines() {

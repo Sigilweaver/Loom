@@ -199,7 +199,7 @@ R2_SECRET_ACCESS_KEY=xxx
 ./scripts/build.py --windows-sign       # Sign the Windows exes and installer (see sign-windows.ps1)
 ./scripts/build.py --clean              # Clean artifacts before building
 ```
-- Steps: build the server (PyInstaller), stage it as the Tauri sidecar, run `tauri build`
+- Steps: build the server (a PyInstaller one-folder build), stage the folder as a Tauri resource, run `tauri build`
 - Final packages: `studio/tauri/target/<target-triple>/release/bundle/` (AppImage, deb, rpm, NSIS installer, DMG)
 - PyInstaller and Tauri build for the host, so run it on each OS and CPU you want an installer for
 

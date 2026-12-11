@@ -12,7 +12,7 @@ Checks (pick with --check, repeatable; default: basic):
 
   basic            Launch, wait for readiness, stop with SIGTERM (window close
                    on Windows), and confirm the server port is released.
-                   Full build: readiness is "Health check passed" (the sidecar
+                   Full build: readiness is "Health check passed" (the server
                    was found, started and answered the authenticated probe).
                    Client build (--client): the app logs it has no server.
   kill             Force-quit the app. Unix: the server survives and the next

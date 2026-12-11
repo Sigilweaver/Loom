@@ -1,6 +1,6 @@
 # Signs one Windows file with Azure Artifact Signing and checks the result.
 #
-# scripts/build.py --windows-sign calls it for the staged loom-server sidecar
+# scripts/build.py --windows-sign calls it for the staged loom-server exe
 # and hands it to Tauri as bundle.windows.signCommand, so Tauri signs the app
 # exe after its final patch and then the installer. Signing the exe before
 # `tauri bundle` does not work: bundling patches the exe and breaks the

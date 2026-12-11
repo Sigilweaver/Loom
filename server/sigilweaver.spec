@@ -1,7 +1,12 @@
 # -*- mode: python ; coding: utf-8 -*-
 """
 PyInstaller spec file for Sigilweaver Loom Backend
-Builds a standalone executable with all dependencies bundled
+
+Builds a one-folder server: dist/loom-server/ holds the loom-server executable
+(loom-server.exe on Windows) and an _internal/ folder with Python and the
+dependencies. A one-folder build starts without unpacking itself to a temporary
+folder first, and every library in it can be signed where it ships. Desktop
+Full builds bundle the whole folder (see scripts/build.py).
 """
 
 import sys
@@ -73,17 +78,14 @@ pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
 exe = EXE(
     pyz,
     a.scripts,
-    a.binaries,
-    a.zipfiles,
-    a.datas,
     [],
-    name='server',  # scripts/build.py expects dist/server[.exe]
+    exclude_binaries=True,  # the libraries go in the folder (COLLECT below)
+    name='loom-server',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=True,
-    upx_exclude=[],
-    runtime_tmpdir=None,
+    # No UPX: a compressed library cannot keep a code signature on macOS.
+    upx=False,
     console=True,  # MUST be True for uvicorn logging to work on Windows
     disable_windowed_traceback=False,
     argv_emulation=False,
@@ -91,4 +93,15 @@ exe = EXE(
     codesign_identity=None,
     entitlements_file=None,
     icon=None,
+)
+
+# scripts/build.py and the CI workflows expect dist/loom-server/loom-server[.exe].
+coll = COLLECT(
+    exe,
+    a.binaries,
+    a.datas,
+    strip=False,
+    upx=False,
+    upx_exclude=[],
+    name='loom-server',
 )

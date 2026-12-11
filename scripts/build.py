@@ -3,15 +3,15 @@
 Build script for Sigilweaver Loom Studio (Tauri desktop app).
 
 Builds the complete application for the machine it runs on:
-1. Server executable (PyInstaller)
-2. Stage the server as a target-triple-named Tauri sidecar (externalBin)
+1. Server (PyInstaller one-folder build: server/dist/loom-server/)
+2. Stage the server folder as a Tauri resource (studio/tauri/binaries/loom-server/)
 3. Studio + Tauri desktop shell
 
 PyInstaller and Tauri both build for the host, so run this on each OS (and
 each CPU architecture) you want an installer for; CI does exactly that.
 
 Usage:
-    ./scripts/build.py                    # Full build (bundled server sidecar)
+    ./scripts/build.py                    # Full build (bundled server)
     ./scripts/build.py --client           # Client build (no bundled server)
     ./scripts/build.py --server-only      # Build server only
     ./scripts/build.py --studio-only      # Build studio only (assumes server exists)
@@ -97,31 +97,91 @@ def platform_of_triple(triple: str) -> str:
     return "linux"
 
 
-def _stage_server_binary(
-    server_src: Path, dest: Path, platform: str, result_name: str
-) -> BuildResult:
-    """Copy the built server executable to `dest`, making it executable."""
+# The server folder and its executable: what PyInstaller writes
+# (server/sigilweaver.spec) and what the app looks for in its resources
+# (SIDECAR_NAME in studio/tauri/src/commands/backend.rs).
+SERVER_NAME = "loom-server"
+
+
+def server_dist_dir(repo_root: Path) -> Path:
+    """The one-folder PyInstaller output, server/dist/loom-server/."""
+    return repo_root / "server" / "dist" / SERVER_NAME
+
+
+def server_staged_dir(repo_root: Path) -> Path:
+    """Where the Full build bundles the server folder from.
+
+    This is the source path of the `bundle.resources` entry in
+    `tauri.conf.full.json`; the bundler installs it as `loom-server/` in the
+    app's resource directory.
+    """
+    return repo_root / "studio" / "tauri" / "binaries" / SERVER_NAME
+
+
+def server_executable(folder: Path, platform: str) -> Path:
+    """The server executable inside a server folder."""
+    return folder / f"{SERVER_NAME}{get_server_extension(platform)}"
+
+
+def folder_size_mb(folder: Path) -> float:
+    """Total size of the regular files under `folder`, in MB."""
+    total = sum(p.stat().st_size for p in folder.rglob("*") if p.is_file() and not p.is_symlink())
+    return total / (1024 * 1024)
+
+
+def remove_old_sidecar_copies(repo_root: Path, platform: str) -> None:
+    """Delete the one-file server that earlier builds copied into target/.
+
+    Builds before the one-folder layout left a `loom-server` file next to the
+    app in each Cargo output directory. Tauri now copies a `loom-server/`
+    folder there, which fails ("Not a directory") while that file exists.
+    """
+    name = f"{SERVER_NAME}{get_server_extension(platform)}"
+    target = repo_root / "studio" / "tauri" / "target"
+    for profile in ("debug", "release"):
+        for old in (target / profile / name, *target.glob(f"*/{profile}/{name}")):
+            if old.is_file() or old.is_symlink():
+                print(f"  Removing the old one-file server {old}")
+                old.unlink()
+
+
+def stage_server_folder(repo_root: Path, triple: str) -> BuildResult:
+    """Copy the built server folder to where the Full build bundles it from.
+
+    The old staged folder is removed first, so no file from an earlier build
+    can ride along. Symbolic links are copied as links.
+    """
+    print_header("Staging Server")
     start_time = time.time()
+    result_name = "Stage Server"
+
+    platform = platform_of_triple(triple)
+    src = server_dist_dir(repo_root)
+    dest = server_staged_dir(repo_root)
+    exe = server_executable(src, platform)
 
     try:
-        if not server_src.exists():
+        if not exe.is_file():
             return BuildResult(
                 name=result_name,
                 success=False,
                 duration=time.time() - start_time,
-                error=f"Server executable not found at {server_src}",
+                error=f"Server executable not found at {exe}",
             )
 
+        if dest.exists():
+            shutil.rmtree(dest)
         dest.parent.mkdir(parents=True, exist_ok=True)
+        remove_old_sidecar_copies(repo_root, platform)
 
-        print(f"Staging {server_src} -> {dest}")
-        shutil.copy2(server_src, dest)
+        print(f"Staging {src} -> {dest}")
+        shutil.copytree(src, dest, symlinks=True)
 
+        staged_exe = server_executable(dest, platform)
         if platform != "win":
-            dest.chmod(0o755)
+            staged_exe.chmod(0o755)
 
-        size_mb = dest.stat().st_size / (1024 * 1024)
-        print(f"Staged: {dest} ({size_mb:.1f} MB)")
+        print(f"Staged: {dest} ({folder_size_mb(dest):.1f} MB)")
 
         return BuildResult(
             name=result_name,
@@ -136,24 +196,6 @@ def _stage_server_binary(
             duration=time.time() - start_time,
             error=str(e),
         )
-
-
-def stage_server_sidecar(repo_root: Path, triple: str) -> BuildResult:
-    """Stage the PyInstaller server binary as a Tauri sidecar.
-
-    Tauri's `externalBin` names sidecars `loom-server-<target-triple>[.exe]`
-    under a directory relative to `tauri.conf.json`; the base name and the dir
-    (`binaries/`) match the `externalBin` entry in `tauri.conf.full.json`. The
-    bundler strips the triple again when it copies the binary next to the app.
-    """
-    print_header("Staging Server Sidecar")
-
-    platform = platform_of_triple(triple)
-    ext = get_server_extension(platform)
-    server_src = repo_root / "server" / "dist" / f"server{ext}"
-    sidecar_dest = repo_root / "studio" / "tauri" / "binaries" / f"loom-server-{triple}{ext}"
-
-    return _stage_server_binary(server_src, sidecar_dest, platform, "Stage Sidecar")
 
 
 def clean_build_artifacts(repo_root: Path) -> None:
@@ -239,7 +281,7 @@ def build_server(repo_root: Path, platform: str) -> BuildResult:
                 shutil.rmtree(path)
 
         # Build with PyInstaller
-        print("Building executable with PyInstaller...")
+        print("Building the server folder with PyInstaller...")
         result = subprocess.run(
             [str(python_path), "-m", "PyInstaller", "sigilweaver.spec", "--clean"],
             cwd=server_dir,
@@ -256,8 +298,7 @@ def build_server(repo_root: Path, platform: str) -> BuildResult:
 
         # Verify the build - use host platform extension since PyInstaller
         # always builds for the machine it runs on.
-        host_ext = get_server_extension(host)
-        server_exe = server_dir / "dist" / f"server{host_ext}"
+        server_exe = server_executable(server_dist_dir(repo_root), host)
 
         if not server_exe.exists():
             return BuildResult(
@@ -268,8 +309,8 @@ def build_server(repo_root: Path, platform: str) -> BuildResult:
             )
 
         duration = time.time() - start_time
-        size_mb = server_exe.stat().st_size / (1024 * 1024)
-        print(f"Server built: {server_exe} ({size_mb:.1f} MB)")
+        folder = server_dist_dir(repo_root)
+        print(f"Server built: {folder} ({folder_size_mb(folder):.1f} MB)")
 
         return BuildResult(
             name="Server",
@@ -337,7 +378,7 @@ def build_studio_tauri(
 ) -> BuildResult:
     """Build the studio + Tauri application.
 
-    A Full build (`client=False`) bundles the staged server sidecar via the
+    A Full build (`client=False`) bundles the staged server folder via the
     `build:tauri:full` script, which compiles with the `bundled-server` feature
     and `tauri.conf.full.json`. A Client build (`client=True`) bundles no
     server and uses the base config.
@@ -465,7 +506,7 @@ def main() -> int:
     parser.add_argument(
         "--windows-sign",
         action="store_true",
-        help="Sign the server sidecar, app exe and installer (Windows; see sign-windows.ps1)",
+        help="Sign the bundled server exe, app exe and installer (Windows; see sign-windows.ps1)",
     )
     parser.add_argument(
         "--clean", action="store_true", help="Clean build artifacts before building"
@@ -480,7 +521,7 @@ def main() -> int:
         parser.error("--windows-sign only works on a Windows build")
 
     # A Client build bundles no server, so it skips the server build and the
-    # sidecar staging entirely.
+    # server staging entirely.
     build_server_step = not args.client
     stage_server_step = not args.client
     build_studio_step = True
@@ -517,14 +558,14 @@ def main() -> int:
             return 1
 
     if stage_server_step:
-        result = stage_server_sidecar(repo_root, triple)
+        result = stage_server_folder(repo_root, triple)
         results.append(result)
         if not result.success:
             print_summary(results)
             return 1
         if args.windows_sign:
-            sidecar = repo_root / "studio" / "tauri" / "binaries" / f"loom-server-{triple}.exe"
-            result = sign_windows_file(repo_root, sidecar)
+            staged_exe = server_executable(server_staged_dir(repo_root), "win")
+            result = sign_windows_file(repo_root, staged_exe)
             results.append(result)
             if not result.success:
                 print_summary(results)
