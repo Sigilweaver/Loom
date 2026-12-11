@@ -342,7 +342,7 @@ fn sidecar_path_in(resource_dir: &Path) -> PathBuf {
 /// symlink, and so is a link to the app's binary on the user's PATH. The
 /// folder found here is the one beside the real binary, so a symlink cannot
 /// point the app at another server.
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(target_os = "macos", all(test, unix)))]
 fn bundle_resources_of(exe: &Path) -> Option<PathBuf> {
     let real = exe.canonicalize().ok()?;
     real.parent()?.join("../Resources").canonicalize().ok()
@@ -903,6 +903,7 @@ fn is_2xx_status_line(status_line: &str) -> bool {
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
     #[test]
     fn bundle_resources_are_found_from_a_symlinked_launch_path() {
         let root = std::env::temp_dir().join(format!("loom-bundle-{}", std::process::id()));
