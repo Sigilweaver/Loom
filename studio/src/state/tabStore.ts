@@ -34,6 +34,18 @@ import { v4 as uuidv4 } from "uuid";
 import { clearWorkflowCache } from "../api/cache";
 import { useExecutionStore } from "./executionStore";
 import { useRuntimeLogStore } from "./runtimeLogStore";
+import { confirmAction } from "./confirmStore";
+
+export interface CloseOptions {
+  /** Close without asking, even when there are unsaved changes. */
+  force?: boolean;
+}
+
+function unsavedMessage(count: number): string {
+  return count === 1
+    ? "One tab has unsaved changes. They will be lost."
+    : `${count} tabs have unsaved changes. They will be lost.`;
+}
 
 /**
  * Tab metadata
@@ -97,10 +109,10 @@ interface TabState {
 
   // Tab lifecycle
   createTab: (name?: string, workflow?: WorkflowSnapshot) => string;
-  closeTab: (tabId: string) => boolean;
+  closeTab: (tabId: string, options?: CloseOptions) => boolean;
   switchTab: (tabId: string) => void;
-  closeAllTabs: () => void;
-  closeOtherTabs: (tabId: string) => void;
+  closeAllTabs: (options?: CloseOptions) => void;
+  closeOtherTabs: (tabId: string, options?: CloseOptions) => void;
 
   // Tab metadata operations
   renameTab: (tabId: string, name: string) => void;
@@ -237,13 +249,15 @@ export const useTabStore = create<TabState>()(
       /**
        * Close a tab
        *
-       * Shows confirmation dialog if tab has unsaved changes.
+       * If the tab has unsaved changes, asks first in the in-app confirm dialog
+       * and returns false; the tab closes once the user confirms.
        * If closing the last tab, creates a new empty tab first.
        *
        * @param tabId - ID of tab to close
-       * @returns true if closed, false if cancelled
+       * @param options.force - close without asking, even with unsaved changes
+       * @returns true if closed now, false if not (yet) closed
        */
-      closeTab: (tabId: string) => {
+      closeTab: (tabId: string, options?: CloseOptions) => {
         const { tabs, activeTabId, tabData } = get();
         const tab = get().getTabById(tabId);
 
@@ -258,13 +272,16 @@ export const useTabStore = create<TabState>()(
         const workflowId = tabData[tabId]?.workflow?.workflowMeta?.workflowId;
 
         // Check for unsaved changes
-        if (tab.isDirty) {
-          const confirmed = window.confirm(
-            `"${tab.name}" has unsaved changes.\n\nClose without saving?`
-          );
-          if (!confirmed) {
-            return false;
-          }
+        if (tab.isDirty && !options?.force) {
+          void confirmAction({
+            title: `Close "${tab.name}" without saving?`,
+            message: "It has unsaved changes. They will be lost.",
+            confirmLabel: "Close without saving",
+            destructive: true,
+          }).then((confirmed) => {
+            if (confirmed) get().closeTab(tabId, { force: true });
+          });
+          return false;
         }
 
         // If this is the last tab, create a new one first
@@ -349,17 +366,20 @@ export const useTabStore = create<TabState>()(
       /**
        * Close all tabs (with confirmation if any have unsaved changes)
        */
-      closeAllTabs: () => {
+      closeAllTabs: (options?: CloseOptions) => {
         const { tabs, tabData } = get();
         const dirtyTabs = tabs.filter((t) => t.isDirty);
 
-        if (dirtyTabs.length > 0) {
-          const confirmed = window.confirm(
-            `${dirtyTabs.length} tab(s) have unsaved changes. Close all anyway?`
-          );
-          if (!confirmed) {
-            return;
-          }
+        if (dirtyTabs.length > 0 && !options?.force) {
+          void confirmAction({
+            title: "Close all tabs without saving?",
+            message: unsavedMessage(dirtyTabs.length),
+            confirmLabel: "Close all",
+            destructive: true,
+          }).then((confirmed) => {
+            if (confirmed) get().closeAllTabs({ force: true });
+          });
+          return;
         }
 
         // Collect all workflow IDs to clear caches for
@@ -404,18 +424,21 @@ export const useTabStore = create<TabState>()(
        *
        * @param tabId - ID of tab to keep open
        */
-      closeOtherTabs: (tabId: string) => {
+      closeOtherTabs: (tabId: string, options?: CloseOptions) => {
         const { tabs, tabData } = get();
         const otherTabs = tabs.filter((t) => t.id !== tabId);
         const dirtyTabs = otherTabs.filter((t) => t.isDirty);
 
-        if (dirtyTabs.length > 0) {
-          const confirmed = window.confirm(
-            `${dirtyTabs.length} tab(s) have unsaved changes. Close anyway?`
-          );
-          if (!confirmed) {
-            return;
-          }
+        if (dirtyTabs.length > 0 && !options?.force) {
+          void confirmAction({
+            title: "Close the other tabs without saving?",
+            message: unsavedMessage(dirtyTabs.length),
+            confirmLabel: "Close other tabs",
+            destructive: true,
+          }).then((confirmed) => {
+            if (confirmed) get().closeOtherTabs(tabId, { force: true });
+          });
+          return;
         }
 
         // Collect workflow IDs of tabs being closed

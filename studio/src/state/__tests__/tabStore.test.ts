@@ -11,8 +11,17 @@ vi.mock("uuid", () => ({
   v4: vi.fn(() => `tab-${Math.random().toString(36).substring(7)}`),
 }));
 
-// Mock window.confirm for dirty tab confirmation
-const mockConfirm = vi.spyOn(window, "confirm");
+import { useConfirmStore } from "../confirmStore";
+
+// Closing tabs with unsaved changes asks in the in-app confirm dialog.
+// These helpers answer it the way the dialog's buttons do.
+const pendingConfirm = () => useConfirmStore.getState().pending;
+const answerConfirm = async (confirmed: boolean) => {
+  useConfirmStore.getState().answer(confirmed);
+  // Let the store act on the answer.
+  await Promise.resolve();
+  await Promise.resolve();
+};
 
 // Mock the cache clearing
 vi.mock("../../api/cache", () => ({
@@ -52,7 +61,7 @@ const createMockPreviewState = (): PreviewState => ({
 describe("TabStore", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockConfirm.mockReturnValue(true); // Default to confirming
+    useConfirmStore.setState({ pending: null });
 
     // Reset all stores
     useTabStore.setState({
@@ -228,25 +237,41 @@ describe("TabStore", () => {
       expect(useTabStore.getState().activeTabId).toBe(tab2Id);
     });
 
-    it("shows confirmation for dirty tab", () => {
+    it("asks before closing a dirty tab and closes it on confirm", async () => {
+      useTabStore.getState().createTab("Other Tab");
       const tabId = useTabStore.getState().createTab("Dirty Tab");
       useTabStore.getState().markTabDirty(tabId);
 
-      mockConfirm.mockReturnValue(true);
-      useTabStore.getState().closeTab(tabId);
-
-      expect(mockConfirm).toHaveBeenCalled();
-    });
-
-    it("cancels close when user declines confirmation", () => {
-      const tabId = useTabStore.getState().createTab("Dirty Tab");
-      useTabStore.getState().markTabDirty(tabId);
-
-      mockConfirm.mockReturnValue(false);
       const closed = useTabStore.getState().closeTab(tabId);
 
       expect(closed).toBe(false);
+      expect(pendingConfirm()?.title).toBe('Close "Dirty Tab" without saving?');
+      expect(useTabStore.getState().getTabById(tabId)).toBeDefined();
+
+      await answerConfirm(true);
+      expect(useTabStore.getState().getTabById(tabId)).toBeUndefined();
+    });
+
+    it("keeps the tab when the user cancels", async () => {
+      const tabId = useTabStore.getState().createTab("Dirty Tab");
+      useTabStore.getState().markTabDirty(tabId);
+
+      const closed = useTabStore.getState().closeTab(tabId);
+      await answerConfirm(false);
+
+      expect(closed).toBe(false);
       expect(useTabStore.getState().tabs.length).toBe(1);
+      expect(useTabStore.getState().getTabById(tabId)).toBeDefined();
+    });
+
+    it("closes a dirty tab without asking when forced", () => {
+      const tabId = useTabStore.getState().createTab("Dirty Tab");
+      useTabStore.getState().markTabDirty(tabId);
+
+      const closed = useTabStore.getState().closeTab(tabId, { force: true });
+
+      expect(closed).toBe(true);
+      expect(pendingConfirm()).toBeNull();
     });
 
     it("returns false for non-existent tab", () => {
@@ -344,25 +369,30 @@ describe("TabStore", () => {
       expect(state.tabs[0]?.name).toBe("Untitled Workflow");
     });
 
-    it("shows confirmation when dirty tabs exist", () => {
+    it("asks when dirty tabs exist and closes them on confirm", async () => {
       const tab1Id = useTabStore.getState().createTab("Tab 1");
       useTabStore.getState().markTabDirty(tab1Id);
       useTabStore.getState().createTab("Tab 2");
 
-      mockConfirm.mockReturnValue(true);
       useTabStore.getState().closeAllTabs();
+      expect(pendingConfirm()?.message).toBe("One tab has unsaved changes. They will be lost.");
+      expect(useTabStore.getState().tabs.length).toBe(2);
 
-      expect(mockConfirm).toHaveBeenCalled();
+      await answerConfirm(true);
+      const state = useTabStore.getState();
+      expect(state.tabs.length).toBe(1);
+      expect(state.tabs[0]?.name).toBe("Untitled Workflow");
     });
 
-    it("cancels when user declines confirmation", () => {
+    it("keeps the tabs when the user cancels", async () => {
       const tab1Id = useTabStore.getState().createTab("Tab 1");
       useTabStore.getState().markTabDirty(tab1Id);
 
-      mockConfirm.mockReturnValue(false);
       useTabStore.getState().closeAllTabs();
+      await answerConfirm(false);
 
       expect(useTabStore.getState().tabs.length).toBe(1);
+      expect(useTabStore.getState().getTabById(tab1Id)).toBeDefined();
     });
   });
 
@@ -379,15 +409,18 @@ describe("TabStore", () => {
       expect(state.tabs[0]?.id).toBe(tab1Id);
     });
 
-    it("shows confirmation for dirty other tabs", () => {
+    it("asks about dirty other tabs and closes them on confirm", async () => {
       const tab1Id = useTabStore.getState().createTab("Tab 1");
       const tab2Id = useTabStore.getState().createTab("Tab 2");
+      useTabStore.getState().createTab("Tab 3");
       useTabStore.getState().markTabDirty(tab2Id);
 
-      mockConfirm.mockReturnValue(true);
       useTabStore.getState().closeOtherTabs(tab1Id);
+      expect(pendingConfirm()?.title).toBe("Close the other tabs without saving?");
+      expect(useTabStore.getState().tabs.length).toBe(3);
 
-      expect(mockConfirm).toHaveBeenCalled();
+      await answerConfirm(true);
+      expect(useTabStore.getState().tabs.map((t) => t.id)).toEqual([tab1Id]);
     });
   });
 

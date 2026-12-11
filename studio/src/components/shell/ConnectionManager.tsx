@@ -14,7 +14,8 @@ import type {
   DatabaseType 
 } from '../../types/connections';
 import { DEFAULT_PORTS, DATABASE_TYPE_NAMES } from '../../types/connections';
-import { Database, Plus, Pencil, Trash2, AlertCircle, Check, Loader2, Info } from 'lucide-react';
+import { Database, Plus, Pencil, Trash2, AlertCircle, Loader2, Info } from 'lucide-react';
+import { confirmAction } from '@state/confirmStore';
 
 interface ConnectionFormData {
   name: string;
@@ -285,7 +286,6 @@ const ConnectionListItem: React.FC<ConnectionListItemProps> = ({
   onEdit,
   onDelete,
 }) => {
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const isServerManaged = connection.owner === 'server';
 
   return (
@@ -309,46 +309,32 @@ const ConnectionListItem: React.FC<ConnectionListItemProps> = ({
       </div>
       
       <div className="flex items-center gap-1">
-        {confirmDelete ? (
+        {!isServerManaged && (
           <>
-            <span className="text-xs mr-2" style={{ color: 'var(--color-notification-error-text)' }}>
-              Delete?
-            </span>
             <button
-              onClick={() => onDelete(connection)}
-              className="p-1.5 rounded hover:bg-theme-status-error-bg"
-              title="Confirm delete"
-            >
-              <Check className="w-4 h-4" style={{ color: 'var(--color-notification-error-text)' }} />
-            </button>
-            <button
-              onClick={() => setConfirmDelete(false)}
+              onClick={() => onEdit(connection)}
               className="p-1.5 rounded hover:opacity-70"
-              title="Cancel"
+              title="Edit connection"
+              aria-label={`Edit ${connection.name}`}
             >
-              <AlertCircle className="w-4 h-4" style={{ color: 'var(--color-modal-content-text)' }} />
+              <Pencil aria-hidden className="w-4 h-4" style={{ color: 'var(--color-modal-content-text)' }} />
             </button>
-          </>
-        ) : (
-          <>
-            {!isServerManaged && (
-              <>
-                <button
-                  onClick={() => onEdit(connection)}
-                  className="p-1.5 rounded hover:opacity-70"
-                  title="Edit connection"
-                >
-                  <Pencil className="w-4 h-4" style={{ color: 'var(--color-modal-content-text)' }} />
-                </button>
-                <button
-                  onClick={() => setConfirmDelete(true)}
-                  className="p-1.5 rounded hover:opacity-70"
-                  title="Delete connection"
-                >
-                  <Trash2 className="w-4 h-4" style={{ color: 'var(--color-modal-content-text)' }} />
-                </button>
-              </>
-            )}
+            <button
+              onClick={async () => {
+                const confirmed = await confirmAction({
+                  title: `Delete the connection "${connection.name}"?`,
+                  message: 'Workflows that use it will no longer be able to connect.',
+                  confirmLabel: 'Delete connection',
+                  destructive: true,
+                });
+                if (confirmed) onDelete(connection);
+              }}
+              className="p-1.5 rounded hover:opacity-70"
+              title="Delete connection"
+              aria-label={`Delete ${connection.name}`}
+            >
+              <Trash2 aria-hidden className="w-4 h-4" style={{ color: 'var(--color-modal-content-text)' }} />
+            </button>
           </>
         )}
       </div>

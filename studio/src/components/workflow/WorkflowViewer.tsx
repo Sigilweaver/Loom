@@ -3,6 +3,7 @@ import { WorkflowSerializer } from "@domain/workflow/services/WorkflowSerializer
 import { useCodePreview } from "@api/hooks";
 import { useWorkflowStore } from "@state/workflowStore";
 import { createLogger } from "@utils/logger";
+import { useUIStore } from "@state/uiStore";
 import CodeBlock from "@components/common/CodeBlock";
 
 const logger = createLogger('WorkflowViewer');
@@ -74,6 +75,7 @@ export default function WorkflowViewer() {
       await navigator.clipboard.writeText(formattedContent);
     } catch (err) {
       logger.error("Failed to copy content:", err);
+      useUIStore.getState().showNotification("Could not copy to the clipboard", "error");
     }
   };
 

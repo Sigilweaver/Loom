@@ -319,6 +319,26 @@ const handleClick = useCallback(() => {
 <button onClick={() => setOpen(true)}>
 ```
 
+### Asking for confirmation
+
+Use `confirmAction` from `@state/confirmStore`, never `window.confirm`. It shows Studio's in-app dialog and resolves to `true` or `false`, so it works from stores and hooks as well as components:
+
+```typescript
+const confirmed = await confirmAction({
+  title: 'Delete the connection "warehouse"?',
+  message: 'Workflows that use it will no longer be able to connect.',
+  confirmLabel: 'Delete connection',
+  destructive: true,
+});
+if (confirmed) deleteConnection(id);
+```
+
+Cancel has focus first, so Enter alone never confirms. A store action that must stay synchronous, like `closeTab`, asks and returns `false`, then calls itself again with `{ force: true }` once the user confirms.
+
+### Reporting failures
+
+When something the user asked for fails, tell them with `showNotification(message, "error")` from the UI store. A failure that only goes to the console looks to the user as if nothing happened.
+
 ## Domain Logic
 
 Keep pure TypeScript logic in `src/domain/`:

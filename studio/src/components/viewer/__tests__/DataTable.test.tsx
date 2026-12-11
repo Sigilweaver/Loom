@@ -124,6 +124,61 @@ describe("DataTable", () => {
     expect(headers.length).toBeGreaterThan(0);
   });
 
+  it("shows the columns and 0 rows for an empty result", () => {
+    useUIStore.setState({
+      previewState: {
+        toolId: "tool1",
+        socketId: 'output',
+        socketDirection: "output",
+        schema: [
+          { name: "id", dtype: "Int64", nullable: false },
+          { name: "name", dtype: "Utf8", nullable: true },
+        ],
+        data: [],
+        loading: false,
+        error: null,
+      },
+    });
+
+    render(
+      <ThemeProvider>
+        <DataTable />
+      </ThemeProvider>
+    );
+
+    expect(screen.getByText("id")).toBeInTheDocument();
+    expect(screen.getByText("name")).toBeInTheDocument();
+    expect(screen.getByText(/No rows\. The tool ran, and its output is empty\./)).toBeInTheDocument();
+    expect(
+      screen.getAllByText((_content, element) => element?.textContent === "0 rows × 2 columns").length
+    ).toBeGreaterThan(0);
+    expect(screen.queryByText(/No data available/)).toBeNull();
+  });
+
+  it("says row and column in the singular for one of each", () => {
+    useUIStore.setState({
+      previewState: {
+        toolId: "tool1",
+        socketId: 'output',
+        socketDirection: "output",
+        schema: [{ name: "id", dtype: "Int64", nullable: false }],
+        data: [{ id: 1 }],
+        loading: false,
+        error: null,
+      },
+    });
+
+    render(
+      <ThemeProvider>
+        <DataTable />
+      </ThemeProvider>
+    );
+
+    expect(
+      screen.getAllByText((_content, element) => element?.textContent === "1 row × 1 column").length
+    ).toBeGreaterThan(0);
+  });
+
   it("renders null values correctly", () => {
     useUIStore.setState({
       previewState: {
