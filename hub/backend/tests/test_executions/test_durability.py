@@ -7,6 +7,7 @@ import asyncio
 import os
 import subprocess
 import sys
+import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
@@ -329,7 +330,7 @@ class TestShutdown:
 class TestMigration:
     async def test_010_upgrades_from_009(self):
         backend_dir = Path(__file__).resolve().parent.parent.parent
-        db_name = "sigilweaver_loom_hub_migtest010"
+        db_name = f"sigilweaver_loom_hub_migtest010_{uuid.uuid4().hex[:8]}"
         url = f"{_DB_URL_PREFIX}/{db_name}"
 
         async with admin_engine.connect() as conn:

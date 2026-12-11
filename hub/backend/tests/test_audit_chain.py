@@ -197,7 +197,7 @@ class TestVerifyChain:
 class TestMigration:
     async def test_008_upgrades_from_previous_head(self):
         backend_dir = Path(__file__).resolve().parent.parent
-        db_name = "sigilweaver_loom_hub_migtest"
+        db_name = f"sigilweaver_loom_hub_migtest_{uuid.uuid4().hex[:8]}"
         url = f"{_DB_URL_PREFIX}/{db_name}"
 
         async with admin_engine.connect() as conn:

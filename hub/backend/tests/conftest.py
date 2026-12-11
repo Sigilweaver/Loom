@@ -70,11 +70,16 @@ _TEST_PASSWORD_HASH = _fast_hasher.hash("password123")
 
 # Connection URL to the main database (used for creating test database)
 # The Postgres port defaults to the docker-compose one; set HUB_TEST_DB_PORT to
-# run the suite against a different local instance.
+# run the suite against a different local instance. The suite drops and
+# recreates every table in its test database, so two runs at once (two
+# checkouts, say) must not share one: set HUB_TEST_DB_NAME to give each its own.
 _DB_PORT = _os.environ.get("HUB_TEST_DB_PORT", "25801")
+_TEST_DB_NAME = _os.environ.get("HUB_TEST_DB_NAME", "sigilweaver_loom_hub_test")
+if not _TEST_DB_NAME.replace("_", "").isalnum():
+    raise RuntimeError("HUB_TEST_DB_NAME may contain only letters, digits and underscores")
 _DB_URL_PREFIX = f"postgresql+asyncpg://sigilweaver_loom:sigilweaver_loom@localhost:{_DB_PORT}"
 ADMIN_DATABASE_URL = f"{_DB_URL_PREFIX}/sigilweaver_loom_hub"
-TEST_DATABASE_URL = f"{_DB_URL_PREFIX}/sigilweaver_loom_hub_test"
+TEST_DATABASE_URL = f"{_DB_URL_PREFIX}/{_TEST_DB_NAME}"
 
 # Admin engine for database creation (connects to main db)
 admin_engine = create_async_engine(
@@ -135,14 +140,13 @@ async def _ensure_test_db():
     async with admin_engine.connect() as conn:
         # Check if database exists
         result = await conn.execute(
-            text(
-                "SELECT 1 FROM pg_database WHERE datname = 'sigilweaver_loom_hub_test'"
-            )
+            text("SELECT 1 FROM pg_database WHERE datname = :name"),
+            {"name": _TEST_DB_NAME},
         )
         exists = result.scalar() is not None
 
         if not exists:
-            await conn.execute(text("CREATE DATABASE sigilweaver_loom_hub_test"))
+            await conn.execute(text(f'CREATE DATABASE "{_TEST_DB_NAME}"'))
 
     await admin_engine.dispose()
     yield
