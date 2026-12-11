@@ -1358,6 +1358,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/{user_id}/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke User Sessions
+         * @description Sign a user out everywhere by ending all of their sessions.
+         *
+         *     Owners can sign out anyone but other owners; admins can sign out auditors
+         *     and users. To end your own other sessions use the /auth/me endpoints.
+         */
+        delete: operations["revoke_user_sessions_api_v1_users__user_id__sessions_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workflows": {
         parameters: {
             query?: never;
@@ -2799,6 +2822,11 @@ export interface components {
          */
         UpdateUserRequest: {
             /**
+             * Disabled
+             * @description True disables the account and signs it out everywhere; false enables it
+             */
+            disabled?: boolean | null;
+            /**
              * Password
              * @description New password
              */
@@ -3108,6 +3136,11 @@ export interface components {
         app__api__v1__routes__users__UserResponse: {
             /** Created At */
             created_at: string;
+            /**
+             * Disabled At
+             * @description When an admin disabled the account; null while it is active
+             */
+            disabled_at?: string | null;
             /**
              * Id
              * Format: uuid
@@ -5490,6 +5523,35 @@ export interface operations {
             path: {
                 user_id: string;
                 group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_user_sessions_api_v1_users__user_id__sessions_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
             };
             cookie?: never;
         };

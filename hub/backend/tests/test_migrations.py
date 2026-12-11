@@ -196,3 +196,17 @@ async def test_013_makes_audit_events_append_only(scratch_db):
     async with engine.begin() as conn:
         await conn.execute(_INSERT_AUDIT_ROW)
         await conn.execute(text("DELETE FROM audit_events"))
+
+
+async def test_014_adds_disabled_at_to_users(scratch_db):
+    engine, alembic = scratch_db
+    assert (await alembic("upgrade", "014")).returncode == 0
+    column_query = text(
+        "SELECT column_name FROM information_schema.columns "
+        "WHERE table_name = 'users' AND column_name = 'disabled_at'"
+    )
+    async with engine.connect() as conn:
+        assert (await conn.execute(column_query)).scalar() == "disabled_at"
+    assert (await alembic("downgrade", "013")).returncode == 0
+    async with engine.connect() as conn:
+        assert (await conn.execute(column_query)).scalar() is None

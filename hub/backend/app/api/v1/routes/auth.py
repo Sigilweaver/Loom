@@ -277,6 +277,11 @@ async def login(
     if not verify_password(request.password, user.password_hash):
         await _reject_login(db, http_request, request.username)
 
+    # A disabled account gets the same answer as a wrong password, checked
+    # only after the password so the answer reveals nothing to a guesser.
+    if user.disabled_at is not None:
+        await _reject_login(db, http_request, request.username, reason="account_disabled")
+
     # Update last login. The audit row commits with the new session below.
     user.last_login = datetime.now(UTC)
     await _log_user_event(db, http_request, user, "auth.login_succeeded", auth_method="password")
@@ -284,13 +289,20 @@ async def login(
     return await _start_session(db, user, request.session_mode, http_request, http_response)
 
 
-async def _reject_login(db: AsyncSession, http_request: Request, username: str) -> NoReturn:
+async def _reject_login(
+    db: AsyncSession,
+    http_request: Request,
+    username: str,
+    *,
+    reason: str = "invalid_credentials",
+) -> NoReturn:
     """Record a failed login and answer it with the usual 401.
 
     The row is committed here, because the 401 ends the request and the
     session dependency would otherwise roll it back. It is the same row for
     an unknown username and a wrong password, and holds neither the password
-    nor whether the account exists.
+    nor whether the account exists. A correct password on a disabled account
+    is recorded with ``reason="account_disabled"``.
     """
     client_ip, user_agent = client_context(http_request)
     await AuditService(db).log_event(
@@ -300,7 +312,7 @@ async def _reject_login(db: AsyncSession, http_request: Request, username: str) 
         auth_method="password",
         client_ip=client_ip,
         user_agent=user_agent,
-        details={"reason": "invalid_credentials"},
+        details={"reason": reason},
     )
     await db.commit()
     raise HTTPException(

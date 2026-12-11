@@ -128,7 +128,8 @@ class SessionManager:
             token: The plaintext session token from the client.
 
         Returns:
-            SessionInfo if valid, None if invalid or expired.
+            SessionInfo if valid, None if invalid, expired or the account is
+            disabled.
         """
         token_hash = hash_token(token)
         now = _utcnow()
@@ -139,6 +140,7 @@ class SessionManager:
             .join(User, Session.user_id == User.id)
             .where(Session.token_hash == token_hash)
             .where(Session.expires_at > now)
+            .where(User.disabled_at.is_(None))
         )
 
         result = await self.db.execute(stmt)

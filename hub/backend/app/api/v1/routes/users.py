@@ -1,5 +1,6 @@
 """User management routes (API v1)"""
 
+from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -29,6 +30,9 @@ class UserResponse(BaseModel):
     username: str
     role: str
     created_at: str
+    disabled_at: str | None = Field(
+        None, description="When an admin disabled the account; null while it is active"
+    )
 
 
 class UserListResponse(BaseModel):
@@ -52,6 +56,10 @@ class UpdateUserRequest(BaseModel):
     username: str | None = Field(None, min_length=3, max_length=255, description="New username")
     password: str | None = Field(None, min_length=8, max_length=128, description="New password")
     role: str | None = Field(None, description="New role for the user")
+    disabled: bool | None = Field(
+        None,
+        description="True disables the account and signs it out everywhere; false enables it",
+    )
 
 
 class UserGroupResponse(BaseModel):
@@ -85,6 +93,7 @@ def _user_to_response(user: User) -> UserResponse:
         username=user.username,
         role=user.role,
         created_at=user.created_at.isoformat() if user.created_at else "",
+        disabled_at=user.disabled_at.isoformat() if user.disabled_at else None,
     )
 
 
@@ -231,10 +240,15 @@ async def update_user(
         )
 
     # Check if at least one field is being updated
-    if request.username is None and request.password is None and request.role is None:
+    if (
+        request.username is None
+        and request.password is None
+        and request.role is None
+        and request.disabled is None
+    ):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="No changes provided. Specify username, password, or role.",
+            detail="No changes provided. Specify username, password, role, or disabled.",
         )
 
     changed: list[str] = []
@@ -287,18 +301,71 @@ async def update_user(
             changed.append("role")
         target_user.role = request.role
 
+    # Disable or enable the account. Disabling keeps everything the user owns.
+    newly_disabled = False
+    if request.disabled is not None and request.disabled != (target_user.disabled_at is not None):
+        target_user.disabled_at = datetime.now(UTC) if request.disabled else None
+        newly_disabled = request.disabled
+        changed.append("disabled")
+
     if changed:
         await log_request_event(db, http_request, current_user, "user.updated", details=details)
+        if "disabled" in changed:
+            await log_request_event(
+                db,
+                http_request,
+                current_user,
+                "user.disabled" if request.disabled else "user.enabled",
+                details={"user_id": str(target_user.id), "username": target_user.username},
+            )
 
     await db.commit()
     await db.refresh(target_user)
 
-    if request.password is not None:
-        # A password reset ends every session of that account, so a reset
-        # locks out whoever was using the old password.
+    if request.password is not None or newly_disabled:
+        # A password reset or a disable ends every session of that account,
+        # so whoever was using it is signed out at once.
         await SessionManager(db).invalidate_all_user_sessions(target_user.id)
 
     return _user_to_response(target_user)
+
+
+@router.delete("/{user_id}/sessions", status_code=status.HTTP_204_NO_CONTENT)
+async def revoke_user_sessions(
+    user_id: UUID,
+    current_user: CurrentUser,
+    http_request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    """Sign a user out everywhere by ending all of their sessions.
+
+    Owners can sign out anyone but other owners; admins can sign out auditors
+    and users. To end your own other sessions use the /auth/me endpoints.
+    """
+    result = await db.execute(select(User).where(User.id == user_id))
+    target_user = result.scalar_one_or_none()
+    if target_user is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    if target_user.id == current_user.user_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot sign yourself out everywhere via this endpoint.",
+        )
+    if not can_manage_role(current_user.role, target_user.role):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Insufficient permissions to manage this user",
+        )
+
+    await log_request_event(
+        db,
+        http_request,
+        current_user,
+        "user.sessions_revoked",
+        details={"user_id": str(target_user.id), "username": target_user.username},
+    )
+    await db.commit()
+    await SessionManager(db).invalidate_all_user_sessions(target_user.id)
 
 
 @router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)

@@ -19,7 +19,7 @@ Hub has no self-service sign-up. After the first account, only an Owner or Admin
 
 ## Edit a user
 
-Click the edit icon to change the username, password or role.
+Click the edit icon to change the username, password or role. Owners and Admins can disable, sign out and delete the accounts they can edit.
 
 Renaming a user keeps everything they own: workflows, schedules and executions belong to the account, not to its name, and show the new name.
 
@@ -28,6 +28,20 @@ Changing a User to an Admin or Auditor removes their access to the user area (wo
 :::
 
 Admins can manage Auditors and Users. Only the Owner can manage Admins.
+
+## Disable a user
+
+Click the disable icon and confirm. A disabled account:
+
+- Is signed out on every device, and cannot sign in. Hub answers a sign-in as it would a wrong password.
+- Keeps its workflows, schedules, executions and group memberships.
+- Runs nothing. Its schedules skip their runs and stay switched on, so they start again when the account is enabled. Queued runs fail with a message that the user is disabled, and Servers refuse its tokens.
+
+Click the enable icon to let the account sign in again. Disabling is the safer choice when someone leaves for a while, or when you are not yet sure whether to delete an account.
+
+## Sign a user out everywhere
+
+Click the sign-out icon to end every session of that account, for example after a lost laptop. The account stays active, and the user can sign in again. A password change by an Admin, or by the user, also signs them out everywhere.
 
 ## Delete a user
 

@@ -2916,6 +2916,18 @@
       "UpdateUserRequest": {
         "description": "Request to update a user (admin only)",
         "properties": {
+          "disabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "True disables the account and signs it out everywhere; false enables it",
+            "title": "Disabled"
+          },
           "password": {
             "anyOf": [
               {
@@ -3614,6 +3626,18 @@
           "created_at": {
             "title": "Created At",
             "type": "string"
+          },
+          "disabled_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When an admin disabled the account; null while it is active",
+            "title": "Disabled At"
           },
           "id": {
             "format": "uuid",
@@ -7246,6 +7270,43 @@
           }
         },
         "summary": "Add User To Group",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/users/{user_id}/sessions": {
+      "delete": {
+        "description": "Sign a user out everywhere by ending all of their sessions.\n\nOwners can sign out anyone but other owners; admins can sign out auditors\nand users. To end your own other sessions use the /auth/me endpoints.",
+        "operationId": "revoke_user_sessions_api_v1_users__user_id__sessions_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revoke User Sessions",
         "tags": [
           "users"
         ]

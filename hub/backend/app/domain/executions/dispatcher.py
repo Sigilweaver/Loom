@@ -543,7 +543,7 @@ class ExecutionDispatcher:
             await self._finish(
                 claim,
                 _failed_values(
-                    "Cannot start execution: the user it runs as no longer exists."
+                    "Cannot start execution: the user it runs as no longer exists or is disabled."
                 ),
             )
             return
