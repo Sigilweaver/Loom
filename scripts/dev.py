@@ -9,7 +9,7 @@ Usage:
     ./scripts/dev.py                    # Start all core components (auto-installs deps)
     ./scripts/dev.py --server           # Server only
     ./scripts/dev.py --studio           # Studio (web mode)
-    ./scripts/dev.py --studio-tauri     # Studio as Tauri desktop app
+    ./scripts/dev.py --studio-tauri     # Server plus Studio as the Tauri desktop app
     ./scripts/dev.py --hub              # Hub only (backend + frontend)
     ./scripts/dev.py --docs             # Documentation site only (Docusaurus)
     ./scripts/dev.py --studio --server  # Multiple components
@@ -978,11 +978,11 @@ def main() -> int:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-    ./scripts/dev.py                    # Start Studio in web mode only
-    ./scripts/dev.py --all              # Start all core components (Server, Studio web, Hub)
+    ./scripts/dev.py                    # Start all core components (Server, Studio web, Hub)
+    ./scripts/dev.py --all              # Same as no flags
     ./scripts/dev.py --server           # Server only
     ./scripts/dev.py --studio           # Studio (web mode) only
-    ./scripts/dev.py --studio-tauri     # Studio as Tauri desktop app
+    ./scripts/dev.py --studio-tauri     # Server plus Studio as the Tauri desktop app
     ./scripts/dev.py --hub              # Hub only (backend + frontend)
     ./scripts/dev.py --docs             # Docs only (Docusaurus)
     ./scripts/dev.py --studio --server  # Multiple components
@@ -1007,7 +1007,10 @@ Examples:
     parser.add_argument(
         "--studio-tauri",
         action="store_true",
-        help="Start Studio as Tauri desktop app"
+        help=(
+            "Start Studio as the Tauri desktop app, with a Server "
+            "(a dev build never starts its own)"
+        ),
     )
     parser.add_argument(
         "--hub",
@@ -1047,7 +1050,9 @@ Examples:
         args.server or args.studio
         or args.studio_tauri or args.hub or args.docs
     ):
-        run_server = args.server
+        # A dev build of the desktop app never starts a Server (see
+        # studio/tauri/src/commands/backend.rs), so --studio-tauri brings one.
+        run_server = args.server or args.studio_tauri
         run_studio = args.studio or args.studio_tauri
         run_hub = args.hub
         run_docs = args.docs

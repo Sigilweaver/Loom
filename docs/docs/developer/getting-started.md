@@ -69,7 +69,7 @@ Pick what to run:
 ./scripts/dev.py --studio            # Studio only, in the browser
 ./scripts/dev.py --hub               # Hub backend and frontend
 ./scripts/dev.py --docs              # Documentation site
-./scripts/dev.py --studio-tauri      # Studio as the Tauri desktop app (add --server for a Server)
+./scripts/dev.py --studio-tauri      # Server plus Studio as the Tauri desktop app
 ./scripts/dev.py --install           # install dependencies, then exit
 ```
 
