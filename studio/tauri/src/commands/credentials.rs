@@ -209,17 +209,50 @@ pub fn session_token() -> Option<String> {
 /// Secret Service (no desktop keyring) that store does not exist, so probe it
 /// instead of assuming: a lookup of a never-used entry answers "no entry" when
 /// the store works and fails otherwise.
+///
+/// The probe can be slow (a first unlock of the login keychain, or a D-Bus
+/// call that times out when no Secret Service runs), so it runs once per
+/// launch: [`warm_encryption_probe`] starts it at startup and every caller
+/// shares that answer.
 #[tauri::command]
 pub async fn is_encryption_available() -> Result<bool, String> {
-    let available = tauri::async_runtime::spawn_blocking(|| {
-        matches!(
-            keyring_entry("__availability_probe__").map(|e| e.get_password()),
-            Ok(Ok(_)) | Ok(Err(keyring::Error::NoEntry))
-        )
-    })
-    .await
-    .unwrap_or(false);
-    Ok(available)
+    Ok(encryption_available().await)
+}
+
+static ENCRYPTION_AVAILABLE: tokio::sync::OnceCell<bool> = tokio::sync::OnceCell::const_new();
+
+async fn encryption_available() -> bool {
+    *ENCRYPTION_AVAILABLE
+        .get_or_init(|| async {
+            let started = std::time::Instant::now();
+            let available = tauri::async_runtime::spawn_blocking(|| {
+                matches!(
+                    keyring_entry("__availability_probe__").map(|e| e.get_password()),
+                    Ok(Ok(_)) | Ok(Err(keyring::Error::NoEntry))
+                )
+            })
+            .await
+            .unwrap_or(false);
+            println!(
+                "[Credentials] Secure storage {} (probe took {:?})",
+                if available {
+                    "available"
+                } else {
+                    "not available"
+                },
+                started.elapsed()
+            );
+            available
+        })
+        .await
+}
+
+/// Start the keyring probe in the background so its answer is ready, or
+/// nearly so, by the time the window asks for it.
+pub fn warm_encryption_probe() {
+    tauri::async_runtime::spawn(async {
+        encryption_available().await;
+    });
 }
 
 fn load_connections(app: &AppHandle) -> Result<HashMap<String, StoredConnection>, String> {

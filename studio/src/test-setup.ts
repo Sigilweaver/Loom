@@ -66,6 +66,7 @@ export const mockPlatform = {
   name: 'tauri' as 'web' | 'tauri',
   capabilities: mockPlatformCapabilities,
   initialize: vi.fn().mockResolvedValue(undefined),
+  capabilitiesReady: vi.fn().mockResolvedValue(undefined),
   credentials: mockPlatformCredentials,
   settings: mockPlatformSettings,
   auth: mockPlatformAuth,
@@ -76,6 +77,7 @@ export const mockPlatform = {
 vi.mock('@platform', () => ({
   platform: mockPlatform,
   initializePlatform: vi.fn().mockResolvedValue(undefined),
+  capabilitiesReady: vi.fn().mockResolvedValue(undefined),
   hasSecureStorage: vi.fn(() => mockPlatformCapabilities.secureStorage),
   hasNativeDialogs: vi.fn(() => mockPlatformCapabilities.nativeDialogs),
 }));

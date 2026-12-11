@@ -84,11 +84,22 @@ export const platform: PlatformAdapter = getPlatformAdapter(detectedPlatform);
 export async function initializePlatform(): Promise<void> {
   await platform.initialize();
   console.info(`[Platform] Initialized: ${platform.name}`);
-  console.info(`[Platform] Capabilities:`, platform.capabilities);
+  void platform.capabilitiesReady().then(() => {
+    console.info(`[Platform] Capabilities:`, platform.capabilities);
+  });
 }
 
 /**
- * Check if secure credential storage is available.
+ * Resolves once the platform's capabilities are final (see
+ * PlatformAdapter.capabilitiesReady).
+ */
+export function capabilitiesReady(): Promise<void> {
+  return platform.capabilitiesReady();
+}
+
+/**
+ * Check if secure credential storage is available. Reads false until
+ * capabilitiesReady() has resolved.
  */
 export function hasSecureStorage(): boolean {
   return platform.capabilities.secureStorage;

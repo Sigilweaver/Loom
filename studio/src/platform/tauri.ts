@@ -171,11 +171,18 @@ const tauriCredentialOps: CredentialOperations = {
 // Platform Adapter
 // =============================================================================
 
+// secureStorage starts false and is set once the keyring probe answers (see
+// capabilitiesReady), so nothing acts on an assumed keyring.
 const tauriCapabilities: PlatformCapabilities = {
-  secureStorage: true,
+  secureStorage: false,
   nativeDialogs: true,
   credentialProxy: false,
 };
+
+let settleCapabilities: () => void = () => {};
+const capabilitiesSettled = new Promise<void>((resolve) => {
+  settleCapabilities = resolve;
+});
 
 export const tauriPlatform: PlatformAdapter = {
   name: 'tauri',
@@ -193,18 +200,31 @@ export const tauriPlatform: PlatformAdapter = {
       tauriCapabilities.secureStorage = false;
       tauriCapabilities.nativeDialogs = false;
       tauriCapabilities.credentialProxy = false;
+      settleCapabilities();
       return;
     }
 
     // Pre-fetch session token
     await tauriAuthOps.getSessionToken();
 
-    tauriCapabilities.secureStorage = await tauriCredentialOps.isAvailable();
     // The shell always proxies requests that carry connection references (to
     // the bundled server or a Server on loopback); it never hands stored
     // credentials to the renderer.
     tauriCapabilities.credentialProxy = true;
 
+    // Probe the keyring without holding up the first render.
+    void tauriCredentialOps
+      .isAvailable()
+      .then((available) => {
+        tauriCapabilities.secureStorage = available;
+        console.info(`[Platform/Tauri] Secure storage ${available ? 'available' : 'not available'}`);
+      })
+      .finally(settleCapabilities);
+
     console.info('[Platform/Tauri] Initialized successfully');
+  },
+
+  capabilitiesReady() {
+    return capabilitiesSettled;
   },
 };
