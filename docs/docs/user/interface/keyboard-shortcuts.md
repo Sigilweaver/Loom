@@ -22,6 +22,7 @@ The Files and Running shortcuts also work while you are typing in a field: Studi
 | Shortcut         | Action                                      |
 | ---------------- | ------------------------------------------- |
 | `F5`             | Run the workflow                            |
+| `Shift+F5`       | Stop the run                                |
 | `Ctrl+P`         | Preview All                                 |
 | `Ctrl+Alt+X`     | Open the Workflow tab (JSON and Python code) |
 

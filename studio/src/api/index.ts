@@ -26,6 +26,7 @@ export {
   profileColumns,
   previewAllTools,
   executeWorkflow,
+  cancelRun,
 
   // Token management
   clearServerToken,

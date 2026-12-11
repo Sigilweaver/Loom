@@ -76,6 +76,7 @@ You can turn the triangles off in **Settings > Appearance**.
 | **Profile**     | Right-click a socket, then Profile Data    | Computes column statistics and data-quality checks over the full data. |
 | **Preview All** | Header button or `Ctrl+P`                  | Evaluates the workflow for previews, skipping Write tools.         |
 | **Run**         | Header button or `F5`                      | Runs the whole workflow, including Write tools.                      |
+| **Stop**        | Header button or `Shift+F5` during a run   | Stops the run. A file being written is finished first.               |
 
 ## Expressions
 

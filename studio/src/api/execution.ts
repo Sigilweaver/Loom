@@ -70,9 +70,11 @@ async function getServerToken(_workflow: WorkflowJSON): Promise<ServerToken> {
 async function executeViaHub<T>(
   workflow: WorkflowJSON,
   endpoint: string,
-  body: unknown
+  body: unknown,
+  onToken?: (token: ServerToken) => void
 ): Promise<T> {
   const serverToken = await getServerToken(workflow);
+  onToken?.(serverToken);
 
   const response = await fetch(`${serverToken.server_endpoint}${endpoint}`, {
     method: 'POST',
@@ -196,19 +198,65 @@ export async function executeWorkflow(
   workflow: WorkflowJSON,
   targetToolId?: string,
   forceRefresh = false,
-  context?: backend.RequestContext
+  context?: backend.RequestContext,
+  runId?: string
 ): Promise<backend.WorkflowExecuteResponse> {
   if (isHubMode()) {
-    // For full execution, we might want a different token scope
-    // For now, use the same preview token endpoint
-    return executeViaHub(workflow, '/api/workflow/execute', {
-      workflow,
-      target_tool_id: targetToolId,
-      force_refresh: forceRefresh,
-    });
+    try {
+      return await executeViaHub(
+        workflow,
+        '/api/workflow/execute',
+        {
+          workflow,
+          target_tool_id: targetToolId,
+          force_refresh: forceRefresh,
+          ...(runId ? { run_id: runId } : {}),
+        },
+        // The Server lets only the holder of the run's token stop it.
+        runId ? (token) => hubRunTokens.set(runId, token) : undefined
+      );
+    } finally {
+      if (runId) hubRunTokens.delete(runId);
+    }
   }
 
-  return backend.executeWorkflow(workflow, targetToolId, forceRefresh, context);
+  return backend.executeWorkflow(workflow, targetToolId, forceRefresh, context, runId);
+}
+
+/**
+ * Server tokens of Hub runs that are still going, by run id. Hub tokens are
+ * single use and already spent on authorizing the run; the Server accepts
+ * the same token once more, only to stop that run. Dropped when the run ends.
+ */
+const hubRunTokens = new Map<string, ServerToken>();
+
+/**
+ * Stop a run started with ``runId``.
+ *
+ * @returns true when the Server told the run to stop, false when there is
+ * nothing to stop (the run has already finished).
+ */
+export async function cancelRun(runId: string): Promise<boolean> {
+  if (!isHubMode()) {
+    return backend.cancelWorkflowRun(runId);
+  }
+
+  const serverToken = hubRunTokens.get(runId);
+  if (!serverToken) return false;
+
+  const response = await fetch(`${serverToken.server_endpoint}/api/workflow/execute/cancel`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${serverToken.token}`,
+    },
+    body: JSON.stringify({ run_id: runId }),
+  });
+  if (response.status === 404) return false;
+  if (!response.ok) {
+    throw new backend.BackendError(`Server error: ${response.status}`, response.status);
+  }
+  return true;
 }
 
 /** Get metadata (columns) for a tool's input socket

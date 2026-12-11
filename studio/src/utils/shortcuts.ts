@@ -44,6 +44,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { keys: ['Mod', 'Shift', 'S'], description: 'Save as' },
       { keys: ['Mod', 'P'], description: 'Preview all tools' },
       { keys: ['F5'], description: 'Run the workflow' },
+      { keys: ['Shift', 'F5'], description: 'Stop the run' },
       { keys: ['Mod', 'Alt', 'X'], description: 'Show or hide the workflow code' },
       { keys: ['Mod', 'Z'], description: 'Undo' },
       { keys: ['Mod', 'Shift', 'Z'], description: 'Redo' },

@@ -65,6 +65,8 @@ Click the tool's output socket (the small circle on its right edge). The bottom 
 
 Click **Run** in the header, or press `F5`. Studio executes the whole workflow and the Write tool creates the file. Progress and errors appear in the **Workflow Logs** tab.
 
+To stop a run, click **Stop** next to **Run**, or press `Shift+F5`. A file that is already being written is finished first, so no Write tool leaves a half-written file behind, and the run stops before the next tool.
+
 :::caution Preview and Run are different
 Clicking a socket previews that one wire. **Preview All** evaluates the workflow for previews. Both skip Write tools and do not create or overwrite output files. **Run** executes Write tools and needs at least one Write tool.
 :::

@@ -297,6 +297,8 @@ function App() {
         action = () => headerRef.current?.handlePreviewWorkflow();
       } else if (mod && e.altKey && key === "x") {
         action = () => headerRef.current?.handleToggleWorkflowViewer();
+      } else if (e.key === "F5" && e.shiftKey) {
+        action = () => headerRef.current?.handleStopWorkflow();
       } else if (e.key === "F5") {
         action = () => headerRef.current?.handleRunWorkflow();
       }

@@ -5,6 +5,7 @@ from typing import Any
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
+from app.domain.execution.cancellation import RUN_STOPPED_ERROR_TYPE, RunCancelledError
 from app.utils.errors import (
     ExecutionError,
     ExecutionTimeoutError,
@@ -57,6 +58,12 @@ async def file_access_error_handler(request: Request, exc: Exception) -> JSONRes
 
 async def execution_error_handler(request: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, ExecutionError)
+    if isinstance(exc, RunCancelledError):
+        # Stopped on request: not a server error, and no tool to blame.
+        return JSONResponse(
+            status_code=409,
+            content={"detail": str(exc), "error_type": RUN_STOPPED_ERROR_TYPE},
+        )
     is_timeout = isinstance(exc, ExecutionTimeoutError)
     return JSONResponse(
         status_code=504 if is_timeout else 500,

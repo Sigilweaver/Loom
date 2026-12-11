@@ -6,6 +6,7 @@ from typing import Any
 import polars as pl
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.domain.execution.cancellation import RunCancelledError, collect_cancellable
 from app.domain.models.common import DataSchema
 from app.domain.tools.base import BaseTool
 from app.domain.tools.registry import register_tool
@@ -123,13 +124,17 @@ class OutputTool(BaseTool):
         try:
             if mode == "sink":
                 # Streaming write - more memory efficient
-                lf.sink_csv(destination, **csv_kwargs)
+                await collect_cancellable(
+                    lf.sink_csv(destination, **csv_kwargs, lazy=True), interruptible=False
+                )
             elif mode == "write":
                 # Collect then write - needed for some options
-                df = lf.collect()
+                df = await collect_cancellable(lf)
                 df.write_csv(destination, **csv_kwargs)
             else:
                 raise ToolError(f"Unknown CSV mode: {mode}. Expected 'sink' or 'write'.")
+        except RunCancelledError:
+            raise
         except Exception as e:
             raise ToolError(f"Failed to write CSV: {str(e)}") from e
 
@@ -157,13 +162,17 @@ class OutputTool(BaseTool):
         try:
             if mode == "sink":
                 # Streaming write - more memory efficient
-                lf.sink_parquet(destination, **parquet_kwargs)
+                await collect_cancellable(
+                    lf.sink_parquet(destination, **parquet_kwargs, lazy=True), interruptible=False
+                )
             elif mode == "write":
                 # Collect then write
-                df = lf.collect()
+                df = await collect_cancellable(lf)
                 df.write_parquet(destination, **parquet_kwargs)
             else:
                 raise ToolError(f"Unknown Parquet mode: {mode}. Expected 'sink' or 'write'.")
+        except RunCancelledError:
+            raise
         except Exception as e:
             raise ToolError(f"Failed to write Parquet: {str(e)}") from e
 
@@ -195,7 +204,9 @@ class OutputTool(BaseTool):
         try:
             if mode == "sink":
                 # Streaming write - more memory efficient
-                lf.sink_ipc(destination, **ipc_kwargs)
+                await collect_cancellable(
+                    lf.sink_ipc(destination, **ipc_kwargs, lazy=True), interruptible=False
+                )
             elif mode == "write":
                 # Collect then write
                 # write_ipc has fewer parameters than sink_ipc
@@ -204,10 +215,12 @@ class OutputTool(BaseTool):
                     for k, v in ipc_kwargs.items()
                     if k in {"compression", "compat_level"}
                 }
-                df = lf.collect()
+                df = await collect_cancellable(lf)
                 df.write_ipc(destination, **write_kwargs)
             else:
                 raise ToolError(f"Unknown IPC mode: {mode}. Expected 'sink' or 'write'.")
+        except RunCancelledError:
+            raise
         except Exception as e:
             raise ToolError(f"Failed to write IPC: {str(e)}") from e
 
@@ -237,8 +250,10 @@ class OutputTool(BaseTool):
 
         try:
             # Avro only supports eager write - must collect first
-            df = lf.collect()
+            df = await collect_cancellable(lf)
             df.write_avro(destination, **avro_kwargs)
+        except RunCancelledError:
+            raise
         except Exception as e:
             raise ToolError(f"Failed to write Avro: {str(e)}") from e
 
@@ -373,6 +388,8 @@ class OutputTool(BaseTool):
         try:
             # sink_yxdb collects the LazyFrame and writes to YXDB in one call
             sigilyx.sink_yxdb(str(dest_path), lf)
+        except RunCancelledError:
+            raise
         except Exception as e:
             raise ToolError(f"Failed to write YXDB: {e!s}") from e
 
@@ -396,8 +413,10 @@ class OutputTool(BaseTool):
 
         try:
             # Excel only supports eager write - must collect first
-            df = lf.collect()
+            df = await collect_cancellable(lf)
             df.write_excel(destination, **excel_kwargs)
+        except RunCancelledError:
+            raise
         except Exception as e:
             raise ToolError(f"Failed to write Excel: {str(e)}") from e
 
@@ -488,17 +507,21 @@ class OutputTool(BaseTool):
                 mode = config.get("jsonMode", "sink")
                 if mode == "sink":
                     # Streaming write - more memory efficient
-                    lf.sink_ndjson(destination)
+                    await collect_cancellable(
+                        lf.sink_ndjson(destination, lazy=True), interruptible=False
+                    )
                 elif mode == "write":
                     # Collect then write
-                    df = lf.collect()
+                    df = await collect_cancellable(lf)
                     df.write_ndjson(destination)
                 else:
                     raise ToolError(f"Unknown JSON mode: {mode}. Expected 'sink' or 'write'.")
             else:
                 # Standard JSON: only eager write supported
-                df = lf.collect()
+                df = await collect_cancellable(lf)
                 df.write_json(destination, **json_kwargs)
+        except RunCancelledError:
+            raise
         except Exception as e:
             raise ToolError(f"Failed to write JSON: {str(e)}") from e
 

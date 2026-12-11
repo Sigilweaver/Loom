@@ -23,6 +23,7 @@ export interface HeaderRef {
   handleToggleWorkflowViewer: () => void;
   handlePreviewWorkflow: () => void;
   handleRunWorkflow: () => void;
+  handleStopWorkflow: () => void;
   handleValidateWorkflow: () => void;
 }
 
@@ -74,10 +75,12 @@ const Header = forwardRef<HeaderRef, object>((_, ref) => {
   const {
     isPreviewLoading,
     isExecuting,
+    isStopping,
     bypassCache,
     handlePreviewWorkflow,
     handleClearCache,
     handleRunWorkflow,
+    handleStopWorkflow,
   } = useWorkflowRunner();
 
   const handleToggleWorkflowViewer = () => setLeftPaneTab("workflow");
@@ -93,6 +96,7 @@ const Header = forwardRef<HeaderRef, object>((_, ref) => {
     handleToggleWorkflowViewer,
     handlePreviewWorkflow,
     handleRunWorkflow,
+    handleStopWorkflow,
     handleValidateWorkflow,
   };
 
@@ -109,6 +113,7 @@ const Header = forwardRef<HeaderRef, object>((_, ref) => {
     handleToggleWorkflowViewer: () => latestHandlers.current.handleToggleWorkflowViewer(),
     handlePreviewWorkflow: () => latestHandlers.current.handlePreviewWorkflow(),
     handleRunWorkflow: () => latestHandlers.current.handleRunWorkflow(),
+    handleStopWorkflow: () => latestHandlers.current.handleStopWorkflow(),
     handleValidateWorkflow: () => latestHandlers.current.handleValidateWorkflow(),
   }), []);
 
@@ -216,6 +221,17 @@ const Header = forwardRef<HeaderRef, object>((_, ref) => {
             >
               {isExecuting ? "Running..." : "Run"}
             </button>
+
+            {isExecuting && (
+              <button
+                onClick={handleStopWorkflow}
+                disabled={isStopping}
+                className={IMPORT_BUTTON}
+                title="Stop the run (Shift+F5)"
+              >
+                {isStopping ? "Stopping..." : "Stop"}
+              </button>
+            )}
 
             <button
               onClick={() => setShortcutsHelpOpen(true)}

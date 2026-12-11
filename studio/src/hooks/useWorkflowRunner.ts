@@ -6,8 +6,8 @@ import { useTabStore } from "@state/tabStore";
 import { useExecutionStore } from "@state/executionStore";
 import { useSettingsStore } from "@state/settingsStore";
 import { useWorkflowExecute } from "@api/hooks";
-import { previewAllTools } from "@api/execution";
-import { BackendError, clearBackendWorkflowCache } from "@api/backend";
+import { cancelRun, previewAllTools } from "@api/execution";
+import { BackendError, clearBackendWorkflowCache, isRunStopped } from "@api/backend";
 import { resolveWorkflowConnections } from "@api/connectionResolver";
 import { cacheAllPreviews, selectCacheablePreviews } from "@api/cache";
 
@@ -24,7 +24,18 @@ function nextPaint(): Promise<void> {
 }
 
 /**
- * Preview All, Run and cache actions for the active workflow.
+ * A fresh id for a run, so it can be stopped. crypto.randomUUID needs a
+ * secure context, which a browser build served over plain http lacks;
+ * getRandomValues works everywhere.
+ */
+export function newRunId(): string {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * Preview All, Run, Stop and cache actions for the active workflow.
  */
 export function useWorkflowRunner() {
   const workflowMeta = useWorkflowStore((s) => s.workflowMeta);
@@ -40,9 +51,14 @@ export function useWorkflowRunner() {
   const isExecuting = useExecutionStore((s) =>
     activeTabId ? s.executions[activeTabId]?.isExecuting ?? false : false
   );
+  const isStopping = useExecutionStore((s) =>
+    activeTabId ? s.executions[activeTabId]?.isStopping ?? false : false
+  );
   const startExecution = useExecutionStore((s) => s.startExecution);
   const finishExecution = useExecutionStore((s) => s.finishExecution);
   const failExecution = useExecutionStore((s) => s.failExecution);
+  const stopExecution = useExecutionStore((s) => s.stopExecution);
+  const setStopping = useExecutionStore((s) => s.setStopping);
   const addLog = useExecutionStore((s) => s.addLog);
   const clearLogs = useExecutionStore((s) => s.clearLogs);
 
@@ -124,8 +140,9 @@ export function useWorkflowRunner() {
         return;
       }
 
+      const runId = newRunId();
       clearLogs(executionTabId);
-      startExecution(executionTabId);
+      startExecution(executionTabId, runId);
 
       setBottomPaneOpen(true);
       setActiveBottomTab("logs");
@@ -145,7 +162,7 @@ export function useWorkflowRunner() {
       await execute(workflow, undefined, {
         tabId: executionTabId,
         workflowId: workflowMeta.workflowId,
-      });
+      }, runId);
 
       addLog(
         { level: "success", message: "Workflow execution completed successfully" },
@@ -155,6 +172,12 @@ export function useWorkflowRunner() {
       finishExecution({ tool_id: "", outputs: {} }, executionTabId);
       showNotification("Workflow executed successfully!", "success");
     } catch (error) {
+      if (isRunStopped(error)) {
+        addLog({ level: "info", message: "Run stopped" }, executionTabId);
+        stopExecution(executionTabId);
+        showNotification("Run stopped", "info");
+        return;
+      }
       const message = error instanceof Error ? error.message : "Unknown error";
       // The Server names the tool that caused the failure when it can tell.
       const namedToolId = error instanceof BackendError ? error.toolId : undefined;
@@ -184,16 +207,42 @@ export function useWorkflowRunner() {
     startExecution,
     finishExecution,
     failExecution,
+    stopExecution,
     addLog,
     clearLogs,
   ]);
 
+  const handleStopWorkflow = useCallback(async () => {
+    const tabId = activeTabId;
+    if (!tabId) return;
+    const execution = useExecutionStore.getState().executions[tabId];
+    if (!execution?.isExecuting || !execution.runId || execution.isStopping) return;
+
+    setStopping(true, tabId);
+    addLog({ level: "info", message: "Stopping the run" }, tabId);
+    try {
+      const stopped = await cancelRun(execution.runId);
+      if (!stopped && useExecutionStore.getState().executions[tabId]?.isExecuting) {
+        // The Server had no such run yet (it was still starting).
+        setStopping(false, tabId);
+        showNotification("The run could not be stopped yet. Try again.", "warning");
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unknown error";
+      setStopping(false, tabId);
+      addLog({ level: "error", message: `Could not stop the run: ${message}` }, tabId);
+      showNotification(`Could not stop the run: ${message}`, "error");
+    }
+  }, [activeTabId, setStopping, addLog, showNotification]);
+
   return {
     isPreviewLoading,
     isExecuting,
+    isStopping,
     bypassCache,
     handlePreviewWorkflow,
     handleClearCache,
     handleRunWorkflow,
+    handleStopWorkflow,
   };
 }
