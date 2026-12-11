@@ -77,6 +77,18 @@ class User(Base):
         "UserGroup", back_populates="user", cascade="all, delete-orphan"
     )
 
+    __table_args__ = (
+        # At most one Owner (migration 019). Registration decides who is the
+        # first user by counting rows, which two requests can do at once;
+        # this index refuses the second Owner.
+        Index(
+            "uq_users_single_owner",
+            "role",
+            unique=True,
+            postgresql_where=text("role = 'owner'"),
+        ),
+    )
+
 
 class Workflow(Base):
     """Stored workflow file"""
