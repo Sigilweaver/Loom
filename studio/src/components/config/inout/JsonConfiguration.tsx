@@ -108,10 +108,9 @@ export const JsonConfiguration: React.FC<JsonConfigurationProps> = ({
             /* NDJSON: Show mode selector */
             <>
               <div>
-                <label className="block mb-2 text-sm font-medium text-theme-text-primary">
-                  Reading Mode
-                </label>
                 <ConfigSelect
+                  label="Reading Mode"
+                  required
                   value={mode}
                   options={modeOptions}
                   onChange={(value) => handleModeChange(value as JSONMode)}

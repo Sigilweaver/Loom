@@ -92,10 +92,9 @@ export const IpcOutputConfiguration: React.FC<IpcOutputConfigurationProps> = ({
       <div className="p-4 border-b bg-theme-surface-elevated border-theme-border-primary">
         <div className="space-y-3">
           <div>
-            <label className="block mb-2 text-sm font-medium text-theme-text-primary">
-              Output Mode
-            </label>
             <ConfigSelect
+              label="Output Mode"
+              required
               value={mode}
               options={modeOptions}
               onChange={(value) => handleModeChange(value as IpcOutputMode)}
