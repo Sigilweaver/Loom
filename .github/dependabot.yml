@@ -61,6 +61,21 @@ updates:
           - "version-update:semver-minor"
     open-pull-requests-limit: 5
 
+  - package-ecosystem: "bun"
+    directory: "/docs"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    groups:
+      minor-and-patch:
+        update-types: ["minor", "patch"]
+    ignore:
+      # Docusaurus 3 supports TypeScript 5; keep the docs on 5.x.
+      - dependency-name: "typescript"
+        update-types:
+          - "version-update:semver-major"
+    open-pull-requests-limit: 5
+
   - package-ecosystem: "cargo"
     directory: "/studio/tauri"
     schedule:

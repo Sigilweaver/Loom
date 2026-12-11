@@ -57,6 +57,7 @@ and documentation checked against the code.
 
 ### Fixed
 
+- **Docs site dependencies** - The documentation site's lockfile moves to Docusaurus 3.10 within its ranges, and `overrides` lift css-what, serialize-javascript, tinypool, uuid and websocket-driver to fixed releases, clearing 184 audit findings (7 critical). These packages run only when building or previewing the docs. The docs keep the webpack bundler (`future.faster: false`), since Docusaurus 3.10's v4 flag would otherwise require `@docusaurus/faster`. Dependabot and the Audit workflow now cover `docs/`
 - **Hub ownership by account** - Workflows, schedules and executions belong to a user by id instead of by username (migration 012 backfills existing rows). Renaming a user no longer cuts them off from their own work, and a new account that reuses a deleted user's name no longer inherits their workflows, schedules or the identity scheduled runs execute as. Deleting a user switches off their schedules, and the scheduler switches off any schedule left without an owner. Users now see the scheduled runs of their own schedules
 - **Hub artifacts in Docker** - The production and development compose files mount a volume for execution artifacts and set `ARTIFACT_STORAGE_PATH` to it. Before, the path fell back to `./artifacts` on the Hub container's read-only root filesystem, so storing an execution's outputs failed
 - **opentelemetry-api CVE-2026-126360** - Server and Hub backend lockfiles move opentelemetry-api from 1.45.1 to 1.45.2 so the pip-audit checks pass

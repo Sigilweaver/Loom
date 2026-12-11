@@ -1,6 +1,6 @@
 # Dependency vulnerability audit for Loom.
 #
-# Runs pip-audit (server, hub/backend), bun audit (hub/frontend, studio),
+# Runs pip-audit (server, hub/backend), bun audit (hub/frontend, studio, docs),
 # and cargo-audit (studio/tauri) against their respective lockfiles on
 # every push/PR that touches them, plus a weekly schedule so advisories
 # published after the last dependency change are still caught.
@@ -19,6 +19,8 @@ on:
       - "hub/frontend/package.json"
       - "studio/bun.lock"
       - "studio/package.json"
+      - "docs/bun.lock"
+      - "docs/package.json"
       - "studio/tauri/Cargo.lock"
       - "studio/tauri/Cargo.toml"
       - ".github/workflows/audit.yml"
@@ -33,6 +35,8 @@ on:
       - "hub/frontend/package.json"
       - "studio/bun.lock"
       - "studio/package.json"
+      - "docs/bun.lock"
+      - "docs/package.json"
       - "studio/tauri/Cargo.lock"
       - "studio/tauri/Cargo.toml"
       - ".github/workflows/audit.yml"
@@ -96,6 +100,18 @@ jobs:
       # tooling (vite, vitest, typescript-eslint, tinyglobby).
       # Remove when picomatch > 4.0.7 ships; then run `bun update picomatch`.
       - run: cd studio && bun audit --audit-level=high --ignore=GHSA-fc5q-39xc-vjpf
+
+  bun-audit-docs:
+    name: bun audit (docs)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+      - run: cd docs && bun install --frozen-lockfile
+      # The docs site is static; these packages run only on build machines and
+      # in `docusaurus start`. Transitive advisories are fixed via "overrides"
+      # in docs/package.json. Ignore nothing that has a fix.
+      - run: cd docs && bun audit --audit-level=high
 
   cargo-audit:
     name: cargo audit (studio/tauri)
