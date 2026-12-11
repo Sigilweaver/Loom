@@ -103,7 +103,7 @@ Runners refresh their lease every 15 seconds. Recovery runs at startup and every
 | `WORKFLOW_STORAGE_PATH` | `./workflows`   | Where uploaded workflow files and revisions are stored     |
 | `ARTIFACT_STORAGE_PATH` | `./artifacts`   | Where execution outputs are stored                         |
 
-Both paths are relative to Hub's working directory unless you give an absolute path. In Docker, mount a volume for each one that you want to keep. The provided compose file mounts only the workflows directory.
+Both paths are relative to Hub's working directory unless you give an absolute path. In Docker the root filesystem is read-only, so both must be absolute paths on mounted volumes. The provided compose files set them to `/app/data/workflows` and `/app/data/artifacts` and mount a volume at each.
 
 ## Rate limiting
 

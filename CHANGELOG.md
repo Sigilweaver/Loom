@@ -57,6 +57,7 @@ and documentation checked against the code.
 
 ### Fixed
 
+- **Hub artifacts in Docker** - The production and development compose files mount a volume for execution artifacts and set `ARTIFACT_STORAGE_PATH` to it. Before, the path fell back to `./artifacts` on the Hub container's read-only root filesystem, so storing an execution's outputs failed
 - **opentelemetry-api CVE-2026-126360** - Server and Hub backend lockfiles move opentelemetry-api from 1.45.1 to 1.45.2 so the pip-audit checks pass
 - **Silent exceptions (Server)** - Best-effort fallbacks no longer discard the error: the database schema query and cache directory cleanup log it at debug level, and a failing cache eligibility check logs a warning; the tool config schema route returns 404 only for an unknown tool type (a registry bug now surfaces as a 500)
 - **Editing client connections** - Leaving the username blank when editing a connection keeps the stored username instead of clearing it

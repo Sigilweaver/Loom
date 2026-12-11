@@ -211,6 +211,7 @@ Run each Server with its own `HUB_SERVER_TOKEN`, `SERVER_NAME` and `PUBLIC_ENDPO
 | --------------------------- | --------------------------------- |
 | `sigilweaver_loom_postgres_data` | PostgreSQL data persistence       |
 | `sigilweaver_loom_hub_workflows` | Workflow storage                  |
+| `sigilweaver_loom_hub_artifacts` | Execution outputs (artifacts)     |
 | `sigilweaver_loom_server_data`   | Data files for server (read-only) |
 
 ## Health Checks

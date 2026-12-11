@@ -163,8 +163,9 @@ Servers that read database data use **database connections** instead. See [Hub C
 | ---------------------------------- | -------------------------------- |
 | `sigilweaver_loom_postgres_data`   | The Hub database                 |
 | `sigilweaver_loom_hub_workflows`   | Uploaded workflow files          |
+| `sigilweaver_loom_hub_artifacts`   | Execution outputs (artifacts)    |
 
-Back up both, plus your `.secrets/` directory. Execution artifacts are written to `ARTIFACT_STORAGE_PATH` (default `./artifacts` inside the container). Because the Hub container's root filesystem is read-only, point that variable at a mounted volume if you want to keep artifacts. See [Hub Configuration](./hub-configuration.md).
+Back up all three, plus your `.secrets/` directory. The compose file sets `ARTIFACT_STORAGE_PATH=/app/data/artifacts` to match the artifacts volume. If you run the Hub image some other way, point that variable at a writable mounted directory: the container's root filesystem is read-only. See [Hub Configuration](./hub-configuration.md).
 
 ## HTTPS with Caddy
 

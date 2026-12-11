@@ -63,6 +63,7 @@ services:
       ENVIRONMENT: development
       DATABASE_URL: postgresql+asyncpg://sigilweaver_loom:sigilweaver_loom@postgres:5432/sigilweaver_loom_hub
       WORKFLOW_STORAGE_PATH: /app/data/workflows
+      ARTIFACT_STORAGE_PATH: /app/data/artifacts
       STATIC_FILES_PATH: /app/static
       CORS_ORIGINS: '["http://localhost:25802","http://localhost:25803","http://localhost:25810"]'
       LOG_LEVEL: info
@@ -71,6 +72,7 @@ services:
       - "25802:25802"
     volumes:
       - hub_workflows:/app/data/workflows
+      - hub_artifacts:/app/data/artifacts
     healthcheck:
       test: [ "CMD", "curl", "-f", "http://localhost:25802/api/v1/health" ]
       interval: 10s
@@ -115,3 +117,5 @@ volumes:
     name: sigilweaver_loom_hub_dev_postgres_data
   hub_workflows:
     name: sigilweaver_loom_hub_dev_workflows
+  hub_artifacts:
+    name: sigilweaver_loom_hub_dev_artifacts

@@ -101,7 +101,7 @@ COPY --link hub/entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 
 # Create data directories (writable paths for read-only root filesystem)
-RUN mkdir -p /app/data/workflows /tmp \
+RUN mkdir -p /app/data/workflows /app/data/artifacts /tmp \
     && chown -R appuser:appuser /app /tmp
 
 # Switch to non-root user
