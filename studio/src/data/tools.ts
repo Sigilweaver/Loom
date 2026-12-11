@@ -12,6 +12,7 @@ import {
   Fingerprint,
   CornerRightDown,
   CornerLeftUp,
+  Scissors,
 } from 'lucide-react';
 import { SigilweaverIcon } from '../components/icons/SigilweaverIcon';
 import { CommonSockets, FilterSockets, JoinSockets, UnionSockets, UniqueSockets } from '../domain/workflow/constants/socketIds';
@@ -145,6 +146,27 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
       { id: UniqueSockets.OUTPUT_DUPLICATE, direction: 'output', type: 'D' }
     ],
     docsUrl: `${DOCS_BASE_URL}/tools/preparation/unique`,
+  },
+  {
+    type: 'SplitText',
+    name: 'Split Text',
+    icon: Scissors,
+    category: 'compute',
+    defaultConfig: {
+      column: '',
+      mode: 'columns',
+      delimiter: ',',
+      count: 2,
+      extra: 'drop',
+      keep_original: true,
+      trim: true,
+      skip_empty: false,
+    },
+    sockets: [
+      { id: CommonSockets.INPUT, direction: 'input' },
+      { id: CommonSockets.OUTPUT, direction: 'output' }
+    ],
+    docsUrl: `${DOCS_BASE_URL}/tools/preparation/split-text`,
   },
   
   // Combine Tools

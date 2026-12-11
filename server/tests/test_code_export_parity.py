@@ -37,6 +37,7 @@ _SOCKETS: dict[str, tuple[list[str], list[str]]] = {
     "Summarize": (["input"], ["output"]),
     "Union": (["input"], ["output"]),
     "Unique": (["input"], ["output-unique", "output-duplicate"]),
+    "SplitText": (["input"], ["output"]),
 }
 
 
@@ -185,6 +186,33 @@ async def test_unique_union_join_export_matches_engine(tmp_path: Path):
         _wire("un", "output", "out_u"),
     ]
     await _run_both(_workflow(tools, wires), tmp_path, ["union.csv"])
+
+
+@pytest.mark.asyncio
+async def test_split_text_export_matches_engine(tmp_path: Path):
+    """Name has commas and a title ending in "."; Cabin is space-separated and often null."""
+    tools = [
+        _csv_input("in1"),
+        _tool(
+            "cols",
+            "SplitText",
+            {"column": "Name", "delimiter": ",", "count": 2, "extra": "keep_in_last"},
+        ),
+        _tool("rows", "SplitText", {"column": "Cabin", "delimiter": " ", "mode": "rows"}),
+        _tool(
+            "drop",
+            "SplitText",
+            {"column": "Name_2", "delimiter": ".", "count": 2, "keep_original": False},
+        ),
+        _csv_output("out_s", tmp_path / "split.csv"),
+    ]
+    wires = [
+        _wire("in1", "output", "cols"),
+        _wire("cols", "output", "rows"),
+        _wire("rows", "output", "drop"),
+        _wire("drop", "output", "out_s"),
+    ]
+    await _run_both(_workflow(tools, wires), tmp_path, ["split.csv"])
 
 
 @pytest.mark.asyncio

@@ -297,6 +297,57 @@ const UNIQUE_SCHEMA: ToolConfigSchema = {
   },
 };
 
+const SPLIT_TEXT_SCHEMA: ToolConfigSchema = {
+  type: 'SplitText',
+  description:
+    'Split one text column by a literal delimiter, into numbered columns (<column>_1 .. <column>_N) or into one row per piece.',
+  fields: {
+    column: {
+      description: 'The column to split (non-text columns are split as text)',
+      type: 'string',
+      required: true,
+    },
+    mode: {
+      description: '"columns" makes count new columns <column>_1.._N; "rows" makes one row per piece and keeps the column name',
+      type: 'enum',
+      enum: ['columns', 'rows'] as const,
+      default: 'columns',
+    },
+    delimiter: {
+      description: 'Literal text to split on (not a regex), for example "," or " - "',
+      type: 'string',
+      default: ',',
+      required: true,
+    },
+    count: {
+      description: 'Columns mode: number of new columns, 1 to 100. Missing pieces are null',
+      type: 'number',
+      default: 2,
+    },
+    extra: {
+      description: 'Columns mode: pieces beyond count are dropped, or kept (unsplit) in the last column',
+      type: 'enum',
+      enum: ['drop', 'keep_in_last'] as const,
+      default: 'drop',
+    },
+    keep_original: {
+      description: 'Columns mode: keep the original column alongside the new ones',
+      type: 'boolean',
+      default: true,
+    },
+    trim: {
+      description: 'Strip leading and trailing whitespace from each piece',
+      type: 'boolean',
+      default: true,
+    },
+    skip_empty: {
+      description: 'Rows mode: drop empty pieces (a value with no pieces left stays one row with null)',
+      type: 'boolean',
+      default: false,
+    },
+  },
+};
+
 const UNION_SCHEMA: ToolConfigSchema = {
   type: 'Union',
   description: 'Combine multiple datasets vertically (stack rows). Accepts multiple inputs.',
@@ -447,6 +498,7 @@ const SCHEMAS: ToolConfigSchema[] = [
   FORMULA_SCHEMA,
   SAMPLE_SCHEMA,
   UNIQUE_SCHEMA,
+  SPLIT_TEXT_SCHEMA,
   UNION_SCHEMA,
   JOIN_SCHEMA,
   SUMMARIZE_SCHEMA,

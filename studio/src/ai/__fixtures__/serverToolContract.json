@@ -423,6 +423,62 @@
       "title": "SortToolConfig",
       "type": "object"
     },
+    "SplitText": {
+      "additionalProperties": true,
+      "description": "Typed config for Split Text. Defaults match Studio's defaultConfig.",
+      "properties": {
+        "column": {
+          "default": "",
+          "title": "Column",
+          "type": "string"
+        },
+        "count": {
+          "default": 2,
+          "title": "Count",
+          "type": "integer"
+        },
+        "delimiter": {
+          "default": ",",
+          "title": "Delimiter",
+          "type": "string"
+        },
+        "extra": {
+          "default": "drop",
+          "enum": [
+            "drop",
+            "keep_in_last"
+          ],
+          "title": "Extra",
+          "type": "string"
+        },
+        "keep_original": {
+          "default": true,
+          "title": "Keep Original",
+          "type": "boolean"
+        },
+        "mode": {
+          "default": "columns",
+          "enum": [
+            "columns",
+            "rows"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "skip_empty": {
+          "default": false,
+          "title": "Skip Empty",
+          "type": "boolean"
+        },
+        "trim": {
+          "default": true,
+          "title": "Trim",
+          "type": "boolean"
+        }
+      },
+      "title": "SplitTextToolConfig",
+      "type": "object"
+    },
     "Summarize": {
       "$defs": {
         "SummarizeAggregationConfig": {
@@ -579,6 +635,7 @@
     "Sample": [],
     "Select": [],
     "Sort": [],
+    "SplitText": [],
     "Summarize": [
       "actions"
     ],
@@ -704,6 +761,7 @@
     "Sample": false,
     "Select": false,
     "Sort": false,
+    "SplitText": false,
     "Summarize": false,
     "Union": false,
     "Unique": false,
@@ -719,6 +777,7 @@
     "Sample",
     "Select",
     "Sort",
+    "SplitText",
     "Summarize",
     "Union",
     "Unique",

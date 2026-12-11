@@ -151,6 +151,19 @@ class TestUnknownConfigKeys:
                 "Unpivot",
                 {"on": [], "index": [], "variableName": "variable", "valueName": "value"},
             ),
+            (
+                "SplitText",
+                {
+                    "column": "",
+                    "mode": "columns",
+                    "delimiter": ",",
+                    "count": 2,
+                    "extra": "drop",
+                    "keep_original": True,
+                    "trim": True,
+                    "skip_empty": False,
+                },
+            ),
         ],
     )
     def test_studio_default_configs_report_nothing(self, tool_type, config):

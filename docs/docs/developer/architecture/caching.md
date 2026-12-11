@@ -266,6 +266,7 @@ class InputTool(BaseTool):
 | Sample | Conditional | Conditional | Blocking for `LastN`, `Random`, `RandomPercent`, `FirstPercent` modes; streaming for `FirstN`, `EveryN` |
 | Union | `False` | `False` | Streaming-compatible |
 | Unpivot | `False` | `False` | Streaming-compatible |
+| SplitText | `False` | `False` | Streaming-compatible (rows mode uses `explode`) |
 
 ## Executor Integration
 

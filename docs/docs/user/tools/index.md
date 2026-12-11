@@ -6,7 +6,7 @@ sidebar_label: Overview
 
 # Tools Reference
 
-Loom has 13 tools. Each page lists the tool's sockets, options and examples.
+Loom has 14 tools. Each page lists the tool's sockets, options and examples.
 
 Studio's palette shows a short name for each tool. The name in parentheses is the tool's **type name**, which you will see in workflow files, exported code, the AI assistant and the API.
 
@@ -31,6 +31,7 @@ Clean and transform rows and columns.
 | [Calculate](./preparation/formula.md)               | `Formula` | Create or replace columns (50+ built-in operations)            |
 | [Sample](./preparation/sample.md)                   | `Sample`  | Take a subset of rows (first N, random and more)               |
 | [Unique](./preparation/unique.md)                   | `Unique`  | Split unique rows from duplicates                              |
+| [Split Text](./preparation/split-text.md)           | `SplitText` | Split a text column into columns or rows on a delimiter      |
 
 ## Reshape
 
@@ -64,6 +65,7 @@ Merge datasets.
 | Calculate a new column              | [Calculate](./preparation/formula.md)                       |
 | Take a sample                       | [Sample](./preparation/sample.md)                           |
 | Find or remove duplicates           | [Unique](./preparation/unique.md)                           |
+| Split text into columns or rows     | [Split Text](./preparation/split-text.md)                   |
 | Total, count or average by group    | [Aggregate](./aggregate/summarize.md)                       |
 | Turn long data into wide data       | [Pivot](./aggregate/pivot.md)                               |
 | Turn wide data into long data       | [Unpivot](./aggregate/unpivot.md)                           |
@@ -78,7 +80,7 @@ Every tool has sockets. Inputs are on the left and outputs are on the right. Som
 
 ### Blocking tools
 
-Sort, Join, Aggregate, Pivot and Unique show a warning triangle in Studio. Unpivot streams its input. Blocking operations must read all their input before they produce output. The Server caches these results. See [Performance and Caching](../interface/caching.md).
+Sort, Join, Aggregate, Pivot and Unique show a warning triangle in Studio. Unpivot and Split Text stream their input. Blocking operations must read all their input before they produce output. The Server caches these results. See [Performance and Caching](../interface/caching.md).
 
 ### Configuration
 

@@ -40,7 +40,7 @@ interface ToolDefinition {
   type: string;           // Must match Server tool type
   name: string;           // Display name in palette
   icon: LucideIcon;       // Lucide React icon component
-  category: ToolCategory; // "connect" | "compute" | "reshape" | "combine"
+  category: ToolCategory; // "connect" | "compute" | "reshape" | "combine" ("favorites" is palette-only)
   defaultConfig: ToolConfig;
   sockets: Socket[];
   docsUrl?: string;       // Link to documentation page
@@ -253,15 +253,16 @@ The `.swwf` workflow format includes these engine-related fields:
 | **Formula** | Add calculated column         | `input` -> `output`                         |
 | **Sample**  | Sample subset of rows         | `input` -> `output`                         |
 | **Unique**  | Deduplicate rows              | `input` -> `output-unique`, `output-duplicate` |
+| **SplitText** (Split Text) | Split a text column into columns or rows | `input` -> `output` |
 
-### Join
+### Combine
 
 | Type      | Description                        | Sockets                                                                     |
 | --------- | ---------------------------------- | --------------------------------------------------------------------------- |
 | **Union** | Combine multiple tables vertically | `input` (multiple) -> `output`                                               |
 | **Join**  | Join two tables on keys            | `input-left`, `input-right` -> `output-left`, `output-match`, `output-right` |
 
-### Aggregate
+### Reshape
 
 | Type          | Description                       | Sockets            |
 | ------------- | --------------------------------- | ------------------ |
@@ -418,18 +419,39 @@ Modes: `FirstN`, `LastN`, `EveryN`, `Random`, `RandomPercent` and `FirstPercent`
 
 Modes: `First` (the first occurrence is unique) and `Strict` (only values that appear exactly once are unique). Duplicates go to the `output-duplicate` socket.
 
+### SplitText
+
+```json
+{
+  "column": "full_name",
+  "mode": "columns",
+  "delimiter": " ",
+  "count": 2,
+  "extra": "keep_in_last",
+  "keep_original": true,
+  "trim": true,
+  "skip_empty": false
+}
+```
+
+Modes: `columns` adds `count` (1 to 100) String columns `<column>_1` to `<column>_N` after the column (in its place when `keep_original` is false); missing pieces are null, and `extra` is `drop` or `keep_in_last` for pieces past N. `rows` makes one row per piece, keeps the column name and repeats the other columns; `skip_empty` drops empty pieces. The delimiter is literal text, never a regex. Defaults are the values shown, except `column` (`""`, required). A generated name that already exists in the input is an error from `get_output_schema` and `execute`. Rows mode is limited by `SAFETY_MAX_SPLIT_ROWS`.
+
 ---
 
 ## Adding a New Tool
 
 See [Adding Tools](../contributing/adding-tools) for a complete guide. The key steps:
 
-1. Add `ToolDefinition` to `studio/src/data/tools.ts`
-2. Create config panel component in `studio/src/components/config/`
-3. Create implementation in `server/app/domain/tools/implementations/`
-4. Register with `@register_tool("YourTool")` decorator
-5. Export it from `implementations/__init__.py` and import it in `server/app/domain/tools/register.py`
-6. Add tests
+1. Add `ToolDefinition` to `studio/src/data/tools.ts` (and its icon to the `lucide-react` mock in `studio/src/test-setup.ts`)
+2. Create config panel component in `studio/src/components/config/` and register it in `studio/src/data/toolConfigComponents.tsx`
+3. Add the AI schema (`toolConfigSchemas.ts`), prompt example (`ai/prompts/toolReference.ts`), validation rule (`workflowValidation.ts`) and comment (`commentGenerator.ts`)
+4. Create implementation in `server/app/domain/tools/implementations/` with a config model
+5. Register with `@register_tool("YourTool")` decorator
+6. Export it from `implementations/__init__.py` and import it in `server/app/domain/tools/register.py`
+7. Add tests and regenerate `studio/src/ai/__fixtures__/serverToolContract.json`
+8. Document it under `docs/docs/user/tools/`
+
+The guide's [file checklist](../contributing/adding-tools#file-checklist) lists every file.
 
 ---
 

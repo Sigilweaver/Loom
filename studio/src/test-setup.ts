@@ -262,7 +262,7 @@ vi.mock('lucide-react', () => {
     'FileInput', 'FileOutput', 'FileDown', 'Filter', 'CheckSquare', 'ArrowUpDown',
     'Calculator', 'Layers', 'Link', 'Sigma', 'Star', 'ArrowRightLeft',
     'Wrench', 'BarChart3', 'Settings', 'FlaskRound', 'AlertTriangle',
-    'Fingerprint', 'CornerRightDown', 'CornerLeftUp', 'ChevronDown',
+    'Fingerprint', 'CornerRightDown', 'CornerLeftUp', 'Scissors', 'ChevronDown',
     'ChevronRight', 'ChevronUp', 'LayoutGrid', 'X', 'Check', 'Minus', 'Circle',
     'Trash2', 'Plus', 'Loader2', 'MessageSquare', 'Copy', 'GripVertical',
     'AlertCircle', 'CheckCircle2', 'ShieldCheck', 'Database', 'Pencil', 'Info'

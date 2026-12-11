@@ -8,14 +8,17 @@ Adding a new tool is the most common contribution to Sigilweaver Loom. This guid
 
 ## Overview
 
-A tool requires changes in two places:
+A tool requires changes in two places, plus its documentation:
 
 | Location | What | Why |
 |----------|------|-----|
 | Server | `BaseTool` implementation | Actual data transformation |
 | Studio | Tool definition + config panel | UI and user configuration |
+| Docs | Tool reference page | User documentation |
 
 The `type` string must match exactly between them. If Server has `@register_tool("MyTool")`, Studio needs `type: 'MyTool'`.
+
+Several tests check that the two sides agree (the tool contract snapshot, the Studio schema drift tests and the code export parity tests), so a tool that is only half added fails the test suite. The [file checklist](#file-checklist) at the end lists every file a new tool touches.
 
 ## Step 1: Server Implementation
 
@@ -27,9 +30,19 @@ Create a new file in `server/app/domain/tools/implementations/`:
 from typing import Any
 import polars as pl
 
+from pydantic import BaseModel, ConfigDict
+
 from app.domain.tools.base import BaseTool
 from app.domain.tools.registry import register_tool
 from app.domain.models.common import DataSchema
+
+
+class MyToolConfig(BaseModel):
+    """Typed config. Defaults must match Studio's defaultConfig."""
+
+    model_config = ConfigDict(extra="allow")
+
+    min_age: int = 0
 
 
 @register_tool("MyTool")
@@ -38,6 +51,10 @@ class MyTool(BaseTool):
     
     # engine defaults to "core/polars" from BaseTool.
     # Override for non-Polars tools: engine = "contrib/dbt"
+
+    @classmethod
+    def config_model(cls) -> type[MyToolConfig]:
+        return MyToolConfig
 
     async def execute(
         self,
@@ -91,6 +108,15 @@ tool:
 If Studio stores editor state in your tool's config, list those keys in
 `editor_state_keys` so they are not reported.
 
+Every tool should declare a config model. The model is published at
+`GET /api/workflow/tool/{type}/schema`, and the Studio contract snapshot (see
+[Write Tests](#step-3-write-tests)) is built from it.
+
+Studio only saves config keys whose value differs from the default (the `_emit`
+map), so a key the user never changed is missing from the saved workflow. The
+Server's defaults, in the config model and wherever `execute()` reads
+`config.get(key, default)`, must therefore match Studio's `defaultConfig`.
+
 ### Register the Tool
 
 Add an import to `server/app/domain/tools/implementations/__init__.py`:
@@ -99,7 +125,12 @@ Add an import to `server/app/domain/tools/implementations/__init__.py`:
 from app.domain.tools.implementations.my_tool import MyTool
 ```
 
-And add it to the `__all__` list in the same file. The import triggers the `@register_tool` decorator, adding it to the registry.
+And add it to the `__all__` list in the same file. Import it in `server/app/domain/tools/register.py` as well and add it to that file's `__all__`. The import triggers the `@register_tool` decorator, adding it to the registry.
+
+### Code Generation and Safety
+
+- **Code export.** Override `to_python_code()` so exported workflows contain real code instead of a `# TODO` comment. Tools that can do it put the Polars logic in an operation class in `server/app/domain/tools/expr_builder.py` with `execute()` and `to_code()`, and call it from both `execute()` and `to_python_code()`, so the engine and the export cannot drift.
+- **Output size.** A tool that can multiply rows or columns (Pivot, cross Join, Unpivot, Split Text in rows mode) checks the output size first with a function in `server/app/domain/execution/safety.py`, backed by a `safety_max_*` setting in `server/app/config.py`. Document a new setting in `docs/docs/admin/server-configuration.md` and `server/README.md`.
 
 ### Key Server Rules
 
@@ -113,7 +144,7 @@ And add it to the `__all__` list in the same file. The import triggers the `@reg
 
 ## Step 2: Studio Definition
 
-Add the tool to `studio/src/data/tools.ts`:
+Add the tool to `studio/src/data/tools.ts`. Add its icon to the `lucide-react` mock list in `studio/src/test-setup.ts` too, or every test that imports the tool list fails:
 
 ```typescript
 import { Wrench } from 'lucide-react';
@@ -124,7 +155,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
     type: 'MyTool',           // Must match @register_tool("MyTool")
     name: 'My Tool',          // Display name in UI
     icon: Wrench,             // Lucide icon component
-    category: 'preparation',  // inout | preparation | join | aggregate
+    category: 'compute',      // connect | compute | reshape | combine
     defaultConfig: {
       min_age: 0,
     },
@@ -132,9 +163,12 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
       { id: 'input', direction: 'input' },
       { id: 'output', direction: 'output' },
     ],
+    docsUrl: `${DOCS_BASE_URL}/tools/preparation/my-tool`,
   },
 ];
 ```
+
+The palette categories are `connect`, `compute`, `reshape` and `combine`. Config panel folders and documentation folders still use the older names: `prepare/` (docs `preparation/`) holds Compute tools, `aggregate/` holds Reshape tools, `join/` holds Combine tools and `inout/` (docs `input-output/`) holds Connect tools.
 
 ### Create a Config Panel
 
@@ -143,7 +177,7 @@ If your tool needs custom configuration UI, create a config panel in the appropr
 ```typescript
 // studio/src/components/config/prepare/MyToolConfiguration.tsx
 
-import { useToolConfiguration } from '@/hooks/useToolConfiguration';
+import { useToolConfiguration } from '@hooks/useToolConfiguration';
 import { CommonSockets } from '@domain/workflow/constants/socketIds';
 
 interface Props {
@@ -186,18 +220,31 @@ export function MyToolConfiguration({ toolId, config, onChange, tools, wires, wo
 Then register it in `studio/src/data/toolConfigComponents.tsx`:
 
 ```typescript
-import { MyToolConfiguration } from '@/components/config/prepare/MyToolConfiguration';
+import { MyToolConfiguration } from '@components/config/prepare/MyToolConfiguration';
 
 // Add to the TOOL_CONFIG_REGISTRY:
 export const TOOL_CONFIG_REGISTRY: Record<string, ToolConfigEntry> = {
   // ... existing entries
-  MyTool: { component: MyToolConfiguration },
+  MyTool: { component: MyToolConfiguration, needsWorkflowContext: true },
 };
 ```
 
+Set `needsWorkflowContext: false` for panels that take only `config` and `onChange` (they cannot read upstream columns).
+
+Build the panel from the primitives in `studio/src/components/primitives` (`ConfigSelect`, `ConfigText`, `ConfigNumber`, `ConfigBoolean` and others). Each calls `onChange(value, emitPatch)`; merge `emitPatch` into the config's `_emit` map so the changed key is saved.
+
+### Register Everywhere Else in Studio
+
+| File | What to add |
+|------|-------------|
+| `studio/src/data/toolConfigSchemas.ts` | A `ToolConfigSchema` for the AI assistant and add it to `SCHEMAS`. Keys and enum values must exist in the Server config model. |
+| `studio/src/ai/prompts/toolReference.ts` | An entry in `TOOL_CONFIG_EXAMPLES` so the assistant's system prompt shows an example config |
+| `studio/src/domain/workflow/services/workflowValidation.ts` | A `CONFIG_RULES` entry for required settings (shown by Validate) |
+| `studio/src/domain/workflow/services/commentGenerator.ts` | A case that generates the tool's canvas comment from its config |
+
 ### Simple Tools
 
-For tools with simple config (just a text input or toggle), you may not need a custom panel. The generic config panel can handle basic fields.
+Every tool type needs an entry in `TOOL_CONFIG_REGISTRY`, but a simple tool's panel can be small: Union's is a single `ConfigSelect`.
 
 ## Step 3: Write Tests
 
@@ -209,6 +256,7 @@ Create `server/tests/test_my_tool.py`:
 import pytest
 import polars as pl
 
+from app.domain.models.common import ColumnSchema, DataSchema, PolarsDataType
 from app.domain.tools.implementations.my_tool import MyTool
 
 
@@ -235,8 +283,8 @@ async def test_my_tool_filters_correctly(sample_df):
 async def test_my_tool_schema_passthrough(sample_df):
     tool = MyTool()
     input_schema = DataSchema(columns=[
-        ColumnInfo(name="name", dtype="String", nullable=True),
-        ColumnInfo(name="age", dtype="Int64", nullable=False),
+        ColumnSchema(name="name", dtype=PolarsDataType.STRING, nullable=True),
+        ColumnSchema(name="age", dtype=PolarsDataType.INT64, nullable=False),
     ])
     
     result = await tool.get_output_schema(
@@ -254,6 +302,20 @@ async def test_my_tool_validates_config():
     assert len(errors) == 1
     assert "negative" in errors[0]
 ```
+
+Also add the tool to the existing cross-tool tests:
+
+- `tests/test_tool_config_schema.py`: the tool and its main config key in `test_tool_schema_exposes_key_property`
+- `tests/test_tool_config_validation.py`: Studio's `defaultConfig` in `test_studio_default_configs_report_nothing`
+- `tests/test_code_export_parity.py`: the tool's sockets in `_SOCKETS` and a test that runs it through the engine and the exported script
+
+Then regenerate the Server contract snapshot that Studio's AI drift tests read:
+
+```bash
+cd server && UPDATE_TOOL_CONTRACT=1 uv run pytest tests/test_ai_tool_contract.py
+```
+
+This rewrites `studio/src/ai/__fixtures__/serverToolContract.json`. Commit it with the tool.
 
 ### Studio Tests
 
@@ -357,7 +419,7 @@ async def get_output_schema(self, config, input_schemas):
     schema = input_schemas["input"]
     # Add a new column
     new_columns = schema.columns + [
-        ColumnInfo(name="new_col", dtype="Float64", nullable=True)
+        ColumnSchema(name="new_col", dtype=PolarsDataType.FLOAT64, nullable=True)
     ]
     return {"output": DataSchema(columns=new_columns)}
 ```
@@ -366,14 +428,45 @@ async def get_output_schema(self, config, input_schemas):
 
 Before submitting a PR for a new tool:
 
-- [ ] Backend implementation with `@register_tool`
-- [ ] Registered in `__init__.py`
-- [ ] Frontend definition in `tools.ts`
-- [ ] Config panel (if needed)
-- [ ] Server tests
-- [ ] Studio tests (if config panel)
+- [ ] Backend implementation with `@register_tool` and a config model
+- [ ] Registered in `implementations/__init__.py` and `register.py`
+- [ ] `to_python_code()`, and a safety check if the tool can multiply rows or columns
+- [ ] Frontend definition in `tools.ts`, icon in the `test-setup.ts` mock
+- [ ] Config panel and its `toolConfigComponents.tsx` entry
+- [ ] `toolConfigSchemas.ts`, `toolReference.ts`, `workflowValidation.ts`, `commentGenerator.ts`
+- [ ] Server tests, cross-tool test entries and the regenerated contract snapshot
+- [ ] Studio tests for the panel, validation and comment
+- [ ] User docs page, sidebar and tool lists
+- [ ] `CHANGELOG.md` entry
 - [ ] Manual testing via UI
 - [ ] All existing tests still pass
+
+### File Checklist
+
+The files a typical one-in, one-out tool touches, as for Split Text (`SplitText`):
+
+| Area | File |
+|------|------|
+| Server | `server/app/domain/tools/implementations/<tool>.py` (new) |
+| Server | `server/app/domain/tools/implementations/__init__.py` |
+| Server | `server/app/domain/tools/register.py` |
+| Server | `server/app/domain/tools/expr_builder.py` (shared operation for execute and code export) |
+| Server | `server/app/domain/execution/safety.py` and `server/app/config.py` (only for a new size limit) |
+| Server tests | `server/tests/test_<tool>.py` (new), `test_tool_config_schema.py`, `test_tool_config_validation.py`, `test_code_export_parity.py`, `test_safety.py` (if a limit was added) |
+| Contract | `studio/src/ai/__fixtures__/serverToolContract.json` (regenerated) |
+| Studio | `studio/src/data/tools.ts` |
+| Studio | `studio/src/test-setup.ts` (icon in the `lucide-react` mock) |
+| Studio | `studio/src/data/toolConfigSchemas.ts` |
+| Studio | `studio/src/data/toolConfigComponents.tsx` |
+| Studio | `studio/src/components/config/<folder>/<Tool>Configuration.tsx` (new) |
+| Studio | `studio/src/domain/workflow/services/workflowValidation.ts` |
+| Studio | `studio/src/domain/workflow/services/commentGenerator.ts` |
+| Studio | `studio/src/ai/prompts/toolReference.ts` |
+| Studio tests | `studio/src/components/config/<folder>/__tests__/<Tool>Configuration.test.tsx` (new), `workflowValidation.test.ts`, `commentGenerator.test.ts` |
+| Docs | `docs/docs/user/tools/<folder>/<tool>.md` (new) and `docs/sidebars.ts` |
+| Docs | Tool lists in `docs/docs/user/tools/index.md`, `user/concepts.md`, `user/interface/tool-palette.md`, `user/interface/wiring.md`, `user/interface/configuration-panel.md`, `user/interface/caching.md`, `developer/architecture/caching.md`, `developer/architecture/frontend.md`, `developer/reference/tool-registry.md` |
+| Docs | `docs/docs/admin/server-configuration.md` and `server/README.md` (only for a new size limit) |
+| Changelog | `CHANGELOG.md` |
 
 ---
 

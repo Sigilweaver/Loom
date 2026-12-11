@@ -32,6 +32,8 @@ export function generateComment(toolType: string, config: ToolConfig): string {
       return generateSampleComment(config);
     case "Unique":
       return generateUniqueComment(config);
+    case "SplitText":
+      return generateSplitTextComment(config);
     case "Union":
       return generateUnionComment(config);
     case "Join":
@@ -233,6 +235,20 @@ function generateUniqueComment(config: ToolConfig): string {
     return `by ${colNames[0]}`;
   }
   return `by ${colNames.length} columns`;
+}
+
+function generateSplitTextComment(config: ToolConfig): string {
+  const column = safeString(config.column);
+  if (!column) return "";
+
+  const delimiter = typeof config.delimiter === "string" ? config.delimiter : ",";
+  const shown = delimiter === "\t" ? "tab" : delimiter.trim() === "" ? "space" : `"${delimiter}"`;
+
+  if (config.mode === "rows") {
+    return `Split ${column} on ${shown} into rows`;
+  }
+  const count = typeof config.count === "number" ? config.count : 2;
+  return `Split ${column} on ${shown} into ${count} column${count === 1 ? "" : "s"}`;
 }
 
 function generateUnionComment(config: ToolConfig): string {

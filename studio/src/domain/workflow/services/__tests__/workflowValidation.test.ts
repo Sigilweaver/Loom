@@ -193,6 +193,53 @@ describe('validateWorkflow', () => {
         'Choose at least one column to unpivot.',
       ]);
     });
+
+    describe('Split Text', () => {
+      const split = (config: ToolConfig) => messages(run(makeTool('s', 'SplitText', config)));
+      const studioDefault: ToolConfig = {
+        column: '',
+        mode: 'columns',
+        delimiter: ',',
+        count: 2,
+        extra: 'drop',
+        keep_original: true,
+        trim: true,
+        skip_empty: false,
+      };
+
+      it('requires a column', () => {
+        expect(split(studioDefault)).toEqual(['Choose the column to split.']);
+        expect(split({ ...studioDefault, column: '   ' })).toEqual(['Choose the column to split.']);
+      });
+
+      it('requires a non-empty delimiter but accepts a space', () => {
+        expect(split({ ...studioDefault, column: 'a', delimiter: '' })).toEqual([
+          'Enter a delimiter to split on.',
+        ]);
+        expect(split({ ...studioDefault, column: 'a', delimiter: ' ' })).toEqual([]);
+      });
+
+      it('uses the default delimiter and count when they are not saved', () => {
+        expect(split({ column: 'a' })).toEqual([]);
+      });
+
+      it('requires 1 to 100 columns in columns mode', () => {
+        const countError = ['Choose between 1 and 100 new columns.'];
+        expect(split({ ...studioDefault, column: 'a', count: 0 })).toEqual(countError);
+        expect(split({ ...studioDefault, column: 'a', count: 101 })).toEqual(countError);
+        expect(split({ ...studioDefault, column: 'a', count: 2.5 })).toEqual(countError);
+        expect(split({ ...studioDefault, column: 'a', count: 1 })).toEqual([]);
+        expect(split({ ...studioDefault, column: 'a', count: 100 })).toEqual([]);
+      });
+
+      it('ignores the count in rows mode', () => {
+        expect(split({ ...studioDefault, column: 'a', mode: 'rows', count: 0 })).toEqual([]);
+      });
+
+      it('reports every missing setting at once', () => {
+        expect(split({ ...studioDefault, delimiter: '', count: 500 })).toHaveLength(3);
+      });
+    });
   });
 
   it('warns when concatenate has fewer than two inputs', () => {
