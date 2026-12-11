@@ -65,6 +65,8 @@ Credentials travel from Hub to the Server. They do not go to Studio or to the us
 | Finding valid usernames by timing     | A login for an unknown username spends the same password-hashing time as a wrong password. |
 | A forged or replayed single sign-on answer | Hub checks the provider's signature on the ID token with its published keys, and the token's issuer, audience, expiry and a one-time nonce. A `state` value in a signed cookie ties the answer to the browser that started the sign-in, and PKCE ties the code to Hub. |
 | Taking over an account by name at the provider | Provider accounts are linked by issuer and subject, never by username. A provider user whose name is already taken in Hub is refused. |
+| Another site framing Hub to trick clicks, or a browser running a file as a different type | Every Hub response forbids framing (`X-Frame-Options: DENY` and `frame-ancestors 'none'`), turns off content-type guessing (`nosniff`), and sends only the origin in the `Referer` header to other sites. A header a route sets itself is kept. |
+| API answers kept on a shared computer or proxy | Every `/api/` answer carries `Cache-Control: no-store` unless the route sets its own. |
 | A leaked API token                    | Tokens expire after at most a year, can be read-only, and are stored only as hashes. A token cannot change its user's password or create more tokens, and its user can revoke it at once. |
 
 Tokens are held in memory by default, so a Hub restart invalidates every token that is in flight. That fails safe. See [Hub Open Beta](./hub-beta.md).
@@ -72,7 +74,7 @@ Tokens are held in memory by default, so a Hub restart invalidates every token t
 ## What you still have to do
 
 - **Trust your Servers.** A Server receives plaintext credentials while it works, and it executes workflows. Anyone with shell access to a Server host can read what the Server process can read. Run Servers on hosts you control.
-- **Use HTTPS.** Without TLS, session tokens, Server tokens and passwords cross the network in clear text. See [HTTPS with Caddy](./deployment.md#https-with-caddy).
+- **Use HTTPS.** Without TLS, session tokens, Server tokens and passwords cross the network in clear text. See [HTTPS with Caddy](./deployment.md#https-with-caddy). Hub does not send `Strict-Transport-Security` itself, since it may be reached over plain HTTP on a private network. The Caddy setup adds it; if you use your own proxy, add it there.
 - **Protect the Owner account.** The first registration on a fresh Hub becomes the Owner. Register it before anyone else can reach Hub. The database allows only one Owner, so if two first registrations arrive at once, one is refused. If yours is refused and you did not send the other, someone else holds the Owner account: start again with a new database.
 - **Use read-only database logins.** Loom rejects queries that contain write or DDL keywords, but that is a filter, not a substitute for database permissions.
 - **Set file access deliberately.** See [file access](#file-access).

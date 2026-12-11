@@ -31,6 +31,7 @@ from app.domain.executions.dispatcher import get_dispatcher
 from app.domain.schedules.scheduler import get_scheduler
 from app.domain.servers.health_poller import health_poller
 from app.middleware.rate_limit import limiter
+from app.middleware.security_headers import SecurityHeadersMiddleware
 
 
 class JsonFormatter(logging.Formatter):
@@ -277,6 +278,10 @@ async def _handle_rate_limit_exceeded(request: Request, exc: Exception) -> Respo
 
 application.add_exception_handler(RateLimitExceeded, _handle_rate_limit_exceeded)
 application.add_middleware(SlowAPIMiddleware)
+
+# Added last, so it is the outermost middleware and also covers CORS answers,
+# rate-limit refusals and error responses.
+application.add_middleware(SecurityHeadersMiddleware)
 
 
 async def _handle_http_exception(request: Request, exc: Exception) -> Response:
