@@ -66,6 +66,7 @@ and documentation checked against the code.
 
 ### Fixed
 
+- **Hub registration secret in Docker and the examples** - The Docker entrypoint now stops at once with a clear message when `SERVER_REGISTRATION_SECRET` is empty, instead of warning that registration is open and then failing in Hub. `hub/backend/.env.example` no longer says an empty secret leaves registration open, and the sample `CONNECTION_ENCRYPTION_KEY` in `docker/.env.example` is now a valid Fernet key
 - **Hub has one Owner** - Two first registrations on a fresh Hub at the same moment could both become Owner. The database now allows one Owner (migration 019), and the second request is refused with `409` and leaves no account behind. An upgrade stops and names the accounts if a Hub already has more than one Owner
 - **Desktop first render** - Studio no longer waits for the OS keyring check before it draws the window. The check runs once per launch in the background, and client connection features wait for its answer instead. On Linux without a Secret Service that check can take many seconds
 - **`dev.py --studio-tauri` starts a Server** - The desktop app needs a Server to talk to, so `--studio-tauri` now starts one, as running with no flags does. The usage examples no longer say that no flags starts Studio alone

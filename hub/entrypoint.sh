@@ -127,11 +127,7 @@ echo "Validating configuration..."
 validate_required_env "DATABASE_URL"
 validate_required_env "SESSION_SECRET"
 validate_required_env "CONNECTION_ENCRYPTION_KEY"
-
-# Warn if server registration is open
-if [ -z "$SERVER_REGISTRATION_SECRET" ]; then
-    echo "WARNING: SERVER_REGISTRATION_SECRET not set - server registration is open" >&2
-fi
+validate_required_env "SERVER_REGISTRATION_SECRET"
 
 echo "Configuration validated."
 
