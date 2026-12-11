@@ -1,6 +1,8 @@
-"""The migrated schema matches the models, and migrations 011 and 013 behave."""
+"""The migrated schema matches the models, and individual migrations behave."""
 
 import asyncio
+import hashlib
+import json
 import os
 import subprocess
 import sys
@@ -15,7 +17,8 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
-from app.db.models import Base
+from app.db.models import Base, Server
+from app.domain.servers.auth_tokens import server_auth_token, server_token_matches
 from tests.conftest import _DB_URL_PREFIX, admin_engine
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -29,12 +32,14 @@ async def scratch_db():
     url = f"{_DB_URL_PREFIX}/{name}"
     engine = create_async_engine(url, poolclass=NullPool)
 
-    async def alembic(*args: str) -> subprocess.CompletedProcess[str]:
+    async def alembic(
+        *args: str, env: dict[str, str] | None = None
+    ) -> subprocess.CompletedProcess[str]:
         return await asyncio.to_thread(
             subprocess.run,
             [sys.executable, "-m", "alembic", *args],
             cwd=BACKEND_DIR,
-            env={**os.environ, "DATABASE_URL": url},
+            env={**os.environ, "DATABASE_URL": url, **(env or {})},
             capture_output=True,
             text=True,
         )
@@ -284,3 +289,83 @@ async def test_017_adds_a_unique_oidc_subject(scratch_db):
     )
     async with engine.connect() as conn:
         assert (await conn.execute(column_query)).scalar() is None
+
+
+async def _insert_legacy_servers(engine) -> None:
+    async with engine.begin() as conn:
+        for name, token in [("tokened", "legacy-plain-token"), ("none", None), ("empty", "")]:
+            await conn.execute(
+                text(
+                    "INSERT INTO servers (id, name, endpoint_url, auth_token, status, "
+                    "created_at, created_by) VALUES (gen_random_uuid(), :name, "
+                    "'http://s.invalid', :token, 'unknown', now(), 'test')"
+                ),
+                {"name": name, "token": token},
+            )
+
+
+async def test_018_hashes_and_encrypts_existing_server_tokens(scratch_db):
+    engine, alembic = scratch_db
+    assert (await alembic("upgrade", "017")).returncode == 0
+    await _insert_legacy_servers(engine)
+
+    result = await alembic("upgrade", "018")
+    assert result.returncode == 0, result.stderr
+    async with engine.connect() as conn:
+        rows = {
+            r["name"]: r
+            for r in (
+                json.loads(row)
+                for row in (
+                    await conn.execute(text("SELECT row_to_json(s)::text FROM servers s"))
+                ).scalars()
+            )
+        }
+    assert "legacy-plain-token" not in json.dumps(rows)
+    assert "auth_token" not in rows["tokened"]
+    tokened = rows["tokened"]
+    assert tokened["auth_token_hash"] == hashlib.sha256(b"legacy-plain-token").hexdigest()
+    # The converted row works with Hub's own code: it recognises the Server
+    # by its token and can present the token to it.
+    server = Server(
+        name="tokened",
+        auth_token_hash=tokened["auth_token_hash"],
+        auth_token_encrypted=tokened["auth_token_encrypted"],
+    )
+    assert server_token_matches(server, "legacy-plain-token")
+    assert not server_token_matches(server, "legacy-plain-tokem")
+    assert server_auth_token(server) == "legacy-plain-token"
+    for name in ("none", "empty"):
+        assert rows[name]["auth_token_hash"] is None
+        assert rows[name]["auth_token_encrypted"] is None
+
+    # The downgrade decrypts the tokens back for 017's code.
+    assert (await alembic("downgrade", "017")).returncode == 0
+    async with engine.connect() as conn:
+        restored = dict(
+            (await conn.execute(text("SELECT name, auth_token FROM servers"))).tuples().all()
+        )
+    assert restored == {"tokened": "legacy-plain-token", "none": None, "empty": None}
+
+
+async def test_018_refuses_to_drop_tokens_without_the_key(scratch_db):
+    engine, alembic = scratch_db
+    assert (await alembic("upgrade", "017")).returncode == 0
+    await _insert_legacy_servers(engine)
+
+    result = await alembic("upgrade", "018", env={"CONNECTION_ENCRYPTION_KEY": ""})
+    assert result.returncode != 0
+    assert "needs CONNECTION_ENCRYPTION_KEY" in result.stderr
+    async with engine.connect() as conn:
+        version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar()
+        token = (
+            await conn.execute(text("SELECT auth_token FROM servers WHERE name = 'tokened'"))
+        ).scalar()
+    assert version == "017"
+    assert token == "legacy-plain-token"
+
+
+async def test_018_runs_without_the_key_when_no_server_has_a_token(scratch_db):
+    _, alembic = scratch_db
+    result = await alembic("upgrade", "018", env={"CONNECTION_ENCRYPTION_KEY": ""})
+    assert result.returncode == 0, result.stderr

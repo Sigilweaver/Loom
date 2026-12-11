@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.db.database import async_session_maker
 from app.db.models import Server
+from app.domain.servers.auth_tokens import server_auth_token
 from app.domain.servers.client import HealthResponse, ServerClient, ServerError
 
 logger = logging.getLogger(__name__)
@@ -116,7 +117,7 @@ class HealthPoller:
             )
             return
 
-        client = ServerClient(server.endpoint_url, server.auth_token)
+        client = ServerClient(server.endpoint_url, server_auth_token(server))
         result = await client.health()
         # Refresh "now" after the network round-trip so backoff math uses
         # the time the response actually came back.

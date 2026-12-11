@@ -69,6 +69,35 @@ class DuplicateConnectionError(ConnectionStoreError):
     pass
 
 
+def connection_fernet(encryption_key: str | None = None) -> Fernet:
+    """The Fernet cipher for secrets Hub keeps encrypted at rest.
+
+    Connection credentials and Server auth tokens are both encrypted with
+    CONNECTION_ENCRYPTION_KEY.
+
+    Args:
+        encryption_key: Fernet key. Uses settings if None.
+
+    Raises:
+        EncryptionKeyError: If no valid encryption key is available.
+    """
+    key = encryption_key or settings.connection_encryption_key
+
+    if not key:
+        raise EncryptionKeyError(
+            "CONNECTION_ENCRYPTION_KEY not configured. "
+            "Generate with: Fernet.generate_key().decode()"
+        )
+
+    try:
+        return Fernet(key.encode())
+    except Exception as e:
+        raise EncryptionKeyError(
+            f"Invalid CONNECTION_ENCRYPTION_KEY format: {e}. "
+            "Must be a valid Fernet key (32 url-safe base64-encoded bytes)."
+        )
+
+
 class ConnectionStore:
     """Encrypted credential store for Hub-managed database connections.
 
@@ -89,21 +118,7 @@ class ConnectionStore:
             EncryptionKeyError: If no valid encryption key is available.
         """
         self.db = db
-        key = encryption_key or settings.connection_encryption_key
-
-        if not key:
-            raise EncryptionKeyError(
-                "CONNECTION_ENCRYPTION_KEY not configured. "
-                "Generate with: Fernet.generate_key().decode()"
-            )
-
-        try:
-            self.fernet = Fernet(key.encode())
-        except Exception as e:
-            raise EncryptionKeyError(
-                f"Invalid CONNECTION_ENCRYPTION_KEY format: {e}. "
-                "Must be a valid Fernet key (32 url-safe base64-encoded bytes)."
-            )
+        self.fernet = connection_fernet(encryption_key)
 
     def _encrypt_credentials(self, username: str, password: str) -> str:
         """Encrypt credentials for storage.

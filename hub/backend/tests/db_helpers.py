@@ -11,6 +11,7 @@ from uuid import UUID
 from sqlalchemy import select
 
 from app.db.models import Execution, Schedule, Server, User, Workflow
+from app.domain.servers.auth_tokens import set_server_auth_token
 from app.domain.workflows.store import WorkflowFileStore
 from tests.conftest import TestSessionLocal, make_workflow_content
 
@@ -35,10 +36,10 @@ async def make_server(
         server = Server(
             name=name,
             endpoint_url=f"http://{name}.invalid:25811",
-            auth_token=auth_token,
             status=status,
             created_by="test",
         )
+        set_server_auth_token(server, auth_token)
         db.add(server)
         await db.commit()
         return server

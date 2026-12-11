@@ -124,6 +124,7 @@ and documentation checked against the code.
 
 ### Security
 
+- **Hub Server auth tokens at rest** - Hub no longer stores a Server's auth token in plain text. It keeps a SHA-256 hash, which it recognises the Server by, and a copy encrypted with `CONNECTION_ENCRYPTION_KEY`, which it decrypts only to call the Server. Migration 018 converts existing tokens in place and needs `CONNECTION_ENCRYPTION_KEY` when any Server has one; its downgrade decrypts them back. A Server that re-registers refreshes the encrypted copy. An empty token is stored as no token
 - **Hub web sessions in HttpOnly cookies** - The Hub web app no longer keeps its session token in `localStorage`. `POST /auth/login` (and first-run `POST /auth/register`) accept `session_mode: "cookie"`, which sets an `HttpOnly`, `Secure`, `SameSite=Strict` session cookie and returns no token; the app restores the session from `/auth/me` on load and removes the old `localStorage` entry. State-changing cookie requests must send an `X-CSRF-Token` header bound to the session, or get 403. Bearer tokens for Studio and scripts are unchanged. New setting `SESSION_COOKIE_SECURE` (default `true`) (#118)
 - **Hub sessions end on password changes** - Changing your password signs out your other sessions, and an administrator's password reset signs out all of that user's sessions
 - **Hub registration by an administrator** - `POST /auth/register` called by an admin creates the user without also creating a session for them; `access_token` is null

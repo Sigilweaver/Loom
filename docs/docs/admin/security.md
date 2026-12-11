@@ -57,6 +57,7 @@ Credentials travel from Hub to the Server. They do not go to Studio or to the us
 | Fake Servers registering              | Registration needs the shared registration secret, compared in constant time.        |
 | Password theft from the database      | Passwords are hashed with Argon2id.                                                  |
 | Credential theft from the database    | Connection credentials are encrypted with Fernet. The key is not in the database.    |
+| Server identity theft from the database | Server auth tokens are stored as a SHA-256 hash and a Fernet-encrypted copy, never in plain text. See [Server auth tokens](#server-auth-tokens). |
 | Leaked tokens in the audit trail      | The audit log stores identities and counts, not credentials.                         |
 | Script in the Hub web app reading the session | The web app's session is an `HttpOnly`, `Secure`, `SameSite=Strict` cookie; script never sees the token, and nothing is kept in browser storage. |
 | Cross-site requests riding the session cookie | Every state-changing request authenticated by the cookie must carry an `X-CSRF-Token` header bound to that session (an HMAC under `SESSION_SECRET`). Bearer-token clients such as Studio do not use the cookie. |
@@ -75,13 +76,33 @@ Tokens are held in memory by default, so a Hub restart invalidates every token t
 - **Protect the Owner account.** The first registration on a fresh Hub becomes the Owner. Register it before anyone else can reach Hub.
 - **Use read-only database logins.** Loom rejects queries that contain write or DDL keywords, but that is a filter, not a substitute for database permissions.
 - **Set file access deliberately.** See [file access](#file-access).
-- **Back up the encryption key.** Losing `CONNECTION_ENCRYPTION_KEY` makes stored connections unrecoverable, and leaking it lets anyone with a database copy read them.
+- **Back up the encryption key.** Losing `CONNECTION_ENCRYPTION_KEY` makes stored connections unrecoverable, and leaking it lets anyone with a database copy read them and the Server auth tokens.
 
 ## Credential storage
 
 Hub encrypts connection credentials with Fernet (AES-128-CBC with an HMAC-SHA256 integrity check) before writing them to PostgreSQL. The key is `CONNECTION_ENCRYPTION_KEY`, and it lives outside the database.
 
 Hub's API never returns credentials. It returns names, types, hosts, health and read-only flags to authorized roles. Users see only the name, type and health of connections they were granted.
+
+### Server auth tokens
+
+A Server's auth token (`HUB_SERVER_TOKEN`, or the token entered in **Register Server**) works both ways. The Server presents it to Hub when it registers and when it asks Hub to authorize a request. Hub presents it to the Server as a bearer token for health checks and the connection list. So Hub keeps it in two forms:
+
+- a SHA-256 hash, which Hub looks the Server up by and compares in constant time
+- a copy encrypted with Fernet under `CONNECTION_ENCRYPTION_KEY`, which Hub decrypts only to build a request to the Server
+
+The API never returns the token, in either form, and Hub never logs it or writes it to the audit log. An update records only that the token changed.
+
+What this protects: someone with a database dump, a backup or read-only SQL access does not get a usable Server token. They cannot impersonate a Server to Hub, and they cannot call a Server that checks the token.
+
+What it does not protect:
+
+- **The key.** Anyone with `CONNECTION_ENCRYPTION_KEY` and a copy of the database can decrypt every Server token, as they can every connection credential.
+- **A running Hub.** Hub decrypts a token in memory when it calls the Server. An attacker who controls the Hub process, or can read its memory, can read tokens and keys.
+- **Weak tokens.** The hash is not salted or slowed down, which suits long random tokens only. A short or guessable token can be found from its hash. Choose a long random string for each Server.
+- **The network.** The token crosses the network on every call. Use HTTPS.
+
+If `CONNECTION_ENCRYPTION_KEY` changes, Servers can still authenticate to Hub, because the hash does not depend on the key. Hub can no longer decrypt its copy, logs an error, and calls the Server without a token. Register the Server again with the same token to store a new copy. A Server configured with `HUB_SERVER_TOKEN` does this on its own within 30 seconds. Migration 018 converts tokens stored by earlier versions, and needs the key that Hub runs with.
 
 ## Roles
 

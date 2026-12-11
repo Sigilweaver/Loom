@@ -95,7 +95,7 @@ class TestHealthPollerOfflineThreshold:
         s.id = uuid4()
         s.name = "srv"
         s.endpoint_url = "http://srv"
-        s.auth_token = "tok"
+        s.auth_token_encrypted = None
         s.status = status
         s.version = "1.0"
         return s
