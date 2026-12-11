@@ -61,7 +61,7 @@ Use the interactive API documentation at `/docs` on your Hub to call them.
 
 ## Small print about the audit log
 
-Hub records events in a hash-chained log. **Admin > Audit Log** browses it and can verify the chain for the most recent events. Verification detects edits inside the recorded range. It does not, on its own, protect the database from someone who can rewrite the whole chain.
+Hub records events in a hash-chained log. **Admin > Audit Log** browses it and can verify the chain for the most recent events. Verification detects edits inside the recorded range. The database refuses updates and deletes on the log, but someone who controls the database can remove that guard and rewrite the whole chain. Audit events are never cleaned up yet. See [Security Model](./security.md#audit-log) for the list of recorded events.
 
 ## Practical advice
 

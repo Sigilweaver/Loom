@@ -9,7 +9,7 @@ Note: Member management (adding/removing users) is handled via /users/{id}/group
 import logging
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,6 +23,7 @@ from app.db.models import (
     UserGroup,
     UserGroupGrantGroup,
 )
+from app.domain.audit.requests import log_request_event
 from app.domain.auth.roles import Role, get_role_level
 from app.domain.auth.sessions import SessionInfo
 
@@ -152,6 +153,7 @@ async def list_groups(
 @router.post("", response_model=GroupResponse, status_code=status.HTTP_201_CREATED)
 async def create_group(
     request: GroupCreate,
+    http_request: Request,
     admin: SessionInfo = RequireAdmin,
     db: AsyncSession = Depends(get_db),
 ) -> GroupResponse:
@@ -170,6 +172,14 @@ async def create_group(
         created_by=admin.username,
     )
     db.add(group)
+    await db.flush()
+    await log_request_event(
+        db,
+        http_request,
+        admin,
+        "group.created",
+        details={"group_id": str(group.id), "group_name": group.name},
+    )
     await db.commit()
     await db.refresh(group)
 
@@ -214,6 +224,7 @@ async def get_group(
 async def update_group(
     group_id: UUID,
     request: GroupUpdate,
+    http_request: Request,
     _admin: SessionInfo = RequireAdmin,
     db: AsyncSession = Depends(get_db),
 ) -> GroupResponse:
@@ -231,6 +242,13 @@ async def update_group(
             detail=f"Group {group_id} not found",
         )
 
+    changed: list[str] = []
+    details: dict[str, object] = {
+        "group_id": str(group.id),
+        "group_name": group.name,
+        "fields": changed,
+    }
+
     if request.name is not None:
         # Check for duplicate name
         existing = await db.execute(
@@ -241,10 +259,19 @@ async def update_group(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=f"Group '{request.name}' already exists",
             )
+        if request.name != group.name:
+            details["old_name"] = group.name
+            details["new_name"] = request.name
+            changed.append("name")
         group.name = request.name
 
     if request.description is not None:
+        if request.description != group.description:
+            changed.append("description")
         group.description = request.description
+
+    if changed:
+        await log_request_event(db, http_request, _admin, "group.updated", details=details)
 
     await db.commit()
     await db.refresh(group)
@@ -257,6 +284,7 @@ async def update_group(
 @router.delete("/{group_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_group(
     group_id: UUID,
+    http_request: Request,
     _admin: SessionInfo = RequireAdmin,
     db: AsyncSession = Depends(get_db),
 ) -> None:
@@ -271,6 +299,13 @@ async def delete_group(
         )
 
     logger.info(f"Deleting group '{group.name}'")
+    await log_request_event(
+        db,
+        http_request,
+        _admin,
+        "group.deleted",
+        details={"group_id": str(group.id), "group_name": group.name},
+    )
     await db.delete(group)
     await db.commit()
 
@@ -387,6 +422,7 @@ async def list_group_grant_groups(
 async def assign_grant_group_to_group(
     group_id: UUID,
     grant_group_id: UUID,
+    http_request: Request,
     admin: SessionInfo = RequireAdmin,
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, str]:
@@ -427,6 +463,18 @@ async def assign_grant_group_to_group(
         assigned_by=admin.username,
     )
     db.add(assignment)
+    await log_request_event(
+        db,
+        http_request,
+        admin,
+        "group.grant_group_added",
+        details={
+            "group_id": str(group_id),
+            "group_name": user_group.name,
+            "grant_group_id": str(grant_group_id),
+            "grant_group_name": grant_group.name,
+        },
+    )
     await db.commit()
 
     logger.info(f"Assigned grant group '{grant_group.name}' to group '{user_group.name}'")
@@ -442,6 +490,7 @@ async def assign_grant_group_to_group(
 async def remove_grant_group_from_group(
     group_id: UUID,
     grant_group_id: UUID,
+    http_request: Request,
     _admin: SessionInfo = RequireAdmin,
     db: AsyncSession = Depends(get_db),
 ) -> None:
@@ -460,6 +509,13 @@ async def remove_grant_group_from_group(
             detail=f"Grant group {grant_group_id} is not assigned to group {group_id}",
         )
 
+    await log_request_event(
+        db,
+        http_request,
+        _admin,
+        "group.grant_group_removed",
+        details={"group_id": str(group_id), "grant_group_id": str(grant_group_id)},
+    )
     await db.delete(assignment)
     await db.commit()
 

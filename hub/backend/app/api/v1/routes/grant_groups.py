@@ -12,7 +12,7 @@ This separation enables:
 import logging
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,6 +27,7 @@ from app.db.models import (
     Group,
     UserGroupGrantGroup,
 )
+from app.domain.audit.requests import log_request_event
 from app.domain.auth.sessions import SessionInfo
 
 router = APIRouter(prefix="/grant-groups", tags=["grant-groups"])
@@ -159,6 +160,7 @@ async def list_grant_groups(
 @router.post("", response_model=GrantGroupSummary, status_code=status.HTTP_201_CREATED)
 async def create_grant_group(
     request: GrantGroupCreate,
+    http_request: Request,
     admin: SessionInfo = RequireAdmin,
     db: AsyncSession = Depends(get_db),
 ) -> GrantGroupSummary:
@@ -177,6 +179,14 @@ async def create_grant_group(
         created_by=admin.username,
     )
     db.add(grant_group)
+    await db.flush()
+    await log_request_event(
+        db,
+        http_request,
+        admin,
+        "grant_group.created",
+        details={"grant_group_id": str(grant_group.id), "grant_group_name": grant_group.name},
+    )
     await db.commit()
     await db.refresh(grant_group)
 
@@ -259,6 +269,7 @@ async def get_grant_group(
 async def update_grant_group(
     grant_group_id: UUID,
     request: GrantGroupUpdate,
+    http_request: Request,
     _admin: SessionInfo = RequireAdmin,
     db: AsyncSession = Depends(get_db),
 ) -> GrantGroupSummary:
@@ -279,6 +290,13 @@ async def update_grant_group(
             detail=f"Grant group {grant_group_id} not found",
         )
 
+    changed: list[str] = []
+    details: dict[str, object] = {
+        "grant_group_id": str(grant_group.id),
+        "grant_group_name": grant_group.name,
+        "fields": changed,
+    }
+
     if request.name is not None:
         # Check for duplicate name
         existing = await db.execute(
@@ -291,10 +309,19 @@ async def update_grant_group(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=f"Grant group '{request.name}' already exists",
             )
+        if request.name != grant_group.name:
+            details["old_name"] = grant_group.name
+            details["new_name"] = request.name
+            changed.append("name")
         grant_group.name = request.name
 
     if request.description is not None:
+        if request.description != grant_group.description:
+            changed.append("description")
         grant_group.description = request.description
+
+    if changed:
+        await log_request_event(db, http_request, _admin, "grant_group.updated", details=details)
 
     await db.commit()
     await db.refresh(grant_group)
@@ -307,6 +334,7 @@ async def update_grant_group(
 @router.delete("/{grant_group_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_grant_group(
     grant_group_id: UUID,
+    http_request: Request,
     _admin: SessionInfo = RequireAdmin,
     db: AsyncSession = Depends(get_db),
 ) -> None:
@@ -321,6 +349,13 @@ async def delete_grant_group(
         )
 
     logger.info(f"Deleting grant group '{grant_group.name}'")
+    await log_request_event(
+        db,
+        http_request,
+        _admin,
+        "grant_group.deleted",
+        details={"grant_group_id": str(grant_group.id), "grant_group_name": grant_group.name},
+    )
     await db.delete(grant_group)
     await db.commit()
 
@@ -382,6 +417,7 @@ async def list_grant_group_connections(
 async def add_connection_to_grant_group(
     grant_group_id: UUID,
     connection_id: UUID,
+    http_request: Request,
     admin: SessionInfo = RequireAdmin,
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, str]:
@@ -422,6 +458,18 @@ async def add_connection_to_grant_group(
         assigned_by=admin.username,
     )
     db.add(assignment)
+    await log_request_event(
+        db,
+        http_request,
+        admin,
+        "grant_group.connection_added",
+        details={
+            "grant_group_id": str(grant_group_id),
+            "grant_group_name": grant_group.name,
+            "connection_id": str(connection_id),
+            "connection_name": connection.name,
+        },
+    )
     await db.commit()
 
     logger.info(f"Added connection '{connection.name}' to grant group '{grant_group.name}'")
@@ -439,6 +487,7 @@ async def add_connection_to_grant_group(
 async def remove_connection_from_grant_group(
     grant_group_id: UUID,
     connection_id: UUID,
+    http_request: Request,
     _admin: SessionInfo = RequireAdmin,
     db: AsyncSession = Depends(get_db),
 ) -> None:
@@ -457,6 +506,13 @@ async def remove_connection_from_grant_group(
             detail=f"Connection {connection_id} is not in grant group {grant_group_id}",
         )
 
+    await log_request_event(
+        db,
+        http_request,
+        _admin,
+        "grant_group.connection_removed",
+        details={"grant_group_id": str(grant_group_id), "connection_id": str(connection_id)},
+    )
     await db.delete(assignment)
     await db.commit()
 

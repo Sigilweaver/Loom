@@ -644,9 +644,10 @@ class ServerGroup(Base):
 class AuditEvent(Base):
     """Immutable audit log entry.
 
-    Append-only by convention: the application never updates or deletes rows,
-    but the database does not enforce this (there is no trigger). Tampering is
-    detected, not prevented, via the hash chain (see ``AuditService.verify_chain``).
+    Append-only: the application never updates or deletes rows, and on a
+    migrated database a trigger (migration 013) refuses UPDATE and DELETE.
+    Schemas built with ``create_all`` (tests) have no trigger. The hash chain
+    detects tampering that gets past both (see ``AuditService.verify_chain``).
     ``hash_version`` 1 rows predate a reproducible hash and cannot be verified.
     """
 

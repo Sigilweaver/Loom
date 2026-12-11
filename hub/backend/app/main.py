@@ -8,17 +8,21 @@ from pathlib import Path
 from typing import AsyncIterator
 
 from fastapi import FastAPI, Request, Response
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 from sqlalchemy.exc import SQLAlchemyError
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import __version__
+from app.api.dependencies import CsrfRejected
 from app.api.v1.router import v1_router
 from app.config import settings
 from app.db.database import async_session_maker
+from app.domain.audit.requests import record_access_denied
 from app.domain.auth.sessions import SessionManager
 from app.domain.auth.tokens import init_token_store
 from app.domain.capabilities import init_issuer
@@ -253,6 +257,23 @@ async def _handle_rate_limit_exceeded(request: Request, exc: Exception) -> Respo
 
 application.add_exception_handler(RateLimitExceeded, _handle_rate_limit_exceeded)
 application.add_middleware(SlowAPIMiddleware)
+
+
+async def _handle_http_exception(request: Request, exc: Exception) -> Response:
+    """Answer an HTTPException as FastAPI does, auditing every 403 first.
+
+    Role checks, ownership checks and CSRF rejections all end as a 403
+    HTTPException, so recording here covers each of them once per request.
+    The route's database session is already closed when this runs.
+    """
+    if not isinstance(exc, StarletteHTTPException):
+        raise exc
+    if exc.status_code == 403:
+        await record_access_denied(request, csrf=isinstance(exc, CsrfRejected))
+    return await http_exception_handler(request, exc)
+
+
+application.add_exception_handler(StarletteHTTPException, _handle_http_exception)
 
 # Include API v1 routes
 application.include_router(v1_router, prefix="/api/v1")

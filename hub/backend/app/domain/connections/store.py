@@ -9,6 +9,7 @@ The store dispatches create/update/resolve operations based on connection type.
 
 import json
 import logging
+from collections.abc import Awaitable, Callable
 from uuid import UUID
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -37,6 +38,11 @@ from app.domain.connections.models import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+# Hook awaited inside a write's transaction, before its commit (see
+# ConnectionStore._commit_unique_name). Routes use it to write audit events.
+BeforeCommit = Callable[[Connection], Awaitable[None]]
 
 
 class ConnectionStoreError(Exception):
@@ -224,13 +230,24 @@ class ConnectionStore:
 
         return self._model_to_info(conn)
 
-    async def _commit_unique_name(self, name: str) -> None:
+    async def _commit_unique_name(
+        self,
+        name: str,
+        conn: Connection,
+        before_commit: BeforeCommit | None = None,
+    ) -> None:
         """Commit, turning a concurrent duplicate name into DuplicateConnectionError.
 
         The name check before the write cannot see a row another request
         inserts at the same moment; the unique constraint does.
+
+        ``before_commit`` runs after the change is flushed and before the
+        commit, so whatever it writes (an audit event) commits with it.
         """
         try:
+            if before_commit is not None:
+                await self.db.flush()
+                await before_commit(conn)
             await self.db.commit()
         except IntegrityError as e:
             await self.db.rollback()
@@ -244,12 +261,14 @@ class ConnectionStore:
         self,
         input: CreateConnectionInput,
         created_by: str,
+        before_commit: BeforeCommit | None = None,
     ) -> ConnectionInfo:
         """Create a new connection.
 
         Args:
             input: Connection details (type determines validation).
             created_by: Username of the creating user.
+            before_commit: Awaited with the new row before the commit.
 
         Returns:
             The created ConnectionInfo.
@@ -288,7 +307,7 @@ class ConnectionStore:
             )
 
         self.db.add(conn)
-        await self._commit_unique_name(input.name)
+        await self._commit_unique_name(input.name, conn, before_commit)
         await self.db.refresh(conn, ["database_config", "filesystem_config"])
 
         logger.info(f"Created {input.type} connection '{conn.name}' (id={conn.id}) by {created_by}")
@@ -298,12 +317,14 @@ class ConnectionStore:
         self,
         connection_id: UUID | str,
         input: UpdateConnectionInput,
+        before_commit: BeforeCommit | None = None,
     ) -> ConnectionInfo:
         """Update an existing connection.
 
         Args:
             connection_id: The connection UUID.
             input: Fields to update (None fields are ignored).
+            before_commit: Awaited with the changed row before the commit.
 
         Returns:
             The updated ConnectionInfo.
@@ -371,19 +392,24 @@ class ConnectionStore:
             if input.path_type is not None:
                 fs_cfg.path_type = input.path_type.value
 
-        await self._commit_unique_name(conn.name)
+        await self._commit_unique_name(conn.name, conn, before_commit)
         await self.db.refresh(conn, ["database_config", "filesystem_config"])
 
         logger.info(f"Updated connection '{conn.name}' (id={conn.id})")
         return self._model_to_info(conn)
 
-    async def delete_connection(self, connection_id: UUID | str) -> bool:
+    async def delete_connection(
+        self,
+        connection_id: UUID | str,
+        before_commit: BeforeCommit | None = None,
+    ) -> bool:
         """Delete a connection.
 
         Cascade deletes handle type-specific config tables.
 
         Args:
             connection_id: The connection UUID.
+            before_commit: Awaited with the row before it is deleted.
 
         Returns:
             True if deleted, False if not found.
@@ -397,6 +423,8 @@ class ConnectionStore:
         if conn is None:
             return False
 
+        if before_commit is not None:
+            await before_commit(conn)
         await self.db.delete(conn)
         await self.db.commit()
 
