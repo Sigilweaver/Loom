@@ -210,3 +210,39 @@ async def test_014_adds_disabled_at_to_users(scratch_db):
     assert (await alembic("downgrade", "013")).returncode == 0
     async with engine.connect() as conn:
         assert (await conn.execute(column_query)).scalar() is None
+
+
+async def test_015_adds_login_lockout_columns(scratch_db):
+    engine, alembic = scratch_db
+    assert (await alembic("upgrade", "014")).returncode == 0
+    async with engine.begin() as conn:
+        await conn.execute(
+            text(
+                "INSERT INTO users (id, username, password_hash, role, created_at) "
+                "VALUES (gen_random_uuid(), 'existing', 'x', 'user', now())"
+            )
+        )
+    assert (await alembic("upgrade", "015")).returncode == 0
+    column_query = text(
+        "SELECT column_name FROM information_schema.columns "
+        "WHERE table_name = 'users' AND column_name IN ('failed_login_count', 'locked_until') "
+        "ORDER BY column_name"
+    )
+    async with engine.connect() as conn:
+        assert (await conn.execute(column_query)).scalars().all() == [
+            "failed_login_count",
+            "locked_until",
+        ]
+        # Existing users start with no wrong passwords and no lock.
+        row = (
+            await conn.execute(
+                text(
+                    "SELECT failed_login_count, locked_until FROM users "
+                    "WHERE username = 'existing'"
+                )
+            )
+        ).one()
+        assert tuple(row) == (0, None)
+    assert (await alembic("downgrade", "014")).returncode == 0
+    async with engine.connect() as conn:
+        assert (await conn.execute(column_query)).scalars().all() == []

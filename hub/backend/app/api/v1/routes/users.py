@@ -33,6 +33,10 @@ class UserResponse(BaseModel):
     disabled_at: str | None = Field(
         None, description="When an admin disabled the account; null while it is active"
     )
+    locked_until: str | None = Field(
+        None,
+        description="When a sign-in lock after repeated wrong passwords ends; null when unlocked",
+    )
 
 
 class UserListResponse(BaseModel):
@@ -60,6 +64,9 @@ class UpdateUserRequest(BaseModel):
         None,
         description="True disables the account and signs it out everywhere; false enables it",
     )
+    unlock: bool | None = Field(
+        None, description="True ends a sign-in lock after repeated wrong passwords"
+    )
 
 
 class UserGroupResponse(BaseModel):
@@ -86,6 +93,13 @@ class MessageResponse(BaseModel):
 # Helper functions
 
 
+def _active_lock(user: User) -> str | None:
+    """When the user's sign-in lock ends, or None if there is no lock in force."""
+    if user.locked_until is None or user.locked_until <= datetime.now(UTC):
+        return None
+    return user.locked_until.isoformat()
+
+
 def _user_to_response(user: User) -> UserResponse:
     """Convert User model to response"""
     return UserResponse(
@@ -94,6 +108,7 @@ def _user_to_response(user: User) -> UserResponse:
         role=user.role,
         created_at=user.created_at.isoformat() if user.created_at else "",
         disabled_at=user.disabled_at.isoformat() if user.disabled_at else None,
+        locked_until=_active_lock(user),
     )
 
 
@@ -245,10 +260,11 @@ async def update_user(
         and request.password is None
         and request.role is None
         and request.disabled is None
+        and not request.unlock
     ):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="No changes provided. Specify username, password, role, or disabled.",
+            detail="No changes provided. Specify username, password, role, disabled or unlock.",
         )
 
     changed: list[str] = []
@@ -273,10 +289,16 @@ async def update_user(
         await relabel_owned_rows(db, target_user.id, request.username)
         changed.append("username")
 
-    # Update password if provided
+    # Update password if provided. A new password also ends a sign-in lock.
+    was_locked = _active_lock(target_user) is not None
     if request.password is not None:
         target_user.password_hash = hash_password(request.password)
         changed.append("password")
+    if request.unlock or request.password is not None:
+        target_user.failed_login_count = 0
+        target_user.locked_until = None
+        if was_locked:
+            changed.append("unlocked")
 
     # Update role if provided
     if request.role is not None:
@@ -310,6 +332,14 @@ async def update_user(
 
     if changed:
         await log_request_event(db, http_request, current_user, "user.updated", details=details)
+        if "unlocked" in changed:
+            await log_request_event(
+                db,
+                http_request,
+                current_user,
+                "user.unlocked",
+                details={"user_id": str(target_user.id), "username": target_user.username},
+            )
         if "disabled" in changed:
             await log_request_event(
                 db,
@@ -340,7 +370,7 @@ async def revoke_user_sessions(
     """Sign a user out everywhere by ending all of their sessions.
 
     Owners can sign out anyone but other owners; admins can sign out auditors
-    and users. To end your own other sessions use the /auth/me endpoints.
+    and users. To end your own other sessions use the /auth/sessions endpoints.
     """
     result = await db.execute(select(User).where(User.id == user_id))
     target_user = result.scalar_one_or_none()

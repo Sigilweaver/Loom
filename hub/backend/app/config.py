@@ -128,5 +128,12 @@ class Settings(BaseSettings):
     rate_limit_capability_token: str = "60/minute"
     rate_limit_internal_authorize: str = "600/minute"
 
+    # Account lockout. After this many wrong passwords in a row, the account
+    # cannot sign in for login_lockout_minutes, even with the right password.
+    # Rate limiting counts per address; this counts per account, so it also
+    # slows guessing spread across many addresses. 0 turns lockout off.
+    login_lockout_threshold: int = 10
+    login_lockout_minutes: int = 15
+
 
 settings = Settings()

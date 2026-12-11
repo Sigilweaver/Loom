@@ -44,6 +44,11 @@ export function setUserDisabled(userId: string, disabled: boolean): Promise<User
   return updateUser(userId, { disabled });
 }
 
+/** End a sign-in lock left by repeated wrong passwords. */
+export function unlockUser(userId: string): Promise<UserResponse> {
+  return updateUser(userId, { unlock: true });
+}
+
 /** End every session of a user, signing them out on all devices. */
 export function revokeUserSessions(userId: string): Promise<void> {
   return requestVoid(`/users/${userId}/sessions`, { method: "DELETE" });

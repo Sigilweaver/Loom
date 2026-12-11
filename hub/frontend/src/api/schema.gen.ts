@@ -1374,7 +1374,7 @@ export interface paths {
          * @description Sign a user out everywhere by ending all of their sessions.
          *
          *     Owners can sign out anyone but other owners; admins can sign out auditors
-         *     and users. To end your own other sessions use the /auth/me endpoints.
+         *     and users. To end your own other sessions use the /auth/sessions endpoints.
          */
         delete: operations["revoke_user_sessions_api_v1_users__user_id__sessions_delete"];
         options?: never;
@@ -2838,6 +2838,11 @@ export interface components {
              */
             role?: string | null;
             /**
+             * Unlock
+             * @description True ends a sign-in lock after repeated wrong passwords
+             */
+            unlock?: boolean | null;
+            /**
              * Username
              * @description New username
              */
@@ -3147,6 +3152,11 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Locked Until
+             * @description When a sign-in lock after repeated wrong passwords ends; null when unlocked
+             */
+            locked_until?: string | null;
             /** Role */
             role: string;
             /** Username */

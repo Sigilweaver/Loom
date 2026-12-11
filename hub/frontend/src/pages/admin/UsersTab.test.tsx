@@ -15,6 +15,7 @@ vi.mock("@api", async (importOriginal) => ({
   deleteUser: vi.fn(),
   setUserDisabled: vi.fn(),
   revokeUserSessions: vi.fn(),
+  unlockUser: vi.fn(),
 }));
 
 function user(id: string, username: string, role: UserRole): api.UserResponse {
@@ -193,5 +194,29 @@ describe("UsersTab", () => {
 
     expect(api.revokeUserSessions).toHaveBeenCalledWith("b");
     expect(await screen.findByText('Signed out "bob" everywhere.')).toBeInTheDocument();
+  });
+  it("marks a locked account and unlocks it without asking", async () => {
+    signInAs(ADMIN);
+    vi.mocked(api.listUsers).mockResolvedValue({
+      users: [ADMIN, { ...BOB, locked_until: "2099-01-01T00:00:00Z" }],
+      total: 2,
+    });
+    vi.mocked(api.unlockUser).mockResolvedValue({ ...BOB, locked_until: null });
+    renderWithProviders(<UsersTab />);
+
+    expect(await screen.findByText("Locked")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Unlock bob" }));
+    await waitFor(() => expect(api.unlockUser).toHaveBeenCalledWith("b"));
+    expect(await screen.findByText('Unlocked "bob".')).toBeInTheDocument();
+  });
+
+  it("shows no unlock button for an account that is not locked", async () => {
+    signInAs(ADMIN);
+    vi.mocked(api.listUsers).mockResolvedValue({ users: [ADMIN, BOB], total: 2 });
+    renderWithProviders(<UsersTab />);
+
+    expect(await screen.findByRole("button", { name: "Edit bob" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Unlock bob" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Locked")).not.toBeInTheDocument();
   });
 });
