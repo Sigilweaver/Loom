@@ -20,6 +20,7 @@ import { useSettingsStore } from '../state/settingsStore';
 import type { WorkflowJSON } from '../domain/workflow/services/WorkflowSerializer';
 import * as backend from './backend';
 import { getHubClient, hasHubClient, type ServerToken } from './hub';
+import { errorDetailMessage } from './errorDetail';
 
 const logger = createLogger('ExecutionService');
 
@@ -88,7 +89,7 @@ async function executeViaHub<T>(
     let toolId: string | undefined;
     try {
       const errorData = await response.json() as backend.ErrorResponse;
-      errorMessage = errorData.detail || errorMessage;
+      errorMessage = errorDetailMessage(errorData.detail, errorMessage);
       errorType = errorData.error_type;
       toolId = errorData.tool_id;
     } catch {

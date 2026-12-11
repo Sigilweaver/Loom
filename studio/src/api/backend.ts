@@ -11,6 +11,7 @@ import { backendFetch } from './backendFetch';
 import { getRuntimeLogActions, type RequestContext } from '../state/runtimeLogStore';
 import { createLogger } from '../utils/logger';
 import { getApiBase } from './serverUrl';
+import { errorDetailMessage } from './errorDetail';
 
 // Re-export RequestContext for consumers
 export type { RequestContext } from '../state/runtimeLogStore';
@@ -109,7 +110,8 @@ export interface WorkflowExecuteResponse {
  * Error response from backend
  */
 export interface ErrorResponse {
-  detail: string;
+  /** Text for most errors; an object or a list for some (see errorDetailMessage). */
+  detail: unknown;
   error_type?: string;
   tool_id?: string;
 }
@@ -169,7 +171,7 @@ async function apiRequest<T>(
 
       try {
         const errorData = await response.json() as ErrorResponse;
-        errorMessage = errorData.detail || errorMessage;
+        errorMessage = errorDetailMessage(errorData.detail, errorMessage);
         errorType = errorData.error_type;
         toolId = errorData.tool_id;
       } catch {
@@ -777,7 +779,7 @@ async function serverRequest<T>(
 
       try {
         const errorData = await response.json() as ErrorResponse;
-        errorMessage = errorData.detail || errorMessage;
+        errorMessage = errorDetailMessage(errorData.detail, errorMessage);
         errorType = errorData.error_type;
       } catch {
         // If error response isn't JSON, use status text
