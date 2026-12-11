@@ -348,6 +348,67 @@ const SPLIT_TEXT_SCHEMA: ToolConfigSchema = {
   },
 };
 
+const CLEANSE_SCHEMA: ToolConfigSchema = {
+  type: 'Cleanse',
+  description:
+    'Clean many columns at once, in place: trim and collapse whitespace, remove digits or punctuation, change case, and swap blanks and nulls. Column names, order and types do not change.',
+  fields: {
+    columns: {
+      description: 'Columns to clean (required unless all_text_columns is true). Text options apply to the String columns among them, nulls_to_zero to the number columns; other types are left as they are',
+      type: 'array',
+      items: { description: 'Column name', type: 'string' },
+      default: [],
+    },
+    all_text_columns: {
+      description: 'Clean every String column of the input instead of the columns list',
+      type: 'boolean',
+      default: false,
+    },
+    trim: {
+      description: 'Strip whitespace from both ends, the start, the end, or not at all',
+      type: 'enum',
+      enum: ['none', 'both', 'start', 'end'] as const,
+      default: 'both',
+    },
+    collapse_whitespace: {
+      description: 'Replace each run of whitespace inside the text with one space',
+      type: 'boolean',
+      default: false,
+    },
+    remove_digits: {
+      description: 'Remove the digits 0-9 (before trimming)',
+      type: 'boolean',
+      default: false,
+    },
+    remove_punctuation: {
+      description: 'Remove ASCII punctuation such as . , ! ? - \' " ( ) (before trimming)',
+      type: 'boolean',
+      default: false,
+    },
+    case: {
+      description: 'Change the case after trimming and collapsing',
+      type: 'enum',
+      enum: ['none', 'upper', 'lower', 'title'] as const,
+      default: 'none',
+    },
+    blanks_to_null: {
+      description: 'Last step: an empty string becomes null. Not with nulls_to_blank',
+      type: 'boolean',
+      default: false,
+    },
+    nulls_to_blank: {
+      description: 'Last step: a null text value becomes an empty string. Not with blanks_to_null',
+      type: 'boolean',
+      default: false,
+    },
+    nulls_to_zero: {
+      description: 'Number columns: a null becomes 0 of the column type',
+      type: 'boolean',
+      default: false,
+    },
+  },
+};
+
 const WINDOW_SCHEMA: ToolConfigSchema = {
   type: 'Window',
   description:
@@ -544,6 +605,7 @@ const SCHEMAS: ToolConfigSchema[] = [
   UNIQUE_SCHEMA,
   SPLIT_TEXT_SCHEMA,
   WINDOW_SCHEMA,
+  CLEANSE_SCHEMA,
   UNION_SCHEMA,
   JOIN_SCHEMA,
   SUMMARIZE_SCHEMA,

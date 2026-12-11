@@ -39,6 +39,7 @@ _SOCKETS: dict[str, tuple[list[str], list[str]]] = {
     "Unique": (["input"], ["output-unique", "output-duplicate"]),
     "SplitText": (["input"], ["output"]),
     "Window": (["input"], ["output"]),
+    "Cleanse": (["input"], ["output"]),
 }
 
 
@@ -271,6 +272,41 @@ async def test_window_export_matches_engine(tmp_path: Path):
         _wire("all", "output", "out_w"),
     ]
     await _run_both(_workflow(tools, wires), tmp_path, ["window.csv"])
+
+
+@pytest.mark.asyncio
+async def test_cleanse_export_matches_engine(tmp_path: Path):
+    """Name has punctuation, digits, mixed case and runs of spaces; Cabin and
+    Embarked are often null; Age is a number column with nulls."""
+    tools = [
+        _csv_input("in1"),
+        _tool(
+            "names",
+            "Cleanse",
+            {
+                "columns": ["Name", "Ticket", "Age", "Pclass", "Sex"],
+                "trim": "both",
+                "collapse_whitespace": True,
+                "remove_digits": True,
+                "remove_punctuation": True,
+                "case": "title",
+                "blanks_to_null": True,
+                "nulls_to_zero": True,
+            },
+        ),
+        _tool(
+            "text",
+            "Cleanse",
+            {"all_text_columns": True, "trim": "end", "case": "upper", "nulls_to_blank": True},
+        ),
+        _csv_output("out_c", tmp_path / "cleanse.csv"),
+    ]
+    wires = [
+        _wire("in1", "output", "names"),
+        _wire("names", "output", "text"),
+        _wire("text", "output", "out_c"),
+    ]
+    await _run_both(_workflow(tools, wires), tmp_path, ["cleanse.csv"])
 
 
 @pytest.mark.asyncio

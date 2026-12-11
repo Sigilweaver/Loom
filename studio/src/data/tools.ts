@@ -14,6 +14,7 @@ import {
   CornerLeftUp,
   Scissors,
   TrendingUp,
+  BrushCleaning,
 } from 'lucide-react';
 import { SigilweaverIcon } from '../components/icons/SigilweaverIcon';
 import { CommonSockets, FilterSockets, JoinSockets, UnionSockets, UniqueSockets } from '../domain/workflow/constants/socketIds';
@@ -160,6 +161,18 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
       { id: CommonSockets.OUTPUT, direction: 'output' }
     ],
     docsUrl: `${DOCS_BASE_URL}/tools/preparation/window`,
+  },
+  {
+    type: 'Cleanse',
+    name: 'Cleanse',
+    icon: BrushCleaning,
+    category: 'compute',
+    defaultConfig: TOOL_DEFAULT_CONFIGS.Cleanse,
+    sockets: [
+      { id: CommonSockets.INPUT, direction: 'input' },
+      { id: CommonSockets.OUTPUT, direction: 'output' }
+    ],
+    docsUrl: `${DOCS_BASE_URL}/tools/preparation/cleanse`,
   },
   
   // Combine Tools

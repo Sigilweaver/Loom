@@ -1,5 +1,77 @@
 {
   "configSchemas": {
+    "Cleanse": {
+      "additionalProperties": true,
+      "description": "Typed config for Cleanse. Defaults match Studio's defaultConfig.",
+      "properties": {
+        "all_text_columns": {
+          "default": false,
+          "title": "All Text Columns",
+          "type": "boolean"
+        },
+        "blanks_to_null": {
+          "default": false,
+          "title": "Blanks To Null",
+          "type": "boolean"
+        },
+        "case": {
+          "default": "none",
+          "enum": [
+            "none",
+            "upper",
+            "lower",
+            "title"
+          ],
+          "title": "Case",
+          "type": "string"
+        },
+        "collapse_whitespace": {
+          "default": false,
+          "title": "Collapse Whitespace",
+          "type": "boolean"
+        },
+        "columns": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Columns",
+          "type": "array"
+        },
+        "nulls_to_blank": {
+          "default": false,
+          "title": "Nulls To Blank",
+          "type": "boolean"
+        },
+        "nulls_to_zero": {
+          "default": false,
+          "title": "Nulls To Zero",
+          "type": "boolean"
+        },
+        "remove_digits": {
+          "default": false,
+          "title": "Remove Digits",
+          "type": "boolean"
+        },
+        "remove_punctuation": {
+          "default": false,
+          "title": "Remove Punctuation",
+          "type": "boolean"
+        },
+        "trim": {
+          "default": "both",
+          "enum": [
+            "none",
+            "both",
+            "start",
+            "end"
+          ],
+          "title": "Trim",
+          "type": "string"
+        }
+      },
+      "title": "CleanseToolConfig",
+      "type": "object"
+    },
     "Filter": {
       "description": "Typed config for Filter.",
       "properties": {
@@ -747,6 +819,7 @@
     }
   },
   "editorStateKeys": {
+    "Cleanse": [],
     "Filter": [
       "combinator",
       "conditionGroup",
@@ -879,6 +952,7 @@
     ]
   },
   "forwardsExtraConfig": {
+    "Cleanse": false,
     "Filter": false,
     "Formula": false,
     "Input": true,
@@ -896,6 +970,7 @@
     "Window": false
   },
   "toolTypes": [
+    "Cleanse",
     "Filter",
     "Formula",
     "Input",

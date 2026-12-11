@@ -194,6 +194,47 @@ describe('validateWorkflow', () => {
       ]);
     });
 
+    describe('Cleanse', () => {
+      const clean = (config: ToolConfig) => run(makeTool('c', 'Cleanse', config));
+      const cleanMessages = (config: ToolConfig) => messages(clean(config));
+
+      it('requires columns unless all text columns is on', () => {
+        expect(cleanMessages({ columns: [] })).toEqual([
+          'Choose the columns to clean, or turn on All text columns.',
+        ]);
+        expect(cleanMessages({})).toEqual(['Choose the columns to clean, or turn on All text columns.']);
+        expect(cleanMessages({ all_text_columns: true, columns: [] })).toEqual([]);
+      });
+
+      it('accepts the default options once columns are chosen', () => {
+        expect(cleanMessages({ columns: ['a'] })).toEqual([]);
+        expect(
+          cleanMessages({ columns: ['a'], trim: 'end', case: 'title', collapse_whitespace: true, blanks_to_null: true })
+        ).toEqual([]);
+      });
+
+      it('refuses blanks to null with nulls to blank', () => {
+        const issues = clean({ columns: ['a'], blanks_to_null: true, nulls_to_blank: true });
+        expect(issues.map((i) => [i.severity, i.message])).toEqual([
+          ['error', 'Blanks to null and Nulls to blank cannot both be on. Turn one of them off.'],
+        ]);
+      });
+
+      it('warns when no option is on', () => {
+        const issues = clean({ columns: ['a'], trim: 'none', case: 'none' });
+        expect(issues.map((i) => [i.severity, i.message])).toEqual([
+          ['warning', 'No cleaning options are on, so the data passes through unchanged.'],
+        ]);
+      });
+
+      it('counts nulls to zero as an option for chosen columns only', () => {
+        expect(cleanMessages({ columns: ['n'], trim: 'none', nulls_to_zero: true })).toEqual([]);
+        expect(cleanMessages({ all_text_columns: true, trim: 'none', nulls_to_zero: true })).toEqual([
+          'All text columns chooses only text columns, so Nulls to zero has nothing to change.',
+        ]);
+      });
+    });
+
     describe('Window', () => {
       const win = (config: ToolConfig) => messages(run(makeTool('w', 'Window', config)));
       const op = (fields: Record<string, unknown>) => ({ output_name: 'x', ...fields });

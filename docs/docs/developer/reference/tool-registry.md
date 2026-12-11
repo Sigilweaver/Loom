@@ -255,6 +255,7 @@ The `.swwf` workflow format includes these engine-related fields:
 | **Unique**  | Deduplicate rows              | `input` -> `output-unique`, `output-duplicate` |
 | **SplitText** (Split Text) | Split a text column into columns or rows | `input` -> `output` |
 | **Window**  | Running totals, lag/lead, rank and moving windows per group | `input` -> `output` |
+| **Cleanse** | Clean many columns in place (whitespace, characters, case, nulls) | `input` -> `output` |
 
 ### Combine
 
@@ -453,6 +454,25 @@ Modes: `columns` adds `count` (1 to 100) String columns `<column>_1` to `<column
 ```
 
 Functions: `running_sum`, `running_mean`, `running_count`, `row_number`, `lag`, `lead`, `rank` (`method` `ordinal`, `dense` or `min`, default `min`), `moving_average` and `moving_sum` (`window_size`, default 3, and `min_periods`, default the window size). `offset` (lag/lead) defaults to 1. `group_by` and `order_by` default to empty: the whole table, in input order. Order keys sort nulls last. Output keeps every input row and column in the input order and adds one column per operation. Unknown keys inside `order_by` and `operations` are errors. A new name that already exists in the input, a missing column, or a non-number column for the total and average functions is an error from `get_output_schema` and `execute`.
+
+### Cleanse
+
+```json
+{
+  "columns": ["name", "city", "amount"],
+  "all_text_columns": false,
+  "trim": "both",
+  "collapse_whitespace": true,
+  "remove_digits": false,
+  "remove_punctuation": false,
+  "case": "title",
+  "blanks_to_null": true,
+  "nulls_to_blank": false,
+  "nulls_to_zero": true
+}
+```
+
+Cleans the chosen columns in place: the output has the input's columns, in the same order, with the same types. `all_text_columns: true` cleans every String column and ignores `columns`; otherwise `columns` must name at least one column. The text options change only String columns among those chosen, in this order: `remove_digits` (`[0-9]`) and `remove_punctuation` (`[[:punct:]]`, the 32 ASCII punctuation characters), `trim` (`none`, `both`, `start` or `end`, default `both`), `collapse_whitespace` (each run of whitespace becomes one space), `case` (`none`, `upper`, `lower` or `title`, default `none`), then `blanks_to_null` or `nulls_to_blank`, which cannot both be true. `nulls_to_zero` changes only number columns among those chosen: a null becomes 0 of the column's type. Other columns and types are left as they are. Every other key defaults to `false`. With every option off the data passes through unchanged (Studio's Validate shows a warning). A chosen column that is not in the input is an error from `get_output_schema` and `execute`.
 
 ---
 
