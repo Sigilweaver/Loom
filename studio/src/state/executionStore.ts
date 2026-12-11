@@ -18,6 +18,8 @@ interface ExecutionState {
   // Execution results
   result: WorkflowExecuteResponse | null;
   error: string | null;
+  /** The tool the Server named as the cause of the last failed run. */
+  failedToolId: string | null;
   
   // Logs
   logs: ExecutionLog[];
@@ -27,7 +29,7 @@ interface ExecutionState {
   removeTab: (tabId: string) => void;
   startExecution: (tabId?: string) => void;
   finishExecution: (result: WorkflowExecuteResponse, tabId?: string) => void;
-  failExecution: (error: string, tabId?: string) => void;
+  failExecution: (error: string, tabId?: string, toolId?: string) => void;
   clearExecution: (tabId?: string) => void;
   addLog: (log: Omit<ExecutionLog, "timestamp">, tabId?: string) => void;
   clearLogs: (tabId?: string) => void;
@@ -38,6 +40,7 @@ export interface ExecutionTabState {
   currentToolId: string | null;
   result: WorkflowExecuteResponse | null;
   error: string | null;
+  failedToolId: string | null;
   logs: ExecutionLog[];
 }
 
@@ -46,6 +49,7 @@ const emptyExecution = (): ExecutionTabState => ({
   currentToolId: null,
   result: null,
   error: null,
+  failedToolId: null,
   logs: [],
 });
 
@@ -57,6 +61,7 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
   currentToolId: null,
   result: null,
   error: null,
+  failedToolId: null,
   logs: [],
 
   setActiveTab: (tabId) => set((state) => {
@@ -75,22 +80,22 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
 
   // Start execution
   startExecution: (tabId) => set((state) => updateTab(state, tabId, {
-    isExecuting: true, result: null, error: null,
+    isExecuting: true, result: null, error: null, failedToolId: null,
   })),
 
   // Finish execution successfully
   finishExecution: (result, tabId) => set((state) => updateTab(state, tabId, {
-    isExecuting: false, result, error: null,
+    isExecuting: false, result, error: null, failedToolId: null,
   })),
 
   // Finish execution with error
-  failExecution: (error, tabId) => set((state) => updateTab(state, tabId, {
-    isExecuting: false, result: null, error,
+  failExecution: (error, tabId, toolId) => set((state) => updateTab(state, tabId, {
+    isExecuting: false, result: null, error, failedToolId: toolId ?? null,
   })),
 
   // Clear execution state
   clearExecution: (tabId) => set((state) => updateTab(state, tabId, {
-    isExecuting: false, currentToolId: null, result: null, error: null,
+    isExecuting: false, currentToolId: null, result: null, error: null, failedToolId: null,
   })),
 
   // Add a log entry
@@ -132,6 +137,7 @@ function getCurrentExecution(state: ExecutionState, tabId: string): ExecutionTab
       currentToolId: state.currentToolId,
       result: state.result,
       error: state.error,
+      failedToolId: state.failedToolId,
       logs: state.logs,
     };
   }

@@ -5,6 +5,7 @@ import { useSocketPreview } from '@hooks/useSocketPreview';
 import { useSocketProfile } from '@hooks/useSocketProfile';
 import { useSettingsStore } from '@state/settingsStore';
 import { useValidationStore } from '@state/validationStore';
+import { useExecutionStore } from '@state/executionStore';
 import { AlertTriangle } from 'lucide-react';
 
 const NO_ISSUES: never[] = [];
@@ -32,6 +33,10 @@ export default function WorkflowNode({ data }: WorkflowNodeProps) {
   const [contextMenu, setContextMenu] = useState<SocketContextMenu | null>(null);
   const issues = useValidationStore((s) => s.issuesByTool[tool.id]) ?? NO_ISSUES;
   const hasError = issues.some((issue) => issue.severity === 'error');
+  // The Server named this tool as the cause of the active tab's last failed Run.
+  const runFailure = useExecutionStore((s) =>
+    s.failedToolId === tool.id ? s.error ?? 'Run failed' : null
+  );
 
   // Close context menu when clicking outside
   useEffect(() => {
@@ -134,7 +139,7 @@ export default function WorkflowNode({ data }: WorkflowNodeProps) {
         style={{
           width: `${nodeSize}px`,
           height: `${nodeSize}px`,
-          borderColor: categoryColor,
+          borderColor: runFailure ? 'var(--color-error)' : categoryColor,
         }}
       >
       {/* Input handles */}
@@ -245,6 +250,31 @@ export default function WorkflowNode({ data }: WorkflowNodeProps) {
           }}
         >
           !
+        </div>
+      )}
+
+      {/* Run failure badge (the last Run failed at this tool) */}
+      {runFailure && (
+        <div
+          role="img"
+          aria-label={`Run failed here: ${runFailure}`}
+          title={`Run failed here:\n${runFailure}`}
+          className="absolute flex items-center justify-center rounded-full pointer-events-auto"
+          style={{
+            top: '-8px',
+            right: '-8px',
+            width: '16px',
+            height: '16px',
+            fontSize: '11px',
+            fontWeight: 700,
+            lineHeight: 1,
+            color: 'var(--color-text-inverse)',
+            background: 'var(--color-error)',
+            boxShadow: '0 0 0 2px var(--color-surface-canvas)',
+            zIndex: 2,
+          }}
+        >
+          ×
         </div>
       )}
 

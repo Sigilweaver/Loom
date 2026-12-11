@@ -101,11 +101,14 @@ class WorkflowExecutor:
             ]
             if preview_only:
                 plan = self._without_outputs(plan)
-            validation_errors = await self._validate_tool_configs(
-                workflow, tool_ids=plan.execution_order
-            )
-            if validation_errors:
-                return self._handle_validation_failure(execution_log, validation_errors, start_time)
+            config_errors = await self._tool_config_errors(workflow, tool_ids=plan.execution_order)
+            if config_errors:
+                return self._handle_validation_failure(
+                    execution_log,
+                    [_format_config_error(*error) for error in config_errors],
+                    start_time,
+                    tool_id=config_errors[0][0],
+                )
             config_warnings = self._unknown_config_key_warnings(
                 workflow, tool_ids=plan.execution_order
             )
@@ -125,8 +128,12 @@ class WorkflowExecutor:
                 for tool_id in skipped_outputs:
                     self.results[tool_id] = {}
 
-            # Format results
-            result = self._format_results(final_tool_id, preview_limit)
+            # Format results. Collecting runs the lazy plans, so a mistake in
+            # any tool can surface here: name the tool to blame.
+            try:
+                result = self._format_results(final_tool_id, preview_limit)
+            except pl.exceptions.PolarsError as e:
+                raise self._runtime_failure(e, plan, plan.get_tool(final_tool_id)) from e
             if config_warnings:
                 result["config_warnings"] = config_warnings
 
@@ -582,31 +589,71 @@ class WorkflowExecutor:
             engine = tool.get_engine(self._default_engine)
             tool_impl = ToolRegistry.get(tool.type, engine=engine)
             outputs = await tool_impl.execute(tool.config, inputs)
-        except ToolError:
+        except ToolError as e:
             # Tool already raised a typed error - let it propagate with its
-            # original class so callers can map it (e.g. ToolConfigError -> 400).
+            # original class so callers can map it (e.g. ToolConfigError -> 400),
+            # naming the tool that raised it.
+            if e.tool_id is None:
+                e.tool_id = tool.id
             raise
         except (pl.exceptions.PolarsError, OSError, ValueError, TypeError, KeyError) as e:
-            logger.error(
-                "tool runtime failure",
-                exc_info=True,
-                extra={
-                    "tool_id": tool.id,
-                    "tool_type": tool.type,
-                    "error_class": type(e).__name__,
-                },
-            )
-            raise ToolRuntimeError(
-                f"Failed to execute tool {tool.id} ({tool.type}): {str(e)}"
-            ) from e
+            raise self._runtime_failure(e, plan, tool) from e
 
-        # Store in cache if appropriate
+        # Store in cache if appropriate. Caching collects the data, so a
+        # failure in the lazy plan above can surface here.
         if cache_mgr.should_cache_tool(tool):
-            outputs = cache_mgr.store_in_cache(tool, lineage_hash, outputs)
+            try:
+                outputs = cache_mgr.store_in_cache(tool, lineage_hash, outputs)
+            except pl.exceptions.PolarsError as e:
+                raise self._runtime_failure(e, plan, tool) from e
 
         # Record lineage hash for downstream tools
         cache_mgr.record_lineage_hash(tool.id, lineage_hash)
         return outputs, False
+
+    def _runtime_failure(
+        self, error: Exception, plan: ExecutionPlan, tool: Tool
+    ) -> ToolRuntimeError:
+        """A ToolRuntimeError naming the tool to blame for ``error``.
+
+        Plans are lazy, so a mistake in an upstream tool (a column it names
+        that does not exist) can surface only when a later tool collects. When
+        the error is a Polars one, blame the first tool already run whose plan
+        no longer resolves; otherwise, or when every upstream plan resolves (a
+        data error found while reading rows), blame ``tool``.
+        """
+        failing = tool
+        if isinstance(error, pl.exceptions.PolarsError):
+            upstream = self._first_unresolvable_tool(plan)
+            if upstream is not None:
+                failing = plan.get_tool(upstream)
+        logger.error(
+            "tool runtime failure",
+            exc_info=error,
+            extra={
+                "tool_id": failing.id,
+                "tool_type": failing.type,
+                "running_tool_id": tool.id,
+                "error_class": type(error).__name__,
+            },
+        )
+        return ToolRuntimeError(
+            f"Failed to execute tool {failing.id} ({failing.type}): {str(error)}",
+            tool_id=failing.id,
+        )
+
+    def _first_unresolvable_tool(self, plan: ExecutionPlan) -> str | None:
+        """The first tool already run, in execution order, whose output plan no
+        longer resolves to a schema. Resolving reads no rows."""
+        for tool_id in plan.execution_order:
+            for lf in self.results.get(tool_id, {}).values():
+                if not isinstance(lf, pl.LazyFrame):
+                    continue
+                try:
+                    lf.collect_schema()
+                except pl.exceptions.PolarsError:
+                    return tool_id
+        return None
 
     def _gather_inputs(
         self,
@@ -739,7 +786,17 @@ class WorkflowExecutor:
         Returns a flat list of `"<tool_id> (<type>): <message>"` errors; empty
         when every checked tool config is valid.
         """
-        errors: list[str] = []
+        return [
+            _format_config_error(*error)
+            for error in await self._tool_config_errors(workflow, tool_ids)
+        ]
+
+    async def _tool_config_errors(
+        self, workflow: Workflow, tool_ids: Collection[str] | None = None
+    ) -> list[tuple[str, str, str]]:
+        """The config errors of `_validate_tool_configs` as
+        ``(tool_id, tool_type, message)``, in workflow order."""
+        errors: list[tuple[str, str, str]] = []
         for tool in workflow.tools:
             if tool_ids is not None and tool.id not in tool_ids:
                 continue
@@ -747,10 +804,10 @@ class WorkflowExecutor:
             try:
                 tool_impl = ToolRegistry.get(tool.type, engine=engine)
             except ToolError as exc:
-                errors.append(f"{tool.id} ({tool.type}): {exc}")
+                errors.append((tool.id, tool.type, str(exc)))
                 continue
             for message in await tool_impl.validate_config(tool.config):
-                errors.append(f"{tool.id} ({tool.type}): {message}")
+                errors.append((tool.id, tool.type, message))
         return errors
 
     def _unknown_config_key_warnings(
@@ -770,9 +827,7 @@ class WorkflowExecutor:
                 continue
             tool_impl = ToolRegistry.get(tool.type, engine=workflow.get_engine_for_tool(tool))
             for key in tool_impl.unknown_config_keys(tool.config):
-                warnings.append(
-                    f"{tool.id} ({tool.type}): unknown config key '{key}' is ignored"
-                )
+                warnings.append(f"{tool.id} ({tool.type}): unknown config key '{key}' is ignored")
         return warnings
 
     def _handle_validation_failure(
@@ -780,6 +835,7 @@ class WorkflowExecutor:
         execution_log: dict[str, Any],
         validation_errors: list[str],
         start_time: float,
+        tool_id: str | None = None,
     ) -> dict[str, Any]:
         """Handle workflow validation failure."""
         error_msg = f"Workflow validation failed: {', '.join(validation_errors)}"
@@ -787,7 +843,7 @@ class WorkflowExecutor:
         execution_log["error"] = error_msg
         execution_log["validation_errors"] = validation_errors
         self._save_execution_log(execution_log, start_time)
-        raise ValidationError(error_msg)
+        raise ValidationError(error_msg, tool_id=tool_id)
 
     def _save_execution_log(self, log_data: dict[str, Any], start_time: float) -> None:
         """Save execution log to archive."""
@@ -801,3 +857,8 @@ class WorkflowExecutor:
             archive.save_execution_log(self.archive_dir, log_data)
         except (OSError, ImportError) as e:
             logger.error("Failed to save execution log: %s", e, exc_info=True)
+
+
+def _format_config_error(tool_id: str, tool_type: str, message: str) -> str:
+    """One config error as ``"<tool_id> (<type>): <message>"``."""
+    return f"{tool_id} ({tool_type}): {message}"

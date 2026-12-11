@@ -265,6 +265,8 @@ async def execute(self, config, inputs):
     return {"output": result}
 ```
 
+A tool does not need to say which tool it is. The executor adds the tool's ID to a `ToolError`, to an invalid configuration and to a runtime error, and the error response then carries it as `tool_id` next to `detail` and `error_type`. Polars plans are lazy, so an error such as a missing column often surfaces only when the result is collected, after every tool has run. In that case the executor names the first tool whose output schema cannot be resolved, which is the tool where the plan first breaks. Studio uses `tool_id` to mark that tool on the canvas and select it after a failed Run.
+
 ## Testing
 
 ### Tool Tests
