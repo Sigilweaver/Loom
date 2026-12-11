@@ -64,12 +64,20 @@ def test_health_is_exempt():
 
 
 def test_server_limiter_imports_with_setting_disabled():
-    """Importing the Hub rate-limit module with the default config must
-    yield a Limiter with rate limiting disabled."""
+    """The test environment turns rate limiting off (tests/conftest.py), and
+    the Hub's limiter follows the setting."""
     from app.middleware.rate_limit import limiter
 
     assert limiter is not None
     assert limiter.enabled is False
+
+
+def test_rate_limiting_is_on_by_default(monkeypatch):
+    """A Hub started without RATE_LIMIT_ENABLED limits requests."""
+    from app.config import Settings
+
+    monkeypatch.delenv("RATE_LIMIT_ENABLED", raising=False)
+    assert Settings(_env_file=None).rate_limit_enabled is True
 
 
 # ---------------------------------------------------------------------------

@@ -56,3 +56,21 @@ def test_named_volumes_are_declared(compose_file: Path) -> None:
         source = volume["source"] if isinstance(volume, dict) else volume.split(":")[0]
         if not source.startswith((".", "/", "$")):
             assert source in declared, f"volume {source} is used but not declared"
+
+
+TLS_OVERLAY = REPO_ROOT / "docker" / "docker-compose.tls.yml"
+
+
+def test_tls_overlay_trusts_caddy_for_client_addresses() -> None:
+    """Behind Caddy every request comes from Caddy's address unless uvicorn
+    trusts its X-Forwarded-For, and then one client's login attempts would
+    use up the rate limit of all of them."""
+    value = _hub_service(TLS_OVERLAY)["environment"]["FORWARDED_ALLOW_IPS"]
+    assert "*" not in value
+
+
+@pytest.mark.parametrize("compose_file", COMPOSE_FILES, ids=lambda p: str(p.relative_to(REPO_ROOT)))
+def test_directly_exposed_hub_trusts_no_forwarded_addresses(compose_file: Path) -> None:
+    """Without a proxy in front, a client could set X-Forwarded-For itself."""
+    environment = _hub_service(compose_file).get("environment", {})
+    assert "FORWARDED_ALLOW_IPS" not in environment

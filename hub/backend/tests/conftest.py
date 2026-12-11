@@ -30,6 +30,9 @@ _os.environ.setdefault("SESSION_SECRET", "test-session-secret-do-not-use-in-prod
 _os.environ.setdefault("SECRET_KEY", "test-secret-key-do-not-use-in-prod")
 _os.environ.setdefault("SERVER_REGISTRATION_SECRET", "test-registration-secret")
 _os.environ.setdefault("CONNECTION_ENCRYPTION_KEY", _Fernet.generate_key().decode())
+# Rate limiting is on by default; tests call login and registration in tight
+# loops from one address.
+_os.environ.setdefault("RATE_LIMIT_ENABLED", "false")
 
 # =============================================================================
 # Fast Password Hashing for Tests
