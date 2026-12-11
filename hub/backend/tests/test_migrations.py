@@ -1,4 +1,4 @@
-"""The migrated schema matches the models, and migration 011 is safe."""
+"""The migrated schema matches the models, and migrations 011 and 013 behave."""
 
 import asyncio
 import os
@@ -11,6 +11,7 @@ import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -158,3 +159,40 @@ async def test_012_backfills_owner_ids(scratch_db):
     assert schedule_owner == alice
     assert executions == {"manual": alice, "scheduled": alice}
     assert (await alembic("downgrade", "011")).returncode == 0
+
+
+_INSERT_AUDIT_ROW = text(
+    "INSERT INTO audit_events (id, timestamp, event_type, actor_type, "
+    "actor_identity, details, event_hash, hash_version) VALUES "
+    "(gen_random_uuid(), now(), 'x', 'user', 'u', '{}'::jsonb, 'h', 2)"
+)
+
+
+async def test_013_makes_audit_events_append_only(scratch_db):
+    engine, alembic = scratch_db
+    assert (await alembic("upgrade", "head")).returncode == 0
+
+    async with engine.begin() as conn:
+        await conn.execute(_INSERT_AUDIT_ROW)
+
+    for statement in (
+        "UPDATE audit_events SET event_type = 'rewritten'",
+        "DELETE FROM audit_events",
+    ):
+        with pytest.raises(DBAPIError, match="append-only"):
+            async with engine.begin() as conn:
+                await conn.execute(text(statement))
+
+    async with engine.connect() as conn:
+        rows = (await conn.execute(text("SELECT event_type FROM audit_events"))).all()
+    assert [r[0] for r in rows] == ["x"]
+
+    # Row triggers do not fire on TRUNCATE, which stays available for resets.
+    async with engine.begin() as conn:
+        await conn.execute(text("TRUNCATE audit_events"))
+
+    # The downgrade removes the trigger again.
+    assert (await alembic("downgrade", "012")).returncode == 0
+    async with engine.begin() as conn:
+        await conn.execute(_INSERT_AUDIT_ROW)
+        await conn.execute(text("DELETE FROM audit_events"))

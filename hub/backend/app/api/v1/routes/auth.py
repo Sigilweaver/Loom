@@ -1,17 +1,24 @@
 """Authentication routes (API v1)"""
 
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Literal, NoReturn
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dependencies import CurrentUser, extract_session_token, get_optional_user
+from app.api.dependencies import (
+    CsrfRejected,
+    CurrentUser,
+    extract_session_token,
+    get_optional_user,
+)
 from app.config import settings as _rl_settings
 from app.db.database import get_db
-from app.db.models import User
+from app.db.models import Session, User
+from app.domain.audit import AuditService
+from app.domain.audit.requests import client_context, log_request_event
 from app.domain.auth.cookies import (
     clear_session_cookies,
     csrf_is_valid,
@@ -19,7 +26,7 @@ from app.domain.auth.cookies import (
 )
 from app.domain.auth.password import burn_password_check, hash_password, verify_password
 from app.domain.auth.roles import Role
-from app.domain.auth.sessions import SessionInfo, SessionManager
+from app.domain.auth.sessions import SessionInfo, SessionManager, hash_token
 from app.domain.ownership import relabel_owned_rows
 from app.middleware.rate_limit import limiter as _rl
 
@@ -123,6 +130,29 @@ async def _get_user_by_username(db: AsyncSession, username: str) -> User | None:
     return result.scalar_one_or_none()
 
 
+async def _log_user_event(
+    db: AsyncSession,
+    http_request: Request,
+    user: User,
+    event_type: str,
+    *,
+    auth_method: str | None,
+    details: dict[str, object] | None = None,
+) -> None:
+    """Record an event whose actor is ``user`` (not yet holding a session)."""
+    client_ip, user_agent = client_context(http_request)
+    await AuditService(db).log_event(
+        event_type=event_type,
+        actor_type="user",
+        actor_identity=user.username,
+        actor_id=user.id,
+        auth_method=auth_method,
+        client_ip=client_ip,
+        user_agent=user_agent,
+        details=details,
+    )
+
+
 async def _start_session(
     db: AsyncSession,
     user: User,
@@ -198,6 +228,22 @@ async def register(
         role=role,
     )
     db.add(user)
+    await db.flush()
+
+    details: dict[str, object] = {
+        "user_id": str(user.id),
+        "username": user.username,
+        "role": role,
+        "first_user": is_first_user,
+    }
+    if current_user is None:
+        # First run: the new owner registers themselves.
+        await _log_user_event(
+            db, http_request, user, "auth.registered", auth_method="password", details=details
+        )
+    else:
+        await log_request_event(db, http_request, current_user, "auth.registered", details=details)
+
     await db.commit()
     await db.refresh(user)
 
@@ -225,23 +271,42 @@ async def login(
         # Take as long as a wrong password so timing does not reveal which
         # usernames exist.
         burn_password_check(request.password)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid username or password",
-        )
+        await _reject_login(db, http_request, request.username)
 
     # Verify password
     if not verify_password(request.password, user.password_hash):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid username or password",
-        )
+        await _reject_login(db, http_request, request.username)
 
-    # Update last login
+    # Update last login. The audit row commits with the new session below.
     user.last_login = datetime.now(UTC)
-    await db.commit()
+    await _log_user_event(db, http_request, user, "auth.login_succeeded", auth_method="password")
 
     return await _start_session(db, user, request.session_mode, http_request, http_response)
+
+
+async def _reject_login(db: AsyncSession, http_request: Request, username: str) -> NoReturn:
+    """Record a failed login and answer it with the usual 401.
+
+    The row is committed here, because the 401 ends the request and the
+    session dependency would otherwise roll it back. It is the same row for
+    an unknown username and a wrong password, and holds neither the password
+    nor whether the account exists.
+    """
+    client_ip, user_agent = client_context(http_request)
+    await AuditService(db).log_event(
+        event_type="auth.login_failed",
+        actor_type="anonymous",
+        actor_identity=username[:255],
+        auth_method="password",
+        client_ip=client_ip,
+        user_agent=user_agent,
+        details={"reason": "invalid_credentials"},
+    )
+    await db.commit()
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Invalid username or password",
+    )
 
 
 @router.post("/logout", response_model=MessageResponse)
@@ -261,11 +326,25 @@ async def logout(
 
     if from_cookie:
         if not csrf_is_valid(request, token):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Missing or invalid CSRF token",
-            )
+            raise CsrfRejected()
         clear_session_cookies(response)
+
+    # Record who is signing out; the row commits with the session's removal.
+    owner = (
+        await db.execute(
+            select(User).join(Session, Session.user_id == User.id).where(
+                Session.token_hash == hash_token(token)
+            )
+        )
+    ).scalar_one_or_none()
+    if owner is not None:
+        await _log_user_event(
+            db,
+            request,
+            owner,
+            "auth.logout",
+            auth_method="cookie" if from_cookie else "bearer",
+        )
 
     # Invalidate session
     session_manager = SessionManager(db)
@@ -297,6 +376,7 @@ async def get_current_user_info(
 async def update_profile(
     request: UpdateProfileRequest,
     current_user: CurrentUser,
+    http_request: Request,
     db: AsyncSession = Depends(get_db),
 ) -> UserResponse:
     """Update own profile (username and/or password).
@@ -328,6 +408,9 @@ async def update_profile(
             detail="No changes provided. Specify username or new_password.",
         )
 
+    changed: list[str] = []
+    details: dict[str, object] = {"fields": changed}
+
     # Update username if provided
     if request.username is not None and request.username != user.username:
         # Check if new username already exists
@@ -337,13 +420,22 @@ async def update_profile(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Username already exists",
             )
+        details["old_username"] = user.username
+        details["new_username"] = request.username
         user.username = request.username
         await relabel_owned_rows(db, user.id, request.username)
+        changed.append("username")
 
     # Update password if provided
     password_changed = request.new_password is not None
     if request.new_password is not None:
         user.password_hash = hash_password(request.new_password)
+        changed.append("password")
+
+    if changed:
+        await log_request_event(
+            db, http_request, current_user, "auth.profile_updated", details=details
+        )
 
     await db.commit()
     await db.refresh(user)

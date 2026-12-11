@@ -17,6 +17,8 @@ from app.config import settings
 from app.config import settings as _rl_settings
 from app.db.database import get_db
 from app.db.models import Execution, Group, Schedule, Server, ServerGroup, UserGroup
+from app.domain.audit import AuditService
+from app.domain.audit.requests import client_context, log_request_event
 from app.domain.auth.roles import Role, get_role_level
 from app.domain.auth.sessions import SessionInfo
 from app.domain.servers.client import HealthResponse, ServerClient, ServerError
@@ -240,6 +242,7 @@ async def register_server(
             )
         server = matches[0] if matches else None
 
+    created = server is None
     if server:
         # Update existing server (endpoint may have changed)
         server.name = request.name
@@ -271,6 +274,32 @@ async def register_server(
     else:
         server.status = "offline"
 
+    # Recorded after the health poll, so the audit chain lock is not held
+    # across a network call. The auth token is never recorded.
+    await db.flush()
+    details = {
+        "server_id": str(server.id),
+        "server_name": server.name,
+        "endpoint_url": server.endpoint_url,
+        "created": created,
+    }
+    if admin_user is not None:
+        await log_request_event(
+            db, http_request, admin_user, "server.registered", server_id=server.id, details=details
+        )
+    else:
+        client_ip, user_agent = client_context(http_request)
+        await AuditService(db).log_event(
+            event_type="server.registered",
+            actor_type="system",
+            actor_identity="server-registration",
+            auth_method="registration_secret",
+            client_ip=client_ip,
+            user_agent=user_agent,
+            server_id=server.id,
+            details=details,
+        )
+
     await db.commit()
     await db.refresh(server)
 
@@ -300,6 +329,7 @@ async def get_server(
 async def update_server(
     server_id: UUID,
     request: ServerUpdate,
+    http_request: Request,
     _admin: SessionInfo = RequireAdmin,
     db: AsyncSession = Depends(get_db),
 ) -> ServerResponse:
@@ -313,11 +343,27 @@ async def update_server(
             detail="Server not found",
         )
 
+    changed: list[str] = []
+    details: dict[str, object] = {
+        "server_id": str(server.id),
+        "server_name": server.name,
+        "fields": changed,
+    }
+
     if request.name is not None:
+        if request.name != server.name:
+            details["old_name"] = server.name
+            details["new_name"] = request.name
+            changed.append("name")
         server.name = request.name
     if request.endpoint_url is not None:
-        server.endpoint_url = request.endpoint_url.rstrip("/")
+        endpoint_url = request.endpoint_url.rstrip("/")
+        if endpoint_url != server.endpoint_url:
+            changed.append("endpoint_url")
+        server.endpoint_url = endpoint_url
     if request.auth_token is not None:
+        # Recorded by name only; the token itself is a secret.
+        changed.append("auth_token")
         if request.auth_token:
             clash = await db.execute(
                 select(Server.id).where(
@@ -331,6 +377,11 @@ async def update_server(
                 )
         server.auth_token = request.auth_token
 
+    if changed:
+        await log_request_event(
+            db, http_request, _admin, "server.updated", server_id=server.id, details=details
+        )
+
     await db.commit()
     await db.refresh(server)
 
@@ -342,6 +393,7 @@ async def update_server(
 @router.delete("/{server_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def unregister_server(
     server_id: UUID,
+    http_request: Request,
     _admin: SessionInfo = RequireAdmin,
     db: AsyncSession = Depends(get_db),
 ) -> None:
@@ -378,6 +430,14 @@ async def unregister_server(
         )
 
     server_name = server.name
+    await log_request_event(
+        db,
+        http_request,
+        _admin,
+        "server.deleted",
+        server_id=server.id,
+        details={"server_id": str(server.id), "server_name": server_name},
+    )
     await db.delete(server)
     await db.commit()
 
@@ -533,6 +593,7 @@ async def list_server_groups(
 async def assign_server_to_group(
     server_id: UUID,
     group_id: UUID,
+    http_request: Request,
     admin: SessionInfo = RequireAdmin,
     db: AsyncSession = Depends(get_db),
 ) -> ServerGroupsResponse:
@@ -584,6 +645,19 @@ async def assign_server_to_group(
         assigned_by=admin.username,
     )
     db.add(assignment)
+    await log_request_event(
+        db,
+        http_request,
+        admin,
+        "server.group_added",
+        server_id=server.id,
+        details={
+            "server_id": str(server.id),
+            "server_name": server.name,
+            "group_id": str(group.id),
+            "group_name": group.name,
+        },
+    )
     await db.commit()
 
     logger.info(f"Assigned server '{server.name}' to group '{group.name}' by {admin.username}")
@@ -620,6 +694,7 @@ async def assign_server_to_group(
 async def remove_server_from_group(
     server_id: UUID,
     group_id: UUID,
+    http_request: Request,
     admin: SessionInfo = RequireAdmin,
     db: AsyncSession = Depends(get_db),
 ) -> None:
@@ -652,6 +727,18 @@ async def remove_server_from_group(
             detail="Server is not assigned to this group",
         )
 
+    await log_request_event(
+        db,
+        http_request,
+        admin,
+        "server.group_removed",
+        server_id=server.id,
+        details={
+            "server_id": str(server.id),
+            "server_name": server.name,
+            "group_id": str(group_id),
+        },
+    )
     await db.delete(assignment)
     await db.commit()
 

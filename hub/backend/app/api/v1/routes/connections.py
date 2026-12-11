@@ -8,14 +8,15 @@ import logging
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import CurrentUser, RequireAdmin
 from app.db.database import get_db
-from app.db.models import GrantGroupConnection, UserGroup, UserGroupGrantGroup
+from app.db.models import Connection, GrantGroupConnection, UserGroup, UserGroupGrantGroup
+from app.domain.audit.requests import log_request_event
 from app.domain.auth.sessions import SessionInfo
 from app.domain.connections import (
     ConnectionInfo,
@@ -128,6 +129,25 @@ def _info_to_response(info: ConnectionInfo) -> ConnectionResponse:
     )
 
 
+# Input fields that carry credentials. Their values never reach the audit log;
+# a change to either is recorded as the field name "credentials".
+_CREDENTIAL_FIELDS = frozenset({"username", "password"})
+
+
+def _connection_details(conn: Connection) -> dict[str, object]:
+    """Audit details naming a connection (never its credentials)."""
+    return {"connection_id": str(conn.id), "connection_name": conn.name, "type": conn.type}
+
+
+def _changed_fields(input: UpdateConnectionInput) -> list[str]:
+    """Names of the fields an update sets, with credentials collapsed."""
+    provided = {k for k, v in input.model_dump(exclude_none=True).items() if k != "type"}
+    names = provided - _CREDENTIAL_FIELDS
+    if provided & _CREDENTIAL_FIELDS:
+        names.add("credentials")
+    return sorted(names)
+
+
 async def _get_store(db: AsyncSession) -> ConnectionStore:
     """Get the connection store, handling disabled state."""
     try:
@@ -204,6 +224,7 @@ async def list_connections(
 @router.post("", response_model=ConnectionResponse, status_code=status.HTTP_201_CREATED)
 async def create_connection(
     input: CreateConnectionInput,
+    http_request: Request,
     user: SessionInfo = RequireAdmin,
     db: AsyncSession = Depends(get_db),
 ) -> ConnectionResponse:
@@ -213,8 +234,15 @@ async def create_connection(
     """
     store = await _get_store(db)
 
+    async def audit(row: Connection) -> None:
+        await log_request_event(
+            db, http_request, user, "connection.created", details=_connection_details(row)
+        )
+
     try:
-        conn = await store.create_connection(input, created_by=user.username)
+        conn = await store.create_connection(
+            input, created_by=user.username, before_commit=audit
+        )
         return _info_to_response(conn)
     except DuplicateConnectionError as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
@@ -290,6 +318,7 @@ async def get_connection(
 async def update_connection(
     connection_id: UUID,
     input: UpdateConnectionInput,
+    http_request: Request,
     _user: SessionInfo = RequireAdmin,
     db: AsyncSession = Depends(get_db),
 ) -> ConnectionResponse:
@@ -300,8 +329,13 @@ async def update_connection(
     """
     store = await _get_store(db)
 
+    async def audit(row: Connection) -> None:
+        details = _connection_details(row)
+        details["fields"] = _changed_fields(input)
+        await log_request_event(db, http_request, _user, "connection.updated", details=details)
+
     try:
-        conn = await store.update_connection(connection_id, input)
+        conn = await store.update_connection(connection_id, input, before_commit=audit)
         return _info_to_response(conn)
     except ConnectionNotFoundError:
         raise HTTPException(
@@ -315,6 +349,7 @@ async def update_connection(
 @router.delete("/{connection_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_connection(
     connection_id: UUID,
+    http_request: Request,
     _user: SessionInfo = RequireAdmin,
     db: AsyncSession = Depends(get_db),
 ) -> None:
@@ -323,7 +358,13 @@ async def delete_connection(
     Requires admin role.
     """
     store = await _get_store(db)
-    deleted = await store.delete_connection(connection_id)
+
+    async def audit(row: Connection) -> None:
+        await log_request_event(
+            db, http_request, _user, "connection.deleted", details=_connection_details(row)
+        )
+
+    deleted = await store.delete_connection(connection_id, before_commit=audit)
 
     if not deleted:
         raise HTTPException(

@@ -2,7 +2,7 @@
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.dependencies import CurrentUser, RequireAdmin, RequireAuditor
 from app.db.database import get_db
 from app.db.models import Group, User, UserGroup
+from app.domain.audit.requests import log_request_event
 from app.domain.auth.password import hash_password
 from app.domain.auth.roles import Role, can_assign_role, can_manage_role
 from app.domain.auth.sessions import SessionInfo, SessionManager
@@ -93,6 +94,16 @@ async def _get_user_by_username(db: AsyncSession, username: str) -> User | None:
     return result.scalar_one_or_none()
 
 
+def _membership_details(user: User, group: Group) -> dict[str, object]:
+    """Audit details naming a user and a group."""
+    return {
+        "user_id": str(user.id),
+        "username": user.username,
+        "group_id": str(group.id),
+        "group_name": group.name,
+    }
+
+
 # Routes
 
 
@@ -133,6 +144,7 @@ async def get_user(
 @router.post("", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
 async def create_user(
     request: CreateUserRequest,
+    http_request: Request,
     _admin: SessionInfo = RequireAdmin,
     db: AsyncSession = Depends(get_db),
 ) -> UserResponse:
@@ -167,6 +179,14 @@ async def create_user(
         role=request.role,
     )
     db.add(user)
+    await db.flush()
+    await log_request_event(
+        db,
+        http_request,
+        _admin,
+        "user.created",
+        details={"user_id": str(user.id), "username": user.username, "role": user.role},
+    )
     await db.commit()
     await db.refresh(user)
 
@@ -178,6 +198,7 @@ async def update_user(
     user_id: UUID,
     request: UpdateUserRequest,
     current_user: CurrentUser,
+    http_request: Request,
     db: AsyncSession = Depends(get_db),
 ) -> UserResponse:
     """Update a user's username, password, and/or role.
@@ -216,6 +237,13 @@ async def update_user(
             detail="No changes provided. Specify username, password, or role.",
         )
 
+    changed: list[str] = []
+    details: dict[str, object] = {
+        "user_id": str(target_user.id),
+        "username": target_user.username,
+        "fields": changed,
+    }
+
     # Update username if provided
     if request.username is not None and request.username != target_user.username:
         # Check if new username already exists
@@ -225,12 +253,16 @@ async def update_user(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Username already exists",
             )
+        details["old_username"] = target_user.username
+        details["new_username"] = request.username
         target_user.username = request.username
         await relabel_owned_rows(db, target_user.id, request.username)
+        changed.append("username")
 
     # Update password if provided
     if request.password is not None:
         target_user.password_hash = hash_password(request.password)
+        changed.append("password")
 
     # Update role if provided
     if request.role is not None:
@@ -249,7 +281,14 @@ async def update_user(
                 detail=f"Cannot assign role '{request.role}'",
             )
 
+        if request.role != target_user.role:
+            details["role_from"] = target_user.role
+            details["role_to"] = request.role
+            changed.append("role")
         target_user.role = request.role
+
+    if changed:
+        await log_request_event(db, http_request, current_user, "user.updated", details=details)
 
     await db.commit()
     await db.refresh(target_user)
@@ -266,6 +305,7 @@ async def update_user(
 async def delete_user(
     user_id: UUID,
     current_user: CurrentUser,
+    http_request: Request,
     db: AsyncSession = Depends(get_db),
 ) -> None:
     """Delete a user.
@@ -302,6 +342,17 @@ async def delete_user(
     await disable_owned_schedules(db, target_user.id)
 
     # Delete the user (sessions will cascade delete)
+    await log_request_event(
+        db,
+        http_request,
+        current_user,
+        "user.deleted",
+        details={
+            "user_id": str(target_user.id),
+            "username": target_user.username,
+            "role": target_user.role,
+        },
+    )
     await db.delete(target_user)
     await db.commit()
 
@@ -347,6 +398,7 @@ async def list_user_groups(
 async def add_user_to_group(
     user_id: UUID,
     group_id: UUID,
+    http_request: Request,
     _admin: SessionInfo = RequireAdmin,
     db: AsyncSession = Depends(get_db),
 ) -> MessageResponse:
@@ -373,8 +425,8 @@ async def add_user_to_group(
         )
 
     # Verify group exists
-    result = await db.execute(select(Group).where(Group.id == group_id))
-    group = result.scalar_one_or_none()
+    group_result = await db.execute(select(Group).where(Group.id == group_id))
+    group = group_result.scalar_one_or_none()
 
     if group is None:
         raise HTTPException(
@@ -397,6 +449,13 @@ async def add_user_to_group(
     # Add membership
     membership = UserGroup(user_id=user_id, group_id=group_id)
     db.add(membership)
+    await log_request_event(
+        db,
+        http_request,
+        _admin,
+        "group.member_added",
+        details=_membership_details(user, group),
+    )
     await db.commit()
 
     return MessageResponse(message="User added to group")
@@ -406,6 +465,7 @@ async def add_user_to_group(
 async def remove_user_from_group(
     user_id: UUID,
     group_id: UUID,
+    http_request: Request,
     _admin: SessionInfo = RequireAdmin,
     db: AsyncSession = Depends(get_db),
 ) -> None:
@@ -421,8 +481,8 @@ async def remove_user_from_group(
         )
 
     # Verify group exists
-    result = await db.execute(select(Group).where(Group.id == group_id))
-    group = result.scalar_one_or_none()
+    group_result = await db.execute(select(Group).where(Group.id == group_id))
+    group = group_result.scalar_one_or_none()
 
     if group is None:
         raise HTTPException(
@@ -442,5 +502,12 @@ async def remove_user_from_group(
             detail="User is not a member of this group",
         )
 
+    await log_request_event(
+        db,
+        http_request,
+        _admin,
+        "group.member_removed",
+        details=_membership_details(user, group),
+    )
     await db.delete(membership)
     await db.commit()

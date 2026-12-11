@@ -102,12 +102,33 @@ The Server includes a proxy that forwards Studio's AI requests to the model prov
 
 Hub records events in a tamper-evident log. Each event stores a SHA-256 hash that covers its content and the previous event's hash. **Admin > Audit Log** lets auditors filter events and verify the chain for the most recent events.
 
-Today Hub logs two kinds of events:
+Each event names its actor (a user, `anonymous`, or `system` for a Server registering with the registration secret), the client address and user agent, and small details such as ids, names and which fields changed. Passwords, connection credentials, Server auth tokens and session tokens are never recorded. A change and its event are written in the same transaction, so one is never stored without the other.
 
-- `capability.token_issued`: a user asked for a Server token.
-- `authorize.execute`, `authorize.preview` and `authorize.browse`: a Server asked Hub to authorize a request, with the number of connections and file paths involved.
+Hub logs these events:
 
-Logins, user changes and other administrative actions are not in this log yet.
+| Event                                                               | When                                                                                                                 |
+| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `auth.login_succeeded`, `auth.logout`                               | A user signed in with a password, or signed out.                                                                     |
+| `auth.login_failed`                                                 | A sign-in was refused. The actor is the username that was tried; the event does not say whether that account exists. |
+| `auth.registered`                                                   | An account was created through registration (the first Owner, or by an Admin), with its role.                        |
+| `auth.profile_updated`                                              | A user changed their own username or password. The event lists the fields, and the old and new username on a rename. |
+| `user.created`, `user.updated`, `user.deleted`                      | An Admin or Owner managed an account. A role change records the old and new role.                                    |
+| `group.created`, `group.updated`, `group.deleted`                   | A user group was managed.                                                                                            |
+| `group.member_added`, `group.member_removed`                        | A user joined or left a group.                                                                                       |
+| `group.grant_group_added`, `group.grant_group_removed`              | A grant group was assigned to or removed from a group.                                                               |
+| `grant_group.created`, `grant_group.updated`, `grant_group.deleted` | A grant group was managed.                                                                                           |
+| `grant_group.connection_added`, `grant_group.connection_removed`    | A connection was added to or removed from a grant group.                                                             |
+| `connection.created`, `connection.updated`, `connection.deleted`    | A connection was managed. A credential change is recorded as the field `credentials`, without values.                |
+| `server.registered`, `server.updated`, `server.deleted`             | A Server was registered (or re-registered), changed or removed.                                                      |
+| `server.group_added`, `server.group_removed`                        | A Server was assigned to or removed from a group.                                                                    |
+| `access.denied`                                                     | A request was refused with 403 (wrong role, or not the owner of the resource), with its method and path.             |
+| `access.csrf_rejected`                                              | A cookie-authenticated change was refused for a missing or wrong CSRF token. The actor is recorded as `anonymous`.   |
+| `capability.token_issued`                                           | A user asked for a Server token.                                                                                     |
+| `authorize.execute`, `authorize.preview`, `authorize.browse`        | A Server asked Hub to authorize a request, with the number of connections and file paths involved.                   |
+
+Connection and Server tests, health checks and status refreshes are not logged. Neither are workflow, schedule and execution changes, apart from the authorization events above.
+
+The `audit_events` table is append-only at the database: a trigger refuses `UPDATE` and `DELETE` on it. The trigger guards against mistakes and casual tampering; a database role that owns the table can still drop it, which is what the hash chain is for. Hub has no retention or cleanup for audit events yet, so the table grows until you archive it yourself.
 
 The Server keeps its own separate request log. See [Server Configuration](./server-configuration.md#audit-log).
 

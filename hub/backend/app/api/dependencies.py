@@ -44,15 +44,26 @@ def extract_session_token(request: Request) -> tuple[str | None, bool]:
     return None, False
 
 
+class CsrfRejected(HTTPException):
+    """403 for a cookie-authenticated, state-changing request without CSRF proof.
+
+    A subclass so the audit handler can record it as ``access.csrf_rejected``
+    rather than as a permission denial. The response is the same as before.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Missing or invalid CSRF token",
+        )
+
+
 def _require_csrf(request: Request, token: str) -> None:
     """Reject a state-changing, cookie-authenticated request without CSRF proof."""
     if request.method in SAFE_METHODS:
         return
     if not csrf_is_valid(request, token):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Missing or invalid CSRF token",
-        )
+        raise CsrfRejected()
 
 
 def _extract_token(request: Request) -> str | None:
@@ -105,8 +116,10 @@ async def get_current_user(
 
     # Expose the identity for per-user rate-limiting (see _user_or_ip). Set on
     # request.state so slowapi's key function can read it after this dependency
-    # resolves and before the route's limit is evaluated.
+    # resolves and before the route's limit is evaluated. The audit handler
+    # reads session_info to name the actor of a 403 (see record_access_denied).
     request.state.user_id = str(session_info.user_id)
+    request.state.session_info = session_info
 
     return session_info
 
@@ -131,8 +144,10 @@ async def get_optional_user(
     session_manager = SessionManager(db)
     session_info = await session_manager.validate_session(token)
     if session_info is not None:
-        # Expose identity for per-user rate-limiting (see _user_or_ip).
+        # Expose identity for per-user rate-limiting (see _user_or_ip) and
+        # for the audit record of a 403 (see record_access_denied).
         request.state.user_id = str(session_info.user_id)
+        request.state.session_info = session_info
     return session_info
 
 
