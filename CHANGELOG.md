@@ -130,6 +130,7 @@ and documentation checked against the code.
 - **SQLite path bypass** - `sqlite://` database URIs are now validated against the server file allowlist and Hub file grants in the loader, datasource routes, connection test and connection create/update; previously a workflow could read any SQLite file on the server, and missing paths were created
 - **File access** - Permission is checked before existence; with `RESTRICT_FILE_ACCESS=true` the server allowlist is enforced at execution as well as browsing
 - **url RUSTSEC-2026-0592** - The Studio Tauri lockfile moves url from 2.5.8 to 2.5.9 (stack overflow in `Url::origin()` on nested `blob:` URLs) so `cargo audit (studio/tauri)` passes
+- **cookie, serde_json and JavaScript advisories** - The Studio Tauri lockfile moves cookie from 0.18.1 to 0.18.3 (RUSTSEC-2026-0594, private cookie nonces can repeat after a fork) and serde_json from 1.0.154 to 1.0.157 (RUSTSEC-2026-0649 and RUSTSEC-2026-0650). The Studio and Hub frontend lockfiles move cross-spawn from 7.0.6 to 7.1.2 (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f), and Studio's dompurify from 3.4.17 to 3.5.1 (GHSA-hrxw-jjj6-2g2j) and minimatch from 11.0.4 to 11.0.12 (GHSA-cf2h-pxjq-68xw), so `cargo audit` and both `bun audit` checks pass
 - **Dependencies** - anyio 4.15.1 (CVE-2026-63374, CVE-2026-64847, CVE-2026-63349), polars 1.43.2, js-yaml and other Studio advisories, quick-xml 0.41; the Audit workflow is green
 - **Lint policy** - Zero-ignore ruff and mypy policy is now enforced for the Hub backend (#142)
 
