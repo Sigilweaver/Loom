@@ -23,7 +23,7 @@ Flags for both scripts are in `scripts/README.md`.
 | Mode | Command | Use it for |
 | ---- | ------- | ---------- |
 | Studio in the browser | `bun run dev` in `studio/` | Fast UI iteration and easy debugging |
-| Studio in Tauri | `./scripts/dev.py --studio-tauri`, or `bun run dev` and then `bun run dev:tauri` in `studio/` | Desktop-only features: native dialogs, credential storage, the Rust shell |
+| Studio in Tauri | `./scripts/dev.py --studio-tauri` (starts a Server too), or `bun run dev` and then `bun run dev:tauri` in `studio/` | Desktop-only features: native dialogs, credential storage, the Rust shell |
 | Server only | `AUTH_MODE=disabled uv run uvicorn app.main:app --reload` in `server/` | API work. Swagger UI is at http://localhost:25811/docs |
 | Hub | `./scripts/dev.py --hub` | Hub backend and frontend |
 

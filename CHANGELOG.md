@@ -62,6 +62,7 @@ and documentation checked against the code.
 
 ### Fixed
 
+- **`dev.py --studio-tauri` starts a Server** - The desktop app needs a Server to talk to, so `--studio-tauri` now starts one, as running with no flags does. The usage examples no longer say that no flags starts Studio alone
 - **Hub rate limits on by default** - Login, registration, Server registration, Server tokens and authorization are now rate limited unless `RATE_LIMIT_ENABLED=false`. Before, they were off unless switched on. The Caddy overlay sets `FORWARDED_ALLOW_IPS` so Hub sees each client's own address behind Caddy instead of Caddy's, for rate limits and the audit log
 - **Hub Server groups enforced** - A Server assigned to user groups can now be used only by members of those groups, for capability tokens, manual runs, schedules and Hub's automatic choice. Before, groups only filtered the Server list, and Hub could send a user's work to any Server. Servers with no group stay open to everyone, and Owners and Admins can use every Server
 - **Docs site dependencies** - The documentation site's lockfile moves to Docusaurus 3.10 within its ranges, and `overrides` lift css-what, serialize-javascript, tinypool, uuid and websocket-driver to fixed releases, clearing 184 audit findings (7 critical). These packages run only when building or previewing the docs. The docs keep the webpack bundler (`future.faster: false`), since Docusaurus 3.10's v4 flag would otherwise require `@docusaurus/faster`. Dependabot and the Audit workflow now cover `docs/`
