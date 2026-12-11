@@ -12,6 +12,7 @@ from typing import Any
 
 import polars as pl
 import pytest
+from polars.testing import assert_frame_equal
 
 from app.domain.execution.executor import WorkflowExecutor
 from app.domain.models.workflow import Socket, Tool, Wire, WireEndpoint, Workflow, WorkflowMeta
@@ -114,7 +115,11 @@ async def _run_both(workflow: Workflow, tmp_path: Path, out_names: list[str]) ->
         engine = pl.read_csv(engine_dir / name)
         exported = pl.read_csv(script_dir / name)
         assert engine.height > 0, name
-        assert engine.equals(exported), name
+        # Same rows, order, columns and dtypes. Floats are compared to a
+        # relative tolerance: Polars does not promise the same summation order
+        # for a grouped mean across runs (2.2 differs in the last bit), so
+        # bit-exact equality would test Polars, not the exporter.
+        assert_frame_equal(engine, exported, check_exact=False, rel_tol=1e-12, abs_tol=0.0)
 
 
 @pytest.mark.asyncio
