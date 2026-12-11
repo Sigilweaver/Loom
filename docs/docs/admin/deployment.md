@@ -172,6 +172,35 @@ Servers that read database data use **database connections** instead. See [Hub C
 
 Back up all three, plus your `.secrets/` directory. The compose file sets `ARTIFACT_STORAGE_PATH=/app/data/artifacts` to match the artifacts volume. If you run the Hub image some other way, point that variable at a writable mounted directory: the container's root filesystem is read-only. See [Hub Configuration](./hub-configuration.md).
 
+### Back up
+
+`docker/backup.sh` backs up the database and both Hub volumes into one folder, while Hub keeps running:
+
+```bash
+cd Loom/docker
+./backup.sh --output /srv/loom-backups
+```
+
+It writes `loom-hub-backup-<time>/` with `database.dump` (from `pg_dump`), `files.tar.gz` (workflows and artifacts) and `manifest.txt`, which records the time, the database's migration and a SHA-256 for each file. The folder is readable only by you, since it holds password hashes and encrypted credentials. A run that finishes while the backup is being made may have its artifacts left out.
+
+The backup does not hold your secrets. Keep a copy of `.secrets/connection_encryption_key` with your backups but apart from them: without it, the restored connection credentials cannot be read.
+
+Pass `-f` for each compose file if you start the stack with more than `docker-compose.yml`, and set `POSTGRES_USER` and `POSTGRES_DB` if you changed them.
+
+### Restore
+
+`docker/restore.sh` replaces everything in Hub's database and volumes with a backup:
+
+```bash
+./restore.sh /srv/loom-backups/loom-hub-backup-20261211T120000Z --yes
+```
+
+It checks the files against the manifest, stops Hub and the Servers, empties the database and restores the dump, replaces the workflows and artifacts, starts Hub and the Servers again and waits until `/api/v1/health/ready` answers. Without `--yes` it only says what it would replace.
+
+Hub runs newer migrations when it starts, so a backup from an older Hub restores into a newer one. A backup from a newer Hub does not restore into an older one: Hub then reports `migrations: ahead` and the script says so. Restore with the same `connection_encryption_key` the backup was made with.
+
+Try a restore on a spare machine now and then. A backup you have never restored is a guess.
+
 ## HTTPS with Caddy
 
 The base file serves plain HTTP. For anything reachable from the internet, put TLS in front. `docker-compose.tls.yml` adds a Caddy reverse proxy that gets and renews certificates automatically. Live execution updates (server-sent events) pass through without buffering.
@@ -232,7 +261,7 @@ docker compose -f docker-compose.yml pull     # or: build --pull
 docker compose -f docker-compose.yml up -d
 ```
 
-Hub applies database migrations when it starts. Back up the database before you upgrade a beta deployment.
+Hub applies database migrations when it starts. Run `./backup.sh` before you upgrade a beta deployment, so you can go back with `./restore.sh` and the older image.
 
 ## Troubleshooting
 

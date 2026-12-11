@@ -907,7 +907,8 @@ def run_docs_suite(repo_root: Path) -> SuiteResult:
 def run_scripts_lint(repo_root: Path) -> CheckResult:
     """Run ruff over the repo's own build/dev/test tooling.
 
-    Covers scripts/ and the release automation in .github/scripts/.
+    Covers scripts/, the release automation in .github/scripts/ and the
+    backup script tests in docker/tests/.
     scripts/ruff.toml mirrors the zero-ignore policy the server and hub
     backends declare, so the tooling that enforces that policy is held to it
     too. Uses the server venv's ruff, which is the same binary the server
@@ -930,9 +931,24 @@ def run_scripts_lint(repo_root: Path) -> CheckResult:
     cmd = [
         str(python_path), "-m", "ruff", "check",
         "--config", "scripts/ruff.toml",
-        "scripts/", ".github/scripts/",
+        "scripts/", ".github/scripts/", "docker/tests/",
     ]
     return run_command(cmd, repo_root, "Scripts Lint", fail_on_error=True)
+
+
+def run_backup_scripts_tests(repo_root: Path) -> CheckResult:
+    """Run the tests for docker/backup.sh and docker/restore.sh.
+
+    They need the PostgreSQL client tools and the Hub test database; without
+    them the tests skip rather than fail.
+    """
+    print_subheader("Backup Scripts Tests (pytest)")
+
+    cmd = [
+        "uv", "run", "--no-project", "--with", "pytest",
+        "python", "-m", "pytest", "docker/tests", "-q", "-rs",
+    ]
+    return run_command(cmd, repo_root, "Backup Scripts Tests", fail_on_error=True)
 
 
 def run_release_scripts_tests(repo_root: Path) -> CheckResult:
@@ -971,6 +987,7 @@ def run_repo_suite(repo_root: Path) -> SuiteResult:
 
     suite.checks.append(run_scripts_lint(repo_root))
     suite.checks.append(run_release_scripts_tests(repo_root))
+    suite.checks.append(run_backup_scripts_tests(repo_root))
 
     return suite
 
