@@ -334,14 +334,42 @@ fn sidecar_path_in(resource_dir: &Path) -> PathBuf {
     resource_dir.join(SIDECAR_NAME).join(file)
 }
 
+/// `Contents/Resources` of the app bundle that `exe` really lives in, with
+/// every symlink in the path resolved first.
+///
+/// Tauri's own lookup refuses a launch path that passes through any symlink on
+/// macOS (it guards relaunching against a swapped binary). `/tmp` is such a
+/// symlink, and so is a link to the app's binary on the user's PATH. The
+/// folder found here is the one beside the real binary, so a symlink cannot
+/// point the app at another server.
+#[cfg(any(target_os = "macos", test))]
+fn bundle_resources_of(exe: &Path) -> Option<PathBuf> {
+    let real = exe.canonicalize().ok()?;
+    real.parent()?.join("../Resources").canonicalize().ok()
+}
+
+/// The app's resource directory: Tauri's answer, or on macOS the bundle's
+/// `Contents/Resources` found from the real executable when Tauri refuses the
+/// launch path.
+fn resource_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    let tauri_answer = app.path().resource_dir();
+    #[cfg(target_os = "macos")]
+    if tauri_answer.is_err() {
+        if let Some(dir) = std::env::current_exe()
+            .ok()
+            .and_then(|exe| bundle_resources_of(&exe))
+        {
+            return Ok(dir);
+        }
+    }
+    tauri_answer.map_err(|e| format!("Could not locate the app's resource directory: {e}"))
+}
+
 /// Path of the bundled server, in the app's resource directory (next to the
 /// app on Windows, `Contents/Resources` on macOS, `/usr/lib/<app>` or the
 /// AppImage's copy of it on Linux).
 fn sidecar_path(app: &AppHandle) -> Result<PathBuf, String> {
-    let resource_dir = app
-        .path()
-        .resource_dir()
-        .map_err(|e| format!("Could not locate the app's resource directory: {e}"))?;
+    let resource_dir = resource_dir(app)?;
     let path = sidecar_path_in(&resource_dir);
     if path.is_file() {
         Ok(path)
@@ -874,6 +902,28 @@ fn is_2xx_status_line(status_line: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bundle_resources_are_found_from_a_symlinked_launch_path() {
+        let root = std::env::temp_dir().join(format!("loom-bundle-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let contents = root.join("real/Loom.app/Contents");
+        std::fs::create_dir_all(contents.join("MacOS")).unwrap();
+        std::fs::create_dir_all(contents.join("Resources/loom-server")).unwrap();
+        let exe = contents.join("MacOS/sigilweaver-loom-studio");
+        std::fs::write(&exe, b"").unwrap();
+        std::os::unix::fs::symlink(root.join("real"), root.join("link")).unwrap();
+
+        let through_link = root.join("link/Loom.app/Contents/MacOS/sigilweaver-loom-studio");
+        let found = bundle_resources_of(&through_link).expect("resources found");
+        assert_eq!(found, contents.join("Resources").canonicalize().unwrap());
+        assert!(!found.starts_with(root.join("link")));
+
+        // No Resources folder beside the binary: nothing is guessed.
+        std::fs::remove_dir_all(contents.join("Resources")).unwrap();
+        assert_eq!(bundle_resources_of(&through_link), None);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn server_executable_is_inside_its_folder_in_the_resources() {
