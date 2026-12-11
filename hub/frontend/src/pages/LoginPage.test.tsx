@@ -9,6 +9,7 @@ import { COOKIE_REJECTED_MESSAGE, LoginPage } from "./LoginPage";
 vi.mock("@api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@api")>()),
   getAuthStatus: vi.fn(),
+  getOidcConfig: vi.fn(),
   login: vi.fn(),
   register: vi.fn(),
   readCsrfToken: vi.fn(),
@@ -31,6 +32,7 @@ beforeEach(() => {
   useAuthStore.getState().clearAuth();
   // The Hub set its session and CSRF cookies.
   vi.mocked(api.readCsrfToken).mockReturnValue("csrf-abc");
+  vi.mocked(api.getOidcConfig).mockResolvedValue({ enabled: false, label: "Sign in with SSO" });
 });
 
 describe("LoginPage", () => {
@@ -115,5 +117,32 @@ describe("LoginPage", () => {
     renderWithProviders(<LoginPage />, { route: "/login" });
 
     expect(await screen.findByRole("button", { name: "Sign in" })).toBeInTheDocument();
+  });
+
+  it("offers single sign-on when the Hub has it", async () => {
+    vi.mocked(api.getAuthStatus).mockResolvedValue(status(true));
+    vi.mocked(api.getOidcConfig).mockResolvedValue({ enabled: true, label: "Sign in with Acme" });
+    renderWithProviders(<LoginPage />, { route: "/login" });
+
+    const link = await screen.findByRole("link", { name: "Sign in with Acme" });
+    expect(link).toHaveAttribute("href", "/api/v1/auth/oidc/login");
+  });
+
+  it("does not offer single sign-on during first-run setup", async () => {
+    vi.mocked(api.getAuthStatus).mockResolvedValue(status(false));
+    vi.mocked(api.getOidcConfig).mockResolvedValue({ enabled: true, label: "Sign in with SSO" });
+    renderWithProviders(<LoginPage />, { route: "/login" });
+
+    await screen.findByText("Initial setup");
+    expect(screen.queryByRole("link", { name: "Sign in with SSO" })).not.toBeInTheDocument();
+  });
+
+  it("explains a single sign-on error", async () => {
+    vi.mocked(api.getAuthStatus).mockResolvedValue(status(true));
+    renderWithProviders(<LoginPage />, { route: "/login?sso_error=username_taken" });
+
+    expect(
+      await screen.findByText(/already exists and is not linked to single sign-on/)
+    ).toBeInTheDocument();
   });
 });

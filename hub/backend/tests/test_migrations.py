@@ -263,3 +263,24 @@ async def test_016_adds_api_tokens_and_drops_api_key(scratch_db):
     async with engine.connect() as conn:
         assert (await conn.execute(table_query)).scalar() is False
         assert (await conn.execute(api_key_query)).scalar() == "api_key"
+
+
+async def test_017_adds_a_unique_oidc_subject(scratch_db):
+    engine, alembic = scratch_db
+    assert (await alembic("upgrade", "017")).returncode == 0
+    insert = text(
+        "INSERT INTO users (id, username, password_hash, role, created_at, oidc_subject) "
+        "VALUES (gen_random_uuid(), :name, '!oidc', 'user', now(), 'https://idp|1')"
+    )
+    async with engine.begin() as conn:
+        await conn.execute(insert, {"name": "first"})
+    with pytest.raises(Exception, match="uq_users_oidc_subject"):
+        async with engine.begin() as conn:
+            await conn.execute(insert, {"name": "second"})
+    assert (await alembic("downgrade", "016")).returncode == 0
+    column_query = text(
+        "SELECT column_name FROM information_schema.columns "
+        "WHERE table_name = 'users' AND column_name = 'oidc_subject'"
+    )
+    async with engine.connect() as conn:
+        assert (await conn.execute(column_query)).scalar() is None

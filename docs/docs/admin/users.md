@@ -15,7 +15,11 @@ Click **Create User** and fill in:
 - **Password**: 8 to 128 characters.
 - **Role**: see [Roles and Permissions](./roles.md). New accounts default to User.
 
-Hub has no self-service sign-up. After the first account, only an Owner or Admin can create accounts.
+Hub has no self-service sign-up with a password. After the first account, only an Owner or Admin can create password accounts. With [single sign-on](./hub-configuration.md#single-sign-on-oidc) on, a provider user's first sign-in can make their account, unless `OIDC_ALLOW_SIGNUP` is `false`.
+
+## Single sign-on accounts
+
+Accounts that sign in with single sign-on show an **SSO** badge. They have no Hub password until an Owner or Admin sets one under **Edit**, which also lets that person sign in with a password. Hub matches the provider account by its subject, not by name, so renaming a Hub account does not break its single sign-on. If a role claim is set in `OIDC_ROLE_CLAIM`, the provider sets the role at each sign-in, and a role you change here lasts only until then.
 
 ## Edit a user
 

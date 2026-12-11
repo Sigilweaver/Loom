@@ -28,7 +28,12 @@ from app.domain.auth.cookies import (
     csrf_is_valid,
     set_session_cookies,
 )
-from app.domain.auth.password import burn_password_check, hash_password, verify_password
+from app.domain.auth.password import (
+    burn_password_check,
+    has_usable_password,
+    hash_password,
+    verify_password,
+)
 from app.domain.auth.roles import Role
 from app.domain.auth.sessions import SessionInfo, SessionManager, hash_token
 from app.domain.ownership import relabel_owned_rows
@@ -274,6 +279,13 @@ async def login(
     if user is None:
         # Take as long as a wrong password so timing does not reveal which
         # usernames exist.
+        burn_password_check(request.password)
+        await _reject_login(db, http_request, request.username)
+
+    if not has_usable_password(user.password_hash):
+        # An account made by single sign-on has no password until an admin
+        # sets one. Answer as for an unknown user: same time, same reply, and
+        # no wrong-password count, which would only lock out the SSO user.
         burn_password_check(request.password)
         await _reject_login(db, http_request, request.username)
 

@@ -135,6 +135,46 @@ Anyone who knows a username can lock that account for a while by guessing. An Ow
 | `LOGIN_LOCKOUT_THRESHOLD`  | `10`    | Wrong passwords in a row before a lock. `0` turns lockout off |
 | `LOGIN_LOCKOUT_MINUTES`    | `15`    | How long a lock lasts                            |
 
+## Single sign-on (OIDC)
+
+Hub can sign people in with an OpenID Connect provider, such as Keycloak, Authentik, Okta, Entra ID or Google Workspace, alongside Hub passwords. Setting `OIDC_ISSUER` turns it on and adds a button to the sign-in page. Hub uses the authorization code flow with PKCE as a confidential client, so it needs a client ID and secret.
+
+At the provider, register Hub as a web application with this redirect address, using the address people open Hub at:
+
+```
+https://hub.example.com/api/v1/auth/oidc/callback
+```
+
+Then set:
+
+| Variable                  | Default                 | Meaning |
+| ------------------------- | ----------------------- | ------- |
+| `OIDC_ISSUER`             | (empty, off)            | The provider's issuer URL. Hub reads `/.well-known/openid-configuration` under it |
+| `OIDC_CLIENT_ID`          | (empty)                 | The client ID the provider gave Hub |
+| `OIDC_CLIENT_SECRET`      | (empty)                 | The client secret. Treat it like the other secrets above |
+| `OIDC_REDIRECT_URI`       | (empty)                 | The redirect address registered at the provider, exactly as registered |
+| `OIDC_SCOPES`             | `openid profile email`  | Scopes to ask for. Must include `openid` |
+| `OIDC_TOKEN_AUTH_METHOD`  | `client_secret_basic`   | How Hub sends its secret to the token endpoint: `client_secret_basic` or `client_secret_post` |
+| `OIDC_USERNAME_CLAIM`     | `preferred_username`    | The ID token claim used as the username of a new account |
+| `OIDC_ALLOW_SIGNUP`       | `true`                  | Make a Hub account for a provider user Hub has not seen. With `false`, only linked accounts can sign in |
+| `OIDC_ROLE_CLAIM`         | (empty)                 | An ID token claim (a string or a list, such as `groups`) that sets the Hub role on every sign-in |
+| `OIDC_ADMIN_VALUES`       | (empty)                 | Comma-separated values of the role claim that make someone an Admin |
+| `OIDC_AUDITOR_VALUES`     | (empty)                 | Comma-separated values that make someone an Auditor. Anyone else is a User |
+| `OIDC_BUTTON_LABEL`       | `Sign in with SSO`      | The words on the sign-in button |
+| `OIDC_ALLOW_INSECURE_HTTP`| `false`                 | Allow `http://` provider and redirect addresses. Only for a provider on your own machine during development |
+
+Hub refuses to start when `OIDC_ISSUER` is set but the client ID, secret or redirect address is missing, or when an address is plain `http://` without `OIDC_ALLOW_INSECURE_HTTP`.
+
+How accounts are matched:
+
+- Hub links a provider account by its issuer and subject (`sub`), which the provider never reuses. A renamed provider user still reaches the same Hub account.
+- Hub never links a provider account to an existing Hub account by name. If the username from `OIDC_USERNAME_CLAIM` is already taken, the sign-in is refused, because anyone who can choose their name at the provider could otherwise take over that account.
+- The Owner is made on the setup page with a password. Single sign-on cannot make the first account, and a role claim never changes the Owner's role.
+- Accounts made by single sign-on have no Hub password. An Owner or Admin can set one in **Admin > Users** if the person should also be able to sign in without the provider.
+- With `OIDC_ROLE_CLAIM` set, the provider decides each person's role at every sign-in, and a role set in **Admin > Users** lasts only until their next sign-in. Without it, new accounts start as Users and roles are managed in Hub.
+
+Disabling an account in Hub stops single sign-on for it as well. Removing someone at the provider stops new sign-ins, but a Hub session they already have lasts until it expires; disable the account in Hub to end it at once.
+
 ## Legacy settings
 
 `ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES`, `JWT_PRIVATE_KEY` and `JWT_ISSUER` are still defined but are not used by the current authentication flow. You do not need to set them.

@@ -1,7 +1,7 @@
 /** Authentication, first-run setup and the signed-in user's profile. */
 
 import type { Schemas } from "./schema";
-import { request, requestVoid } from "./http";
+import { API_BASE, request, requestVoid } from "./http";
 
 export type AuthStatusResponse = Schemas["AuthStatusResponse"];
 
@@ -30,6 +30,16 @@ export type ApiToken = Schemas["ApiTokenResponse"];
 export type CreateApiTokenRequest = Schemas["CreateApiTokenRequest"];
 /** The one response that carries the token, right after it is created. */
 export type CreatedApiToken = Schemas["CreatedApiTokenResponse"];
+
+/** Whether the sign-in page offers single sign-on, and the button's words. */
+export type OidcConfig = Schemas["OidcConfigResponse"];
+
+/** Where the browser goes to sign in with single sign-on: a full page load, not a fetch. */
+export const OIDC_LOGIN_PATH = `${API_BASE}/auth/oidc/login`;
+
+export function getOidcConfig(): Promise<OidcConfig> {
+  return request("/auth/oidc/config", { auth: false });
+}
 
 /** Check if any users exist (for first-run detection). */
 export function getAuthStatus(): Promise<AuthStatusResponse> {

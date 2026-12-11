@@ -18,8 +18,8 @@ vi.mock("@api", async (importOriginal) => ({
   unlockUser: vi.fn(),
 }));
 
-function user(id: string, username: string, role: UserRole): api.UserResponse {
-  return { id, username, role, created_at: "2026-01-01T00:00:00Z" };
+function user(id: string, username: string, role: UserRole): api.AdminUser {
+  return { id, username, role, created_at: "2026-01-01T00:00:00Z", sso_linked: false };
 }
 
 const OWNER = user("o", "olivia", "owner");
@@ -218,5 +218,17 @@ describe("UsersTab", () => {
     expect(await screen.findByRole("button", { name: "Edit bob" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Unlock bob" })).not.toBeInTheDocument();
     expect(screen.queryByText("Locked")).not.toBeInTheDocument();
+  });
+
+  it("marks accounts that sign in with single sign-on", async () => {
+    signInAs(ADMIN);
+    vi.mocked(api.listUsers).mockResolvedValue({
+      users: [ADMIN, { ...BOB, sso_linked: true }],
+      total: 2,
+    });
+    renderWithProviders(<UsersTab />);
+
+    expect(await screen.findByText("SSO")).toBeInTheDocument();
+    expect(screen.getAllByText("SSO")).toHaveLength(1);
   });
 });

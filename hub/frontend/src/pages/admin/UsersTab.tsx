@@ -4,7 +4,18 @@
 
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, CircleCheck, Lock, LockOpen, LogOut, Pencil, Trash2, UserPlus, Users } from "lucide-react";
+import {
+  Ban,
+  CircleCheck,
+  KeySquare,
+  Lock,
+  LockOpen,
+  LogOut,
+  Pencil,
+  Trash2,
+  UserPlus,
+  Users,
+} from "lucide-react";
 import { deleteUser, listUsers, revokeUserSessions, setUserDisabled, unlockUser, type AdminUser } from "@api";
 import { formatDateTime } from "@utils/format";
 import { useAuthStore, type UserRole } from "@state/authStore";
@@ -174,6 +185,15 @@ export function UsersTab() {
                           title={`Too many wrong passwords. Locked until ${formatDateTime(user.locked_until)}.`}
                         >
                           Locked
+                        </Badge>
+                      )}
+                      {user.sso_linked && (
+                        <Badge
+                          tone="neutral"
+                          icon={<KeySquare className="h-3 w-3" />}
+                          title="Signs in with single sign-on"
+                        >
+                          SSO
                         </Badge>
                       )}
                     </div>

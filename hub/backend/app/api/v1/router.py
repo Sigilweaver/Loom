@@ -14,6 +14,7 @@ from app.api.v1.routes import (
     groups,
     health,
     internal,
+    oidc,
     schedules,
     servers,
     users,
@@ -28,6 +29,7 @@ v1_router.include_router(health.router, tags=["health"])
 # Authentication
 v1_router.include_router(auth.router, tags=["auth"])
 v1_router.include_router(api_tokens.router, tags=["auth"])
+v1_router.include_router(oidc.router, tags=["auth"])
 
 # User management
 v1_router.include_router(users.router, tags=["users"])

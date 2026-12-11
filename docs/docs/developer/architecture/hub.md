@@ -68,9 +68,11 @@ When a request carries both, the `Authorization` header wins. See `app/domain/au
 
 Scripts can instead send a personal API token (`lhub_...`) as a bearer token. Tokens are created at `POST /auth/tokens` and stored as SHA-256 hashes in `api_tokens`; a `read` token may only use `GET`, `HEAD` and `OPTIONS`. Routes that manage the account itself (`PATCH /auth/me`, `/auth/sessions`, `/auth/tokens`) depend on `SignedInUser` and refuse API tokens. See `app/domain/auth/api_tokens.py`.
 
+With `OIDC_ISSUER` set, people can also sign in with an OpenID Connect provider: `GET /auth/oidc/login` sends the browser to the provider with `state`, `nonce` and a PKCE challenge kept in a signed `loom_hub_oidc` cookie, and `GET /auth/oidc/callback` exchanges the code, verifies the ID token with joserfc against the provider's key set, finds the account by `users.oidc_subject` (`issuer|sub`) and starts an ordinary cookie session. See `app/domain/auth/oidc.py` and `app/api/v1/routes/oidc.py`.
+
 | Resource | Routes | Roles |
 | -------- | ------ | ----- |
-| Auth | `/auth/register`, `/auth/login`, `/auth/logout`, `/auth/me`, `/auth/status`, `/auth/sessions`, `/auth/tokens` | Public, then any user |
+| Auth | `/auth/register`, `/auth/login`, `/auth/logout`, `/auth/me`, `/auth/status`, `/auth/sessions`, `/auth/tokens`, `/auth/oidc/*` | Public, then any user |
 | Users | `/users` and `/users/{id}` (with `/groups`) | Auditor reads, Admin writes (within role rules) |
 | User groups | `/groups`, `/groups/{id}/members`, `/groups/{id}/grant-groups` | Auditor reads, Admin writes |
 | Grant groups | `/grant-groups`, `/grant-groups/{id}/connections`, `/grant-groups/{id}/user-groups` | Auditor reads, Admin writes |

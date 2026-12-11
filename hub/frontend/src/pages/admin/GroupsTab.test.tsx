@@ -33,8 +33,8 @@ function member(id: string, username: string, role = "user"): api.GroupMemberRes
   return { user_id: id, username, role, joined_at: "2026-01-01T00:00:00Z" };
 }
 
-function user(id: string, username: string, role: string): api.UserResponse {
-  return { id, username, role, created_at: "2026-01-01T00:00:00Z" };
+function user(id: string, username: string, role: string): api.AdminUser {
+  return { id, username, role, created_at: "2026-01-01T00:00:00Z", sso_linked: false };
 }
 
 beforeEach(() => {
