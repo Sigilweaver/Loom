@@ -24,6 +24,7 @@ import { SortConfiguration } from "@components/config/prepare/SortConfiguration"
 import { SampleConfiguration } from "@components/config/prepare/SampleConfiguration";
 import { UniqueConfiguration } from "@components/config/prepare/UniqueConfiguration";
 import { SplitTextConfiguration } from "@components/config/prepare/SplitTextConfiguration";
+import { WindowConfiguration } from "@components/config/prepare/WindowConfiguration";
 // Tool configuration components - Join
 import { UnionConfiguration } from "@components/config/join/UnionConfiguration";
 import { JoinConfiguration } from "@components/config/join/JoinConfiguration";
@@ -107,6 +108,10 @@ export const TOOL_CONFIG_REGISTRY: Record<string, ToolConfigEntry> = {
   },
   SplitText: {
     component: SplitTextConfiguration,
+    needsWorkflowContext: true,
+  },
+  Window: {
+    component: WindowConfiguration,
     needsWorkflowContext: true,
   },
 

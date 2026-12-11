@@ -18,6 +18,7 @@ Most tools stream data, so they need no cache. Some operations must read all the
 | **Join**                                 | Must compare both sides.                                |
 | **Unique**                               | Must track values across all rows.                      |
 | **Pivot**                                | Must scan all rows to find the new column names.        |
+| **Window**                               | Must see every row in a group, in order.                |
 | **Sample**, in some modes                | Last N, Random, Random Percent and First Percent need a full scan. |
 | **Read**, for databases                  | Avoids running the same query again.                    |
 

@@ -618,6 +618,132 @@
       },
       "title": "UnpivotToolConfig",
       "type": "object"
+    },
+    "Window": {
+      "$defs": {
+        "WindowCalculationConfig": {
+          "additionalProperties": false,
+          "description": "One calculation. Unknown keys are rejected, so a drifted key such as\n``window`` for ``window_size`` is an error rather than silently ignored.",
+          "properties": {
+            "column": {
+              "default": "",
+              "title": "Column",
+              "type": "string"
+            },
+            "descending": {
+              "default": false,
+              "title": "Descending",
+              "type": "boolean"
+            },
+            "function": {
+              "enum": [
+                "running_sum",
+                "running_mean",
+                "running_count",
+                "row_number",
+                "lag",
+                "lead",
+                "rank",
+                "moving_average",
+                "moving_sum"
+              ],
+              "title": "Function",
+              "type": "string"
+            },
+            "method": {
+              "default": "min",
+              "enum": [
+                "ordinal",
+                "dense",
+                "min"
+              ],
+              "title": "Method",
+              "type": "string"
+            },
+            "min_periods": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Min Periods"
+            },
+            "offset": {
+              "default": 1,
+              "title": "Offset",
+              "type": "integer"
+            },
+            "output_name": {
+              "minLength": 1,
+              "title": "Output Name",
+              "type": "string"
+            },
+            "window_size": {
+              "default": 3,
+              "title": "Window Size",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "function",
+            "output_name"
+          ],
+          "title": "WindowCalculationConfig",
+          "type": "object"
+        },
+        "WindowOrderConfig": {
+          "additionalProperties": false,
+          "description": "One order-by key. Unknown keys are rejected.",
+          "properties": {
+            "column": {
+              "minLength": 1,
+              "title": "Column",
+              "type": "string"
+            },
+            "descending": {
+              "default": false,
+              "title": "Descending",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "column"
+          ],
+          "title": "WindowOrderConfig",
+          "type": "object"
+        }
+      },
+      "additionalProperties": true,
+      "description": "Typed config for Window. Defaults match Studio's defaultConfig.",
+      "properties": {
+        "group_by": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Group By",
+          "type": "array"
+        },
+        "operations": {
+          "items": {
+            "$ref": "#/$defs/WindowCalculationConfig"
+          },
+          "title": "Operations",
+          "type": "array"
+        },
+        "order_by": {
+          "items": {
+            "$ref": "#/$defs/WindowOrderConfig"
+          },
+          "title": "Order By",
+          "type": "array"
+        }
+      },
+      "title": "WindowToolConfig",
+      "type": "object"
     }
   },
   "editorStateKeys": {
@@ -641,7 +767,8 @@
     ],
     "Union": [],
     "Unique": [],
-    "Unpivot": []
+    "Unpivot": [],
+    "Window": []
   },
   "expressions": {
     "deniedMethodSamples": [
@@ -765,7 +892,8 @@
     "Summarize": false,
     "Union": false,
     "Unique": false,
-    "Unpivot": false
+    "Unpivot": false,
+    "Window": false
   },
   "toolTypes": [
     "Filter",
@@ -781,7 +909,8 @@
     "Summarize",
     "Union",
     "Unique",
-    "Unpivot"
+    "Unpivot",
+    "Window"
   ],
   "values": {
     "inputTypes": [

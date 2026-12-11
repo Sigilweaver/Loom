@@ -70,6 +70,12 @@ const SPLIT_TEXT_DEFAULT_COUNT = 2;
 const SPLIT_TEXT_MIN_COUNT = 1;
 const SPLIT_TEXT_MAX_COUNT = 100;
 
+// Window functions that read no column (match the Server's WindowTool).
+const WINDOW_COLUMNLESS = new Set(['row_number']);
+
+const isWholeAtLeastOne = (value: unknown): boolean =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 1;
+
 type ConfigRule = (config: ToolConfig) => Array<{ severity: IssueSeverity; message: string }>;
 
 const error = (message: string) => ({ severity: 'error' as const, message });
@@ -190,6 +196,40 @@ const CONFIG_RULES: Record<string, ConfigRule> = {
           error(`Choose between ${SPLIT_TEXT_MIN_COUNT} and ${SPLIT_TEXT_MAX_COUNT} new columns.`)
         );
       }
+    }
+    return issues;
+  },
+
+  Window: (config) => {
+    const operations = Array.isArray(config.operations) ? config.operations.map(asRecord) : [];
+    if (operations.length === 0) return [error('Add at least one calculation.')];
+
+    const issues = [];
+    const needsColumn = operations.some(
+      (op) => !WINDOW_COLUMNLESS.has(String(op.function)) && !isNonEmptyString(op.column)
+    );
+    if (needsColumn) issues.push(error('Choose a column for each calculation.'));
+
+    const names = operations.map((op) => op.output_name);
+    if (!names.every(isNonEmptyString)) issues.push(error('Name the new column of each calculation.'));
+    if (new Set(names.filter(isNonEmptyString)).size < names.filter(isNonEmptyString).length) {
+      issues.push(error('Give each new column a different name.'));
+    }
+
+    const badOffset = operations.some(
+      (op) => (op.function === 'lag' || op.function === 'lead') && !isWholeAtLeastOne(op.offset ?? 1)
+    );
+    if (badOffset) issues.push(error('Previous and next value offsets must be 1 or more.'));
+
+    const badWindow = operations.some((op) => {
+      if (op.function !== 'moving_average' && op.function !== 'moving_sum') return false;
+      const size = op.window_size ?? 3;
+      const min = op.min_periods ?? null;
+      if (!isWholeAtLeastOne(size)) return true;
+      return min !== null && (!isWholeAtLeastOne(min) || (min as number) > (size as number));
+    });
+    if (badWindow) {
+      issues.push(error('Moving windows need a size of 1 or more and at most that many minimum values.'));
     }
     return issues;
   },

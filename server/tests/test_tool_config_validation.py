@@ -164,6 +164,7 @@ class TestUnknownConfigKeys:
                     "skip_empty": False,
                 },
             ),
+            ("Window", {"group_by": [], "order_by": [], "operations": []}),
         ],
     )
     def test_studio_default_configs_report_nothing(self, tool_type, config):

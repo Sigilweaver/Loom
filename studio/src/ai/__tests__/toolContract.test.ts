@@ -182,7 +182,13 @@ describe('Studio tool schemas vs Server config models', () => {
         if (item?.required) checked.push(`${schema.type}.${key}`);
       }
     }
-    expect(checked.sort()).toEqual(['Formula.operations', 'Select.columnConfigs', 'Sort.sortColumns']);
+    expect(checked.sort()).toEqual([
+      'Formula.operations',
+      'Select.columnConfigs',
+      'Sort.sortColumns',
+      'Window.operations',
+      'Window.order_by',
+    ]);
   });
 
   it('lists the allowed keys exhaustively (no stale allowlist entries)', () => {

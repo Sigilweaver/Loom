@@ -310,6 +310,36 @@ describe("commentGenerator", () => {
     });
   });
 
+  describe("Window tool", () => {
+    it("should be empty without calculations", () => {
+      expect(generateComment("Window", { group_by: [], order_by: [], operations: [] })).toBe("");
+    });
+
+    it("should describe one calculation and its groups", () => {
+      const config: ToolConfig = {
+        group_by: ["store", "region"],
+        operations: [{ function: "running_sum", column: "sales", output_name: "t" }],
+      };
+      expect(generateComment("Window", config)).toBe("Running total of sales per store, region");
+    });
+
+    it("should leave out the column for row number", () => {
+      const config: ToolConfig = { operations: [{ function: "row_number", output_name: "n" }] };
+      expect(generateComment("Window", config)).toBe("Row number");
+    });
+
+    it("should count several calculations", () => {
+      const config: ToolConfig = {
+        group_by: ["store"],
+        operations: [
+          { function: "lag", column: "sales", output_name: "p" },
+          { function: "rank", column: "sales", output_name: "r" },
+        ],
+      };
+      expect(generateComment("Window", config)).toBe("2 calculations per store");
+    });
+  });
+
   describe("Unknown tool type", () => {
     it("should return empty string", () => {
       expect(generateComment("CustomTool", {})).toBe("");

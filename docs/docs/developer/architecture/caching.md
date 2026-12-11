@@ -267,6 +267,7 @@ class InputTool(BaseTool):
 | Union | `False` | `False` | Streaming-compatible |
 | Unpivot | `False` | `False` | Streaming-compatible |
 | SplitText | `False` | `False` | Streaming-compatible (rows mode uses `explode`) |
+| Window | `True` | `True` | Always cached (each group needs all its rows, in order) |
 
 ## Executor Integration
 

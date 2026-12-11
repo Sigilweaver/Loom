@@ -14,6 +14,7 @@ from app.domain.tools.implementations.summarize import SummarizeTool
 from app.domain.tools.implementations.union import UnionTool
 from app.domain.tools.implementations.unique import UniqueTool
 from app.domain.tools.implementations.unpivot import UnpivotTool
+from app.domain.tools.implementations.window import WindowTool
 
 __all__ = [
     "InputTool",
@@ -30,4 +31,5 @@ __all__ = [
     "PivotTool",
     "UnpivotTool",
     "SplitTextTool",
+    "WindowTool",
 ]

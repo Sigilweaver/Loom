@@ -1110,3 +1110,239 @@ class SplitTextOperation:
             "    + [pl.col(c) for c in _names[_pos + 1 :]]",
             ")",
         ]
+
+
+WindowFunction = Literal[
+    "running_sum",
+    "running_mean",
+    "running_count",
+    "row_number",
+    "lag",
+    "lead",
+    "rank",
+    "moving_average",
+    "moving_sum",
+]
+WINDOW_FUNCTIONS: tuple[str, ...] = get_args(WindowFunction)
+# Functions that need a numeric column.
+NUMERIC_WINDOW_FUNCTIONS = frozenset(
+    {"running_sum", "running_mean", "moving_average", "moving_sum"}
+)
+# Functions that read no column.
+COLUMNLESS_WINDOW_FUNCTIONS = frozenset({"row_number"})
+# Functions whose totals are taken over a widened integer column (see below).
+_SUM_WINDOW_FUNCTIONS = frozenset({"running_sum", "running_mean", "moving_sum"})
+
+WindowRankMethod = Literal["ordinal", "dense", "min"]
+WINDOW_RANK_METHODS: tuple[str, ...] = get_args(WindowRankMethod)
+
+# Name of the temporary row index used to put rows back in their input order.
+_WINDOW_ROW = "__window_row"
+
+
+def window_row_index_name(names: list[str]) -> str:
+    """A row index name that is not already a column."""
+    name = _WINDOW_ROW
+    while name in names:
+        name = "_" + name
+    return name
+
+
+def _widen_for_sum(dtype: pl.DataType) -> bool:
+    """Integer columns narrower than 64 bits are summed as Int64.
+
+    Polars keeps Int32 and UInt32 for a cumulative or rolling sum, where a long
+    running total wraps around. UInt64 stays as it is.
+    """
+    return dtype.is_integer() and dtype != pl.UInt64
+
+
+# The same rule as _widen_for_sum, for exported code (``_schema`` is defined first).
+_SUM_SOURCE_CODE = (
+    "_sum_src = lambda c: pl.col(c).cast(pl.Int64) "
+    "if _schema[c].is_integer() and _schema[c] != pl.UInt64 else pl.col(c)"
+)
+
+
+@dataclass
+class WindowOrder:
+    """One order-by key for the Window tool. Nulls always sort last."""
+
+    column: str
+    descending: bool = False
+
+
+@dataclass
+class WindowCalculation:
+    """One new column computed over ordered rows of each group.
+
+    - running_sum / running_mean / running_count: total, mean or count of the
+      non-null values from the first row of the group to this one. A null value
+      carries the total and mean over from the row before (null until the first
+      value).
+    - row_number: 1, 2, 3 ... within the group.
+    - lag / lead: the value ``offset`` rows before or after; null past the edge
+      of the group.
+    - rank: rank of the column's value within the group (``method`` ordinal,
+      dense or min; ``descending`` ranks the largest value first). Ordinal ties
+      are broken by the window order. Null values get a null rank.
+    - moving_average / moving_sum: over this row and the ``window_size - 1``
+      rows before it, once at least ``min_periods`` of them hold a value
+      (default: the whole window).
+    """
+
+    function: WindowFunction
+    output_name: str
+    column: str = ""
+    offset: int = 1
+    method: WindowRankMethod = "min"
+    descending: bool = False
+    window_size: int = 3
+    min_periods: int | None = None
+
+    def _min_samples(self) -> int:
+        return self.window_size if self.min_periods is None else self.min_periods
+
+    def base_expr(self, schema: pl.Schema) -> pl.Expr:
+        """The calculation without its partition or name."""
+        fn = self.function
+        if fn == "row_number":
+            return pl.int_range(1, pl.len() + 1, dtype=pl.UInt32)
+
+        col = pl.col(self.column)
+        src = col
+        if fn in _SUM_WINDOW_FUNCTIONS and _widen_for_sum(schema[self.column]):
+            src = col.cast(pl.Int64)
+
+        if fn == "running_sum":
+            return src.cum_sum().forward_fill()
+        if fn == "running_mean":
+            return src.cum_sum().forward_fill() / col.cum_count()
+        if fn == "running_count":
+            return col.cum_count()
+        if fn == "lag":
+            return col.shift(self.offset)
+        if fn == "lead":
+            return col.shift(-self.offset)
+        if fn == "rank":
+            return col.rank(self.method, descending=self.descending)
+        if fn == "moving_average":
+            return col.rolling_mean(self.window_size, min_samples=self._min_samples())
+        if fn == "moving_sum":
+            return src.rolling_sum(self.window_size, min_samples=self._min_samples())
+        raise ToolError(f"Window: unknown function '{fn}'")
+
+    def base_code(self) -> str:
+        """Code for base_expr (needs ``_sum_src`` for the sum functions)."""
+        fn = self.function
+        if fn == "row_number":
+            return "pl.int_range(1, pl.len() + 1, dtype=pl.UInt32)"
+
+        col = f"pl.col({_q(self.column)})"
+        src = f"_sum_src({_q(self.column)})"
+        window = f"{self.window_size}, min_samples={self._min_samples()}"
+
+        if fn == "running_sum":
+            return f"{src}.cum_sum().forward_fill()"
+        if fn == "running_mean":
+            # Parenthesized so a following .over() applies to the whole ratio.
+            return f"({src}.cum_sum().forward_fill() / {col}.cum_count())"
+        if fn == "running_count":
+            return f"{col}.cum_count()"
+        if fn == "lag":
+            return f"{col}.shift({self.offset})"
+        if fn == "lead":
+            return f"{col}.shift(-{self.offset})"
+        if fn == "rank":
+            return f"{col}.rank({_q(self.method)}, descending={self.descending})"
+        if fn == "moving_average":
+            return f"{col}.rolling_mean({window})"
+        if fn == "moving_sum":
+            return f"{src}.rolling_sum({window})"
+        raise ToolError(f"Window: unknown function '{fn}'")
+
+
+@dataclass
+class WindowOperation:
+    """Add columns computed over ordered rows, optionally per group.
+
+    Rows are put in ``order_by`` order (stable, nulls last) for the calculation
+    and then returned to their input order, so the output has the input rows in
+    the input order with the new columns at the end. With no ``order_by`` the
+    calculations follow the input order. With no ``group_by`` the whole table
+    is one group.
+    """
+
+    group_by: list[str] = field(default_factory=list)
+    order_by: list[WindowOrder] = field(default_factory=list)
+    calculations: list[WindowCalculation] = field(default_factory=list)
+
+    def exprs(self, schema: pl.Schema) -> list[pl.Expr]:
+        """The new columns, each over the groups and named."""
+        result: list[pl.Expr] = []
+        for calc in self.calculations:
+            expr = calc.base_expr(schema)
+            if self.group_by:
+                expr = expr.over(self.group_by)
+            result.append(expr.alias(calc.output_name))
+        return result
+
+    def execute(self, lf: pl.LazyFrame) -> pl.LazyFrame:
+        """Execute the window calculations, keeping the plan lazy."""
+        schema = lf.collect_schema()
+        exprs = self.exprs(schema)
+        if not self.order_by:
+            return lf.with_columns(exprs)
+
+        row = window_row_index_name(schema.names())
+        return (
+            lf.with_row_index(row)
+            .sort(
+                [o.column for o in self.order_by],
+                descending=[o.descending for o in self.order_by],
+                nulls_last=True,
+                maintain_order=True,
+            )
+            .with_columns(exprs)
+            .sort(row)
+            .drop(row)
+        )
+
+    def to_code(self, input_var: str, output_var: str) -> list[str]:
+        """Generate Python code for the window calculations."""
+        over = ""
+        if self.group_by:
+            over = f".over([{', '.join(_q(c) for c in self.group_by)}])"
+
+        sums = any(c.function in _SUM_WINDOW_FUNCTIONS for c in self.calculations)
+        lines: list[str] = []
+        if sums or self.order_by:
+            lines.append(f"_schema = {input_var}.collect_schema()")
+        if sums:
+            lines.append(_SUM_SOURCE_CODE)
+        lines.append("_window_cols = [")
+        for calc in self.calculations:
+            lines.append(f"    {calc.base_code()}{over}.alias({_q(calc.output_name)}),")
+        lines.append("]")
+
+        if not self.order_by:
+            lines.append(f"{output_var} = {input_var}.with_columns(_window_cols)")
+            return lines
+
+        by = ", ".join(_q(o.column) for o in self.order_by)
+        desc = ", ".join(str(o.descending) for o in self.order_by)
+        lines.extend(
+            [
+                f"_row = {_q(_WINDOW_ROW)}",
+                "while _row in _schema.names():",
+                '    _row = "_" + _row',
+                f"{output_var} = (",
+                f"    {input_var}.with_row_index(_row)",
+                f"    .sort([{by}], descending=[{desc}], nulls_last=True, maintain_order=True)",
+                "    .with_columns(_window_cols)",
+                "    .sort(_row)",
+                "    .drop(_row)",
+                ")",
+            ]
+        )
+        return lines
