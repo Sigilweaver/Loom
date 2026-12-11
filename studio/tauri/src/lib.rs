@@ -15,7 +15,6 @@ use commands::{backend, credentials, files, proxy, settings};
 use navigation::{classify, UrlAction};
 use tauri::webview::{NewWindowResponse, PermissionResponse, WebviewWindowBuilder};
 use tauri::Manager;
-use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tauri_plugin_opener::OpenerExt;
 
 /// Refuse to run if the `bundled-server` Cargo feature and the compiled
@@ -208,6 +207,7 @@ pub fn run() {
             proxy::backend_request,
             // Bundled server status
             backend::backend_status,
+            backend::retry_backend,
             // Ask before closing with unsaved changes
             close_guard::set_unsaved_changes,
         ])
@@ -229,19 +229,13 @@ pub fn run() {
             }
 
             // Start the backend (Full build only; Dev and Client never spawn)
-            // off the setup path. A startup failure shows an error dialog,
-            // then exits: the window has no working backend behind it.
+            // off the setup path. A failed start leaves the window open on
+            // Studio's failure screen, which shows why, the server's last
+            // output, and a Retry button (`backend::retry_backend`).
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 if let Err(e) = backend::start_backend(&handle).await {
                     eprintln!("[Main] Failed to start the backend server: {e}");
-                    let dialog_handle = handle.clone();
-                    handle
-                        .dialog()
-                        .message(format!("Failed to start the backend server.\n\n{e}"))
-                        .kind(MessageDialogKind::Error)
-                        .title("Startup Error")
-                        .show(move |_| dialog_handle.exit(1));
                 }
             });
 

@@ -231,3 +231,20 @@ describe('tauri adapter: window', () => {
     expect(warn).toHaveBeenCalled();
   });
 });
+
+describe('tauri adapter: bundled server', () => {
+  it('asks the shell to retry a failed start', async () => {
+    const tauri = await loadAdapter();
+    invoke.mockResolvedValueOnce(undefined);
+    await tauri.backend.retry();
+    expect(invoke.mock.lastCall?.[0]).toBe('retry_backend');
+  });
+
+  it('does not throw on an older shell without the retry command', async () => {
+    const tauri = await loadAdapter();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    invoke.mockRejectedValueOnce(new Error('unknown command'));
+    await expect(tauri.backend.retry()).resolves.toBeUndefined();
+    warn.mockRestore();
+  });
+});

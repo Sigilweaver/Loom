@@ -106,6 +106,10 @@ const webBackendOps: BackendOperations = {
   async status() {
     return { state: 'external' };
   },
+
+  async retry() {
+    // The browser build runs no Server of its own.
+  },
 };
 
 // A browser can only show its own generic "leave this page?" prompt, and
