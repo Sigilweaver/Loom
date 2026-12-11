@@ -68,4 +68,8 @@ Register the Owner account right after the first start, before other people can 
 
 Every user can change their own username and password from the profile menu in the web app. It asks for the current password.
 
+Changing your password signs you out on every other device.
+
+**Your sessions**, in the same menu, lists the places where you are signed in: the browser and system, the address it signed in from, and when it was last used. Your current one is marked **This device**. You can sign out any of the others one at a time, or all of them at once with **Sign out other sessions**. If you see one you don't recognise, sign it out and change your password.
+
 There is no password reset by email. If someone forgets a password, an Owner or Admin sets a new one.

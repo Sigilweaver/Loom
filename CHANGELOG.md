@@ -13,6 +13,7 @@ and documentation checked against the code.
 
 ### Added
 
+- **Your sessions in Hub** - The account menu lists where you are signed in, with the browser, address and last use, and can sign out any other session or all of them at once (`GET` and `DELETE /auth/sessions`)
 - **Hub account lockout** - After 10 wrong passwords in a row (`LOGIN_LOCKOUT_THRESHOLD`), an account cannot sign in for 15 minutes (`LOGIN_LOCKOUT_MINUTES`), even with the right password. Owners and Admins see a **Locked** badge and can unlock it from **Admin > Users**; a new password also unlocks it (migration 015)
 - **Disable Hub accounts** - Owners and Admins can disable an account from **Admin > Users** instead of deleting it. A disabled account is signed out, cannot sign in and runs nothing, and Servers refuse its tokens; its workflows, schedules and groups are kept, and its schedules resume when it is enabled again (migration 014). **Sign out everywhere** ends every session of an account
 - **Local model servers for the AI assistant** - `AI_ALLOWED_PRIVATE_UPSTREAMS` (JSON array of origins, empty by default) lets the Server's AI proxy reach OpenAI-compatible servers such as Ollama on loopback or private addresses; refusals name the setting

@@ -113,6 +113,7 @@ Hub logs these events:
 | `auth.account_locked`                                               | Hub locked an account after repeated wrong passwords. The actor is `system`; the details give the account and when the lock ends. A sign-in while locked is `auth.login_failed` with the reason `account_locked`. |
 | `auth.registered`                                                   | An account was created through registration (the first Owner, or by an Admin), with its role.                        |
 | `auth.profile_updated`                                              | A user changed their own username or password. The event lists the fields, and the old and new username on a rename. |
+| `auth.session_revoked`, `auth.other_sessions_revoked`               | A user signed out one of their other sessions, or all of them. The event gives the session's id, or how many ended. |
 | `user.created`, `user.updated`, `user.deleted`                      | An Admin or Owner managed an account. A role change records the old and new role.                                    |
 | `user.disabled`, `user.enabled`                                     | An Admin or Owner disabled or enabled an account. A sign-in to a disabled account is `auth.login_failed` with the reason `account_disabled`. |
 | `user.sessions_revoked`                                             | An Admin or Owner signed a user out everywhere.                                                                      |
