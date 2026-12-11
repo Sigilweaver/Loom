@@ -8,9 +8,20 @@ import uuid
 from datetime import UTC, datetime
 from uuid import UUID
 
-from app.db.models import Execution, Schedule, Server, Workflow
+from sqlalchemy import select
+
+from app.db.models import Execution, Schedule, Server, User, Workflow
 from app.domain.workflows.store import WorkflowFileStore
 from tests.conftest import TestSessionLocal, make_workflow_content
+
+
+async def user_id_for(username: str | None) -> UUID | None:
+    """The id of an existing user with this name, as the routes would record."""
+    if username is None:
+        return None
+    async with TestSessionLocal() as db:
+        result = await db.execute(select(User.id).where(User.username == username))
+        return result.scalar_one_or_none()
 
 
 async def make_server(
@@ -33,7 +44,9 @@ async def make_server(
         return server
 
 
-async def make_workflow(store: WorkflowFileStore, name: str = "wf") -> Workflow:
+async def make_workflow(
+    store: WorkflowFileStore, name: str = "wf", *, uploaded_by: str = "test"
+) -> Workflow:
     """Insert a workflow row and write its file into ``store``."""
     workflow_id = uuid.uuid4()
     content = make_workflow_content(name=name)
@@ -45,7 +58,8 @@ async def make_workflow(store: WorkflowFileStore, name: str = "wf") -> Workflow:
             workflow_id=str(uuid.uuid4()),
             file_path=f"{workflow_id}.swwf",
             checksum=checksum,
-            uploaded_by="test",
+            uploaded_by=uploaded_by,
+            uploaded_by_id=await user_id_for(uploaded_by),
         )
         db.add(workflow)
         await db.commit()
@@ -68,6 +82,7 @@ async def make_schedule(
             timezone="UTC",
             enabled=enabled,
             created_by=created_by,
+            created_by_id=await user_id_for(created_by),
             target_server_id=target_server_id,
         )
         db.add(schedule)
@@ -85,13 +100,24 @@ async def make_execution(
     schedule_id: UUID | None = None,
     queued_at: datetime | None = None,
 ) -> Execution:
-    """Insert an execution row."""
+    """Insert an execution row.
+
+    The owner is the user named by ``triggered_by``, or for a scheduled run
+    the schedule's owner, as the routes and scheduler record it.
+    """
+    owner_id = await user_id_for(triggered_by)
+    if trigger_type == "scheduled" and schedule_id is not None:
+        async with TestSessionLocal() as db:
+            owner_id = await db.scalar(
+                select(Schedule.created_by_id).where(Schedule.id == schedule_id)
+            )
     async with TestSessionLocal() as db:
         execution = Execution(
             workflow_id=workflow_id,
             server_id=server_id,
             trigger_type=trigger_type,
             triggered_by=triggered_by,
+            triggered_by_id=owner_id,
             schedule_id=schedule_id,
             status=status,
             queued_at=queued_at or datetime.now(UTC),

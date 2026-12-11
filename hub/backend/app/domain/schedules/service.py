@@ -42,6 +42,7 @@ class ScheduleService:
         workflow_id: UUID | None = None,
         enabled: bool | None = None,
         created_by: str | None = None,
+        created_by_id: UUID | None = None,
         skip: int = 0,
         limit: int = 50,
     ) -> tuple[list[ScheduleInfo], int]:
@@ -67,6 +68,10 @@ class ScheduleService:
         if created_by:
             query = query.where(Schedule.created_by == created_by)
             count_query = count_query.where(Schedule.created_by == created_by)
+
+        if created_by_id is not None:
+            query = query.where(Schedule.created_by_id == created_by_id)
+            count_query = count_query.where(Schedule.created_by_id == created_by_id)
 
         # Get total count
         count_result = await self.db.execute(count_query)
@@ -106,8 +111,12 @@ class ScheduleService:
         self,
         input: CreateScheduleInput,
         created_by: str,
+        created_by_id: UUID | None = None,
     ) -> ScheduleInfo:
         """Create a new schedule.
+
+        created_by is the owner's username, kept as a display label;
+        created_by_id is the owner, whom scheduled runs execute as.
 
         Raises:
             WorkflowNotFoundError: If workflow not found.
@@ -139,6 +148,7 @@ class ScheduleService:
             enabled=input.enabled,
             description=input.description,
             created_by=created_by,
+            created_by_id=created_by_id,
         )
 
         self.db.add(schedule)
@@ -272,4 +282,5 @@ class ScheduleService:
             created_at=schedule.created_at,
             updated_at=schedule.updated_at,
             created_by=schedule.created_by,
+            created_by_id=schedule.created_by_id,
         )

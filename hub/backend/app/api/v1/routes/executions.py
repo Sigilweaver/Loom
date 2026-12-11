@@ -47,15 +47,15 @@ from app.domain.executions.schemas import (
 router = APIRouter(prefix="/executions", tags=["executions"])
 
 
-async def require_own_workflow(db: AsyncSession, workflow_id: UUID, username: str) -> None:
+async def require_own_workflow(db: AsyncSession, workflow_id: UUID, user_id: UUID) -> None:
     """Users run and schedule only workflows they uploaded (see roles.md).
 
     A missing workflow is left to the service, which reports 404.
     """
-    uploaded_by = (
-        await db.execute(select(Workflow.uploaded_by).where(Workflow.id == workflow_id))
-    ).scalar_one_or_none()
-    if uploaded_by is not None and uploaded_by != username:
+    row = (
+        await db.execute(select(Workflow.uploaded_by_id).where(Workflow.id == workflow_id))
+    ).first()
+    if row is not None and row.uploaded_by_id != user_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You can only run or schedule workflows you uploaded",
@@ -202,20 +202,26 @@ async def list_executions(
     user_level = get_role_level(user.role)
 
     if user_level > auditor_level:
-        # Regular user - force filter to own executions
-        filter_by: str | None = user.username
+        # Regular user - force filter to own executions, scheduled runs of
+        # their own schedules included
+        executions, total = await service.list_executions(
+            workflow_id=workflow_id,
+            server_id=server_id,
+            status=status,
+            triggered_by_id=user.user_id,
+            limit=limit,
+            offset=offset,
+        )
     else:
-        # Auditor+ - can see all, optionally filter
-        filter_by = triggered_by
-
-    executions, total = await service.list_executions(
-        workflow_id=workflow_id,
-        server_id=server_id,
-        status=status,
-        triggered_by=filter_by,
-        limit=limit,
-        offset=offset,
-    )
+        # Auditor+ - can see all, optionally filter by the triggered-by label
+        executions, total = await service.list_executions(
+            workflow_id=workflow_id,
+            server_id=server_id,
+            status=status,
+            triggered_by=triggered_by,
+            limit=limit,
+            offset=offset,
+        )
     return ExecutionListResponse(
         executions=[_info_to_response(e) for e in executions],
         total=total,
@@ -242,7 +248,8 @@ async def stream_executions(
     while idle, and ends when the client disconnects.
     """
     is_auditor = get_role_level(user.role) <= get_role_level(Role.AUDITOR)
-    username = user.username
+    # Events carry ids as JSON strings.
+    own_id = str(user.user_id)
     # Return the request's connection to the pool: the stream itself never
     # touches the database and can stay open for hours.
     await db.close()
@@ -259,7 +266,7 @@ async def stream_executions(
                 except asyncio.TimeoutError:
                     yield ": ping\n\n"
                     continue
-                if not is_auditor and event.get("triggered_by") != username:
+                if not is_auditor and event.get("triggered_by_id") != own_id:
                     continue
                 yield _sse_event(json.dumps(event), event="update")
 
@@ -361,7 +368,7 @@ async def trigger_execution(
     Queues an execution and starts it asynchronously on the selected server.
     If no server_id is provided, an online server is selected automatically.
     """
-    await require_own_workflow(db, request.workflow_id, user.username)
+    await require_own_workflow(db, request.workflow_id, user.user_id)
     service = _get_service(db)
 
     try:
@@ -373,6 +380,7 @@ async def trigger_execution(
             input=input,
             triggered_by=user.username,
             trigger_type=TriggerType.MANUAL,
+            triggered_by_id=user.user_id,
         )
         return _info_to_response(info)
 
@@ -438,7 +446,7 @@ async def cancel_execution(
             detail="Execution not found",
         )
 
-    if existing.triggered_by != user.username:
+    if existing.triggered_by_id != user.user_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Cannot cancel executions triggered by other users",
@@ -652,7 +660,7 @@ async def _require_execution_access(
 
     if get_role_level(user.role) <= get_role_level(Role.AUDITOR):
         return
-    if execution.triggered_by == user.username:
+    if execution.triggered_by_id == user.user_id:
         return
     raise HTTPException(
         status_code=status.HTTP_403_FORBIDDEN,

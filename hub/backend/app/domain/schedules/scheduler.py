@@ -115,6 +115,16 @@ class Scheduler:
                 return
             if schedule.next_trigger_at > now:
                 return
+            if schedule.created_by_id is None:
+                # Its owner was deleted, or never matched a user. Runs execute
+                # as the owner, so there is no one to run as: switch it off
+                # rather than fail an execution every occurrence.
+                logger.warning(
+                    "Schedule %s has no owner; disabling it", schedule_id
+                )
+                schedule.enabled = False
+                await db.commit()
+                return
             occurrence = schedule.next_trigger_at
             schedule.last_triggered_at = now
             schedule.next_trigger_at = trigger.get_next_fire_time(now, now)
@@ -128,6 +138,7 @@ class Scheduler:
                     trigger_type=TriggerType.SCHEDULED,
                     schedule_id=schedule_id,
                     scheduled_for=occurrence,
+                    triggered_by_id=schedule.created_by_id,
                 )
             except IntegrityError:
                 await db.rollback()

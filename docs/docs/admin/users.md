@@ -21,6 +21,8 @@ Hub has no self-service sign-up. After the first account, only an Owner or Admin
 
 Click the edit icon to change the username, password or role.
 
+Renaming a user keeps everything they own: workflows, schedules and executions belong to the account, not to its name, and show the new name.
+
 :::warning Role changes
 Changing a User to an Admin or Auditor removes their access to the user area (workflows, schedules and executions they created). The data stays in Hub, but they can no longer open it. Consider giving the person a second account instead.
 :::
@@ -32,7 +34,9 @@ Admins can manage Auditors and Users. Only the Owner can manage Admins.
 Click the delete icon and confirm. When a user is deleted:
 
 - Their sessions end and their group memberships are removed.
-- Their workflows, schedules and executions stay in the database.
+- Their workflows, schedules and executions stay in the database, without an owner. Owner, Admin and Auditor accounts can still see them.
+- Their schedules are switched off, because scheduled runs execute as the schedule's owner.
+- A new account that reuses the name gets none of it.
 
 You cannot delete the Owner or your own account.
 

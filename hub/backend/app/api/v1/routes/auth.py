@@ -20,6 +20,7 @@ from app.domain.auth.cookies import (
 from app.domain.auth.password import burn_password_check, hash_password, verify_password
 from app.domain.auth.roles import Role
 from app.domain.auth.sessions import SessionInfo, SessionManager
+from app.domain.ownership import relabel_owned_rows
 from app.middleware.rate_limit import limiter as _rl
 
 router = APIRouter(prefix="/auth")
@@ -337,6 +338,7 @@ async def update_profile(
                 detail="Username already exists",
             )
         user.username = request.username
+        await relabel_owned_rows(db, user.id, request.username)
 
     # Update password if provided
     password_changed = request.new_password is not None

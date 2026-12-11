@@ -36,6 +36,7 @@ class ExecutionInfo(BaseModel):
     server_name: str
     trigger_type: TriggerType
     triggered_by: str | None
+    triggered_by_id: UUID | None = None
     schedule_id: UUID | None
     status: ExecutionStatus
     queued_at: datetime

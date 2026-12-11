@@ -20,6 +20,8 @@ from tests.dispatch_helpers import fake_server, make_dispatcher, real_issuer, ru
 
 @pytest.fixture
 async def scheduled_run(setup_database, temp_storage):
+    # Scheduled runs execute as the schedule's owner, so the schedule needs one.
+    await create_user_direct("test", "user")
     workflow = await db_helpers.make_workflow(WorkflowFileStore(settings.workflow_storage_path))
     server = await db_helpers.make_server()
     schedule = await db_helpers.make_schedule(workflow.id, target_server_id=server.id)
@@ -139,7 +141,6 @@ async def test_legacy_schedule_honors_future_start(scheduled_run):
 @pytest.mark.asyncio
 async def test_competing_replicas_run_an_occurrence_once(scheduled_run):
     """Two Hub processes, each with a scheduler and a dispatcher."""
-    await create_user_direct("test", "user")
     with real_issuer(), fake_server() as server:
         await asyncio.gather(
             Scheduler()._load_schedules(),

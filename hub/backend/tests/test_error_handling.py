@@ -10,7 +10,7 @@ from sqlalchemy import update
 
 from app.api.v1.routes import executions as executions_routes
 from app.config import settings
-from app.db.models import Execution, Server, Workflow
+from app.db.models import Execution, Server
 from app.domain.audit.service import AuditService
 from app.domain.servers import health_poller as health_poller_module
 from app.domain.servers.client import HealthResponse, ServerClient, ServerError
@@ -95,13 +95,8 @@ class TestServerRoutes:
 class TestSchedules:
     async def _schedules(self, user_headers):
         workflow = await db_helpers.make_workflow(
-            WorkflowFileStore(settings.workflow_storage_path)
+            WorkflowFileStore(settings.workflow_storage_path), uploaded_by="testuser"
         )
-        async with TestSessionLocal() as db:
-            await db.execute(
-                update(Workflow).where(Workflow.id == workflow.id).values(uploaded_by="testuser")
-            )
-            await db.commit()
         on = await db_helpers.make_schedule(workflow.id, created_by="testuser")
         off = await db_helpers.make_schedule(workflow.id, created_by="testuser", enabled=False)
         return on, off

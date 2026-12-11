@@ -91,3 +91,70 @@ async def test_011_refuses_to_rewrite_audit_details(scratch_db):
     async with engine.connect() as conn:
         version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar()
     assert version == "010"
+
+
+async def test_012_backfills_owner_ids(scratch_db):
+    engine, alembic = scratch_db
+    assert (await alembic("upgrade", "011")).returncode == 0
+    alice, scheduler_user = uuid.uuid4(), uuid.uuid4()
+    async with engine.begin() as conn:
+        # A user literally named "scheduler" must not be given scheduled runs.
+        for user_id, name in [(alice, "alice"), (scheduler_user, "scheduler")]:
+            await conn.execute(
+                text(
+                    "INSERT INTO users (id, username, password_hash, role, created_at) "
+                    "VALUES (:id, :name, 'x', 'user', now())"
+                ),
+                {"id": user_id, "name": name},
+            )
+        await conn.execute(
+            text(
+                "INSERT INTO workflows (id, name, description, author, workflow_id, "
+                "folder_path, tags, file_path, checksum, uploaded_by, created_at, updated_at) "
+                "VALUES ('00000000-0000-0000-0000-0000000000a1', 'w', '', '', 'w', '/', '', "
+                "'p', 'c', 'alice', now(), now()), "
+                "('00000000-0000-0000-0000-0000000000a2', 'w2', '', '', 'w2', '/', '', "
+                "'p', 'c', 'gone', now(), now())"
+            )
+        )
+        await conn.execute(
+            text(
+                "INSERT INTO servers (id, name, endpoint_url, status, created_by, created_at) "
+                "VALUES ('00000000-0000-0000-0000-0000000000b1', 's', 'http://s', 'online', "
+                "'alice', now())"
+            )
+        )
+        await conn.execute(
+            text(
+                "INSERT INTO schedules (id, workflow_id, cron_expression, timezone, enabled, "
+                "created_by, created_at) VALUES ('00000000-0000-0000-0000-0000000000c1', "
+                "'00000000-0000-0000-0000-0000000000a1', '* * * * *', 'UTC', true, 'alice', now())"
+            )
+        )
+        await conn.execute(
+            text(
+                "INSERT INTO executions (id, workflow_id, server_id, trigger_type, triggered_by, "
+                "schedule_id, status, queued_at) VALUES "
+                "('00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000a1', "
+                "'00000000-0000-0000-0000-0000000000b1', 'manual', 'alice', NULL, "
+                "'completed', now()), "
+                "('00000000-0000-0000-0000-0000000000d2', '00000000-0000-0000-0000-0000000000a1', "
+                "'00000000-0000-0000-0000-0000000000b1', 'scheduled', 'scheduler', "
+                "'00000000-0000-0000-0000-0000000000c1', 'completed', now())"
+            )
+        )
+    assert (await alembic("upgrade", "012")).returncode == 0
+    async with engine.connect() as conn:
+        workflows = dict(
+            (await conn.execute(text("SELECT name, uploaded_by_id FROM workflows"))).all()
+        )
+        schedule_owner = (
+            await conn.execute(text("SELECT created_by_id FROM schedules"))
+        ).scalar_one()
+        executions = dict(
+            (await conn.execute(text("SELECT trigger_type, triggered_by_id FROM executions"))).all()
+        )
+    assert workflows == {"w": alice, "w2": None}
+    assert schedule_owner == alice
+    assert executions == {"manual": alice, "scheduled": alice}
+    assert (await alembic("downgrade", "011")).returncode == 0

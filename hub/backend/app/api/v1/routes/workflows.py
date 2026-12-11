@@ -213,17 +213,20 @@ async def list_workflows(
 
     if user_level > auditor_level:
         # Regular user - force filter to own workflows
-        filter_by: str | None = user.username
+        workflows = await service.list_workflows(
+            folder_path=folder,
+            tag=tag,
+            search=search,
+            uploaded_by_id=user.user_id,
+        )
     else:
-        # Auditor+ - can see all, optionally filter
-        filter_by = uploaded_by
-
-    workflows = await service.list_workflows(
-        folder_path=folder,
-        tag=tag,
-        search=search,
-        uploaded_by=filter_by,
-    )
+        # Auditor+ - can see all, optionally filter by uploader name
+        workflows = await service.list_workflows(
+            folder_path=folder,
+            tag=tag,
+            search=search,
+            uploaded_by=uploaded_by,
+        )
     return WorkflowListResponse(
         workflows=[WorkflowMetadata.from_info(w) for w in workflows],
         total=len(workflows),
@@ -281,6 +284,7 @@ async def upload_workflow(
             input=input,
             uploaded_by=user.username,
             message=message,
+            uploaded_by_id=user.user_id,
         )
     except WorkflowParseError as e:
         raise HTTPException(
@@ -314,7 +318,7 @@ def _can_access_workflow(user: SessionInfo, workflow_info: WorkflowInfo) -> bool
         return True
 
     # Otherwise, must be the uploader
-    return workflow_info.uploaded_by == user.username
+    return workflow_info.uploaded_by_id == user.user_id
 
 
 @router.get("/{workflow_id}", response_model=WorkflowMetadata)
@@ -466,7 +470,7 @@ async def update_workflow_file(
             detail="Workflow not found",
         )
 
-    if existing.uploaded_by != user.username:
+    if existing.uploaded_by_id != user.user_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Cannot update workflows uploaded by other users",
@@ -512,7 +516,7 @@ async def update_workflow_metadata(
             detail="Workflow not found",
         )
 
-    if existing.uploaded_by != user.username:
+    if existing.uploaded_by_id != user.user_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Cannot update workflows uploaded by other users",
@@ -572,7 +576,7 @@ async def delete_workflow(
         )
 
     # Users can only delete their own workflows
-    if user.role == "user" and info.uploaded_by != user.username:
+    if user.role == "user" and info.uploaded_by_id != user.user_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Cannot delete workflows uploaded by other users",
@@ -740,7 +744,7 @@ async def rollback_workflow_revision(
             detail="Workflow not found",
         )
 
-    if existing.uploaded_by != user.username:
+    if existing.uploaded_by_id != user.user_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Cannot roll back workflows uploaded by other users",

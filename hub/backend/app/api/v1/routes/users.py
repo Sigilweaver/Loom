@@ -13,6 +13,7 @@ from app.db.models import Group, User, UserGroup
 from app.domain.auth.password import hash_password
 from app.domain.auth.roles import Role, can_assign_role, can_manage_role
 from app.domain.auth.sessions import SessionInfo, SessionManager
+from app.domain.ownership import disable_owned_schedules, relabel_owned_rows
 
 router = APIRouter(prefix="/users")
 
@@ -225,6 +226,7 @@ async def update_user(
                 detail="Username already exists",
             )
         target_user.username = request.username
+        await relabel_owned_rows(db, target_user.id, request.username)
 
     # Update password if provided
     if request.password is not None:
@@ -294,6 +296,10 @@ async def delete_user(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Insufficient permissions to delete this user",
         )
+
+    # Their schedules have no one to run as once they are gone. Workflows,
+    # schedules and executions keep their rows; the owner id becomes NULL.
+    await disable_owned_schedules(db, target_user.id)
 
     # Delete the user (sessions will cascade delete)
     await db.delete(target_user)

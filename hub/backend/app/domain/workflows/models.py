@@ -47,6 +47,7 @@ class WorkflowInfo(BaseModel):
     tags: list[str]
     checksum: str
     uploaded_by: str
+    uploaded_by_id: UUID | None = None
     created_at: datetime
     updated_at: datetime
 
