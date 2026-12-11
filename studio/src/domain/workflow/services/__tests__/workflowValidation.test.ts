@@ -194,6 +194,60 @@ describe('validateWorkflow', () => {
       ]);
     });
 
+    describe('Window', () => {
+      const win = (config: ToolConfig) => messages(run(makeTool('w', 'Window', config)));
+      const op = (fields: Record<string, unknown>) => ({ output_name: 'x', ...fields });
+
+      it('requires a calculation', () => {
+        expect(win({ group_by: [], order_by: [], operations: [] })).toEqual([
+          'Add at least one calculation.',
+        ]);
+        expect(win({})).toEqual(['Add at least one calculation.']);
+      });
+
+      it('accepts a complete config', () => {
+        expect(
+          win({
+            group_by: ['g'],
+            order_by: [{ column: 't', descending: true }],
+            operations: [
+              op({ function: 'running_sum', column: 'v' }),
+              { function: 'row_number', output_name: 'n' },
+              op({ function: 'moving_sum', column: 'v', output_name: 'm', window_size: 3, min_periods: 3 }),
+            ],
+          })
+        ).toEqual([]);
+      });
+
+      it('requires a column except for row number', () => {
+        expect(win({ operations: [op({ function: 'lag', column: '' })] })).toEqual([
+          'Choose a column for each calculation.',
+        ]);
+        expect(win({ operations: [op({ function: 'row_number' })] })).toEqual([]);
+      });
+
+      it('requires distinct new column names', () => {
+        expect(win({ operations: [op({ function: 'row_number', output_name: '' })] })).toEqual([
+          'Name the new column of each calculation.',
+        ]);
+        expect(
+          win({ operations: [op({ function: 'row_number' }), op({ function: 'row_number' })] })
+        ).toEqual(['Give each new column a different name.']);
+      });
+
+      it('checks offsets and window sizes', () => {
+        expect(win({ operations: [op({ function: 'lead', column: 'v', offset: 0 })] })).toEqual([
+          'Previous and next value offsets must be 1 or more.',
+        ]);
+        const windowError = ['Moving windows need a size of 1 or more and at most that many minimum values.'];
+        expect(win({ operations: [op({ function: 'moving_average', column: 'v', window_size: 0 })] })).toEqual(windowError);
+        expect(
+          win({ operations: [op({ function: 'moving_average', column: 'v', window_size: 2, min_periods: 3 })] })
+        ).toEqual(windowError);
+        expect(win({ operations: [op({ function: 'moving_average', column: 'v' })] })).toEqual([]);
+      });
+    });
+
     describe('Split Text', () => {
       const split = (config: ToolConfig) => messages(run(makeTool('s', 'SplitText', config)));
       const studioDefault: ToolConfig = {

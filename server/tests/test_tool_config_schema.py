@@ -71,6 +71,7 @@ def test_registry_bug_surfaces_as_500(monkeypatch: pytest.MonkeyPatch) -> None:
         ("Union", "mode"),
         ("Unique", "columns"),
         ("SplitText", "column"),
+        ("Window", "operations"),
         ("Input", "type"),
         ("Output", "type"),
     ],

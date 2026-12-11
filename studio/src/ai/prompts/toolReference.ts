@@ -86,6 +86,22 @@ export const TOOL_CONFIG_EXAMPLES: ToolConfigExample[] = [
     listEnums: ['mode', 'extra'],
   },
   {
+    type: 'Window',
+    examples: [
+      {
+        group_by: ['customer_id'],
+        order_by: [{ column: 'order_date', descending: false }],
+        operations: [
+          { function: 'running_sum', column: 'amount', output_name: 'amount_to_date' },
+          { function: 'lag', column: 'order_date', output_name: 'previous_order', offset: 1 },
+          { function: 'moving_average', column: 'amount', output_name: 'amount_avg_3', window_size: 3, min_periods: 1 },
+        ],
+      },
+    ],
+    notes: 'Keeps every row and column in the input order and adds one column per operation. Empty group_by is the whole table; empty order_by is the input order. column is not used by row_number. output_name must be new.',
+    listEnums: ['operations.function', 'operations.method'],
+  },
+  {
     type: 'Union',
     examples: [{ mode: 'ByName' }],
     notes: 'Connect every input to the single "input" socket.',

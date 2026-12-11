@@ -38,6 +38,7 @@ _SOCKETS: dict[str, tuple[list[str], list[str]]] = {
     "Union": (["input"], ["output"]),
     "Unique": (["input"], ["output-unique", "output-duplicate"]),
     "SplitText": (["input"], ["output"]),
+    "Window": (["input"], ["output"]),
 }
 
 
@@ -213,6 +214,63 @@ async def test_split_text_export_matches_engine(tmp_path: Path):
         _wire("drop", "output", "out_s"),
     ]
     await _run_both(_workflow(tools, wires), tmp_path, ["split.csv"])
+
+
+@pytest.mark.asyncio
+async def test_window_export_matches_engine(tmp_path: Path):
+    """Age and Cabin have nulls; Fare has ties, so ordinal ranks depend on the order."""
+    tools = [
+        _csv_input("in1"),
+        _tool(
+            "grp",
+            "Window",
+            {
+                "group_by": ["Pclass", "Sex"],
+                "order_by": [
+                    {"column": "Fare", "descending": True},
+                    {"column": "Age"},
+                ],
+                "operations": [
+                    {"function": "running_sum", "column": "Fare", "output_name": "fare_total"},
+                    {"function": "running_mean", "column": "Age", "output_name": "age_mean"},
+                    {"function": "running_count", "column": "Cabin", "output_name": "cabins"},
+                    {"function": "row_number", "output_name": "n"},
+                    {"function": "lag", "column": "Name", "output_name": "prev_name"},
+                    {"function": "lead", "column": "Age", "output_name": "next_age", "offset": 2},
+                    {
+                        "function": "rank",
+                        "column": "Fare",
+                        "output_name": "fare_rank",
+                        "method": "ordinal",
+                    },
+                    {
+                        "function": "moving_average",
+                        "column": "Age",
+                        "output_name": "age_ma",
+                        "window_size": 3,
+                        "min_periods": 1,
+                    },
+                ],
+            },
+        ),
+        _tool(
+            "all",
+            "Window",
+            {
+                "operations": [
+                    {"function": "moving_sum", "column": "SibSp", "output_name": "sib_ms"},
+                    {"function": "rank", "column": "Age", "output_name": "age_rank"},
+                ],
+            },
+        ),
+        _csv_output("out_w", tmp_path / "window.csv"),
+    ]
+    wires = [
+        _wire("in1", "output", "grp"),
+        _wire("grp", "output", "all"),
+        _wire("all", "output", "out_w"),
+    ]
+    await _run_both(_workflow(tools, wires), tmp_path, ["window.csv"])
 
 
 @pytest.mark.asyncio

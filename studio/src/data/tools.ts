@@ -13,6 +13,7 @@ import {
   CornerRightDown,
   CornerLeftUp,
   Scissors,
+  TrendingUp,
 } from 'lucide-react';
 import { SigilweaverIcon } from '../components/icons/SigilweaverIcon';
 import { CommonSockets, FilterSockets, JoinSockets, UnionSockets, UniqueSockets } from '../domain/workflow/constants/socketIds';
@@ -142,6 +143,23 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
       { id: CommonSockets.OUTPUT, direction: 'output' }
     ],
     docsUrl: `${DOCS_BASE_URL}/tools/preparation/split-text`,
+  },
+  {
+    type: 'Window',
+    name: 'Window',
+    icon: TrendingUp,
+    category: 'compute',
+    blocking: true,
+    defaultConfig: {
+      group_by: [],
+      order_by: [],
+      operations: [],
+    },
+    sockets: [
+      { id: CommonSockets.INPUT, direction: 'input' },
+      { id: CommonSockets.OUTPUT, direction: 'output' }
+    ],
+    docsUrl: `${DOCS_BASE_URL}/tools/preparation/window`,
   },
   
   // Combine Tools

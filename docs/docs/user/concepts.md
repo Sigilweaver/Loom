@@ -52,6 +52,7 @@ Studio's palette uses short names. Workflow files, exported code, the API and th
 | Sample       | `Sample`    | Compute          |
 | Unique       | `Unique`    | Compute          |
 | Split Text   | `SplitText` | Compute          |
+| Window       | `Window`    | Compute          |
 | Concatenate  | `Union`     | Combine          |
 | Join         | `Join`      | Combine          |
 | Aggregate    | `Summarize` | Reshape          |

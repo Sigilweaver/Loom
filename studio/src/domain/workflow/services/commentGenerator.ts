@@ -34,6 +34,8 @@ export function generateComment(toolType: string, config: ToolConfig): string {
       return generateUniqueComment(config);
     case "SplitText":
       return generateSplitTextComment(config);
+    case "Window":
+      return generateWindowComment(config);
     case "Union":
       return generateUnionComment(config);
     case "Join":
@@ -249,6 +251,33 @@ function generateSplitTextComment(config: ToolConfig): string {
   }
   const count = typeof config.count === "number" ? config.count : 2;
   return `Split ${column} on ${shown} into ${count} column${count === 1 ? "" : "s"}`;
+}
+
+const WINDOW_LABELS: Record<string, string> = {
+  running_sum: "Running total",
+  running_mean: "Running average",
+  running_count: "Running count",
+  row_number: "Row number",
+  lag: "Previous",
+  lead: "Next",
+  rank: "Rank",
+  moving_average: "Moving average",
+  moving_sum: "Moving total",
+};
+
+function generateWindowComment(config: ToolConfig): string {
+  const operations = Array.isArray(config.operations) ? config.operations : [];
+  if (operations.length === 0) return "";
+
+  const groups = Array.isArray(config.group_by) ? config.group_by.map(safeString).filter(Boolean) : [];
+  const per = groups.length > 0 ? ` per ${groups.join(", ")}` : "";
+
+  if (operations.length > 1) return `${operations.length} calculations${per}`;
+
+  const op = operations[0] as Record<string, unknown>;
+  const label = WINDOW_LABELS[safeString(op.function)] ?? safeString(op.function);
+  const column = op.function === "row_number" ? "" : safeString(op.column);
+  return `${label}${column ? ` of ${column}` : ""}${per}`;
 }
 
 function generateUnionComment(config: ToolConfig): string {

@@ -348,6 +348,50 @@ const SPLIT_TEXT_SCHEMA: ToolConfigSchema = {
   },
 };
 
+const WINDOW_SCHEMA: ToolConfigSchema = {
+  type: 'Window',
+  description:
+    'Add columns computed over ordered rows of each group: running totals, row numbers, previous/next values, ranks and moving windows. Keeps every row in its input order.',
+  fields: {
+    group_by: {
+      description: 'Columns that form the groups; empty means the whole table is one group',
+      type: 'array',
+      items: { description: 'Column name', type: 'string' },
+      default: [],
+    },
+    order_by: {
+      description: 'Row order inside each group; empty means the input order. Nulls sort last',
+      type: 'array',
+      items: {
+        column: { description: 'Column name', type: 'string', required: true },
+        descending: { description: 'Sort this key from largest to smallest', type: 'boolean', default: false },
+      },
+      default: [],
+    },
+    operations: {
+      description: 'Calculations, one new column each',
+      type: 'array',
+      items: {
+        function: {
+          description: 'running_sum, running_mean and running_count go from the first row of the group to this one; row_number is 1..N; lag/lead take the value offset rows before/after (null past the group edge); rank ranks the column within the group; moving_average and moving_sum cover this row and the window_size - 1 rows before it',
+          type: 'enum',
+          enum: ['running_sum', 'running_mean', 'running_count', 'row_number', 'lag', 'lead', 'rank', 'moving_average', 'moving_sum'] as const,
+          required: true,
+        },
+        column: { description: 'Input column (not used by row_number). running_sum, running_mean, moving_average and moving_sum need a number column', type: 'string' },
+        output_name: { description: 'Name of the new column; must not already exist', type: 'string', required: true },
+        offset: { description: 'lag/lead: how many rows back or ahead, 1 or more', type: 'number', default: 1 },
+        method: { description: 'rank: how ties are ranked', type: 'enum', enum: ['ordinal', 'dense', 'min'] as const, default: 'min' },
+        descending: { description: 'rank: rank the largest value first', type: 'boolean', default: false },
+        window_size: { description: 'moving_average/moving_sum: rows in the window, 1 or more', type: 'number', default: 3 },
+        min_periods: { description: 'moving_average/moving_sum: values needed before a result is given, 1 to window_size (null means window_size)', type: 'number' },
+      },
+      default: [],
+      required: true,
+    },
+  },
+};
+
 const UNION_SCHEMA: ToolConfigSchema = {
   type: 'Union',
   description: 'Combine multiple datasets vertically (stack rows). Accepts multiple inputs.',
@@ -499,6 +543,7 @@ const SCHEMAS: ToolConfigSchema[] = [
   SAMPLE_SCHEMA,
   UNIQUE_SCHEMA,
   SPLIT_TEXT_SCHEMA,
+  WINDOW_SCHEMA,
   UNION_SCHEMA,
   JOIN_SCHEMA,
   SUMMARIZE_SCHEMA,

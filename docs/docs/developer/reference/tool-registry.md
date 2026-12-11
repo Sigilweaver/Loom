@@ -254,6 +254,7 @@ The `.swwf` workflow format includes these engine-related fields:
 | **Sample**  | Sample subset of rows         | `input` -> `output`                         |
 | **Unique**  | Deduplicate rows              | `input` -> `output-unique`, `output-duplicate` |
 | **SplitText** (Split Text) | Split a text column into columns or rows | `input` -> `output` |
+| **Window**  | Running totals, lag/lead, rank and moving windows per group | `input` -> `output` |
 
 ### Combine
 
@@ -435,6 +436,23 @@ Modes: `First` (the first occurrence is unique) and `Strict` (only values that a
 ```
 
 Modes: `columns` adds `count` (1 to 100) String columns `<column>_1` to `<column>_N` after the column (in its place when `keep_original` is false); missing pieces are null, and `extra` is `drop` or `keep_in_last` for pieces past N. `rows` makes one row per piece, keeps the column name and repeats the other columns; `skip_empty` drops empty pieces. The delimiter is literal text, never a regex. Defaults are the values shown, except `column` (`""`, required). A generated name that already exists in the input is an error from `get_output_schema` and `execute`. Rows mode is limited by `SAFETY_MAX_SPLIT_ROWS`.
+
+### Window
+
+```json
+{
+  "group_by": ["store"],
+  "order_by": [{ "column": "day", "descending": false }],
+  "operations": [
+    { "function": "running_sum", "column": "sales", "output_name": "sales_to_date" },
+    { "function": "lag", "column": "sales", "output_name": "prev_sales", "offset": 1 },
+    { "function": "rank", "column": "sales", "output_name": "sales_rank", "method": "min", "descending": true },
+    { "function": "moving_average", "column": "sales", "output_name": "sales_avg_7", "window_size": 7, "min_periods": 1 }
+  ]
+}
+```
+
+Functions: `running_sum`, `running_mean`, `running_count`, `row_number`, `lag`, `lead`, `rank` (`method` `ordinal`, `dense` or `min`, default `min`), `moving_average` and `moving_sum` (`window_size`, default 3, and `min_periods`, default the window size). `offset` (lag/lead) defaults to 1. `group_by` and `order_by` default to empty: the whole table, in input order. Order keys sort nulls last. Output keeps every input row and column in the input order and adds one column per operation. Unknown keys inside `order_by` and `operations` are errors. A new name that already exists in the input, a missing column, or a non-number column for the total and average functions is an error from `get_output_schema` and `execute`.
 
 ---
 

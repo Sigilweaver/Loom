@@ -16,6 +16,7 @@ from app.domain.tools.implementations import (
     UnionTool,
     UniqueTool,
     UnpivotTool,
+    WindowTool,
 )
 
 # Tools are automatically registered via @register_tool decorator
@@ -36,4 +37,5 @@ __all__ = [
     "PivotTool",
     "UnpivotTool",
     "SplitTextTool",
+    "WindowTool",
 ]
