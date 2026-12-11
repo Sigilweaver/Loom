@@ -186,6 +186,8 @@ uv run pytest -v
 uv run pytest tests/test_grant_group_permissions.py -v
 ```
 
+The backend tests need PostgreSQL on port 25801 (set `HUB_TEST_DB_PORT` for another port). They drop and recreate every table in the `sigilweaver_loom_hub_test` database, so two runs at the same time, from two checkouts for example, must each set their own `HUB_TEST_DB_NAME`.
+
 Frontend tests use Vitest: `cd hub/frontend && bun run test`. `./scripts/test.py --hub` runs both, plus lint and type checks.
 
 A typical permission test creates a user, a group, a grant group and a connection, links them, and asserts that the user can list the connection through that path and not without it.
