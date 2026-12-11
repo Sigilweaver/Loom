@@ -326,6 +326,10 @@ def check_port_taken(args) -> bool:
         print("OK: a Client build runs no server; nothing to move")
         return True
     blocker = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    if sys.platform != "win32":
+        # The previous check's connections can leave the port in TIME_WAIT.
+        # (On Windows the option would let two listeners share the port.)
+        blocker.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     try:
         blocker.bind(("127.0.0.1", PORT))
         blocker.listen()
