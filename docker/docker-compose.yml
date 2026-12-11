@@ -123,8 +123,10 @@ services:
       # an empty value would fail to parse, so a valid default is supplied.
       CORS_ORIGINS: '${CORS_ORIGINS:-["http://localhost:25803","http://localhost:25810"]}'
 
-      # Workflow storage
+      # Workflow and execution artifact storage. The root filesystem is
+      # read-only, so both must point at the mounted volumes below.
       WORKFLOW_STORAGE_PATH: /app/data/workflows
+      ARTIFACT_STORAGE_PATH: /app/data/artifacts
 
       # Logging
       LOG_LEVEL: ${LOG_LEVEL:-info}
@@ -136,6 +138,7 @@ services:
       - /tmp:mode=1777,size=100M
     volumes:
       - hub_workflows:/app/data/workflows
+      - hub_artifacts:/app/data/artifacts
     networks:
       - sigilweaver-loom-internal
       - sigilweaver-loom-external
@@ -243,5 +246,7 @@ volumes:
     name: sigilweaver_loom_postgres_data
   hub_workflows:
     name: sigilweaver_loom_hub_workflows
+  hub_artifacts:
+    name: sigilweaver_loom_hub_artifacts
   server_data:
     name: sigilweaver_loom_server_data
