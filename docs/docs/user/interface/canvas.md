@@ -20,6 +20,15 @@ Each workflow opens in its own tab above the canvas. Tabs keep separate undo his
 
 A dot on a tab means the workflow has unsaved changes. Closing a tab, or the Studio window, with unsaved changes asks first; in a browser you get the browser's own "leave this page?" prompt. On macOS, **Quit** in the app menu (`Cmd+Q`) does not ask yet. See [Keyboard Shortcuts](./keyboard-shortcuts.md).
 
+### Unsaved work after a crash
+
+While Studio is open it keeps a copy of every workflow with unsaved changes, updated about a second after you stop editing. If Studio closes before you save (a crash, a power cut, or closing without saving), the next start asks **Restore unsaved work?** and lists those workflows:
+
+- **Restore** reopens each one in its own tab, still marked unsaved, with its file path if it had one. Save it to keep it.
+- **Discard** deletes the copy.
+
+The copy holds what **Save** would write: tools, wires, settings and the workflow details, but not undo history, the canvas position or AI chats. It is kept in the browser's local storage for the page (in the desktop app, the app's own web storage), next to Studio's other preferences, and it is removed once every tab is saved or closed. On a shared computer, save or discard before you leave. If two Studio windows are open in the same browser, the copy reflects whichever changed last.
+
 ## Navigating
 
 - **Pan**: scroll with the mouse wheel or drag two fingers on a trackpad.
