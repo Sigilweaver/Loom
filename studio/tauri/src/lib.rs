@@ -7,6 +7,7 @@
 //! - Secure credential storage and the credential-injecting proxy
 //! - Backend process management
 
+mod close_guard;
 mod commands;
 mod navigation;
 
@@ -182,6 +183,8 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_store::Builder::default().build())
         .manage(backend::BackendManager::default())
+        .manage(close_guard::CloseGuard::default())
+        .on_window_event(close_guard::on_window_event)
         .manage(files::FileGrants::default())
         .invoke_handler(tauri::generate_handler![
             // Settings commands
@@ -205,6 +208,8 @@ pub fn run() {
             proxy::backend_request,
             // Bundled server status
             backend::backend_status,
+            // Ask before closing with unsaved changes
+            close_guard::set_unsaved_changes,
         ])
         .setup(|app| {
             // Initialize session token on app startup

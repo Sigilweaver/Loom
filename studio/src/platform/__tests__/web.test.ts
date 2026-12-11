@@ -48,6 +48,21 @@ describe('web adapter', () => {
     await expect(webPlatform.credentials.fetch('http://x/api')).rejects.toThrow(/browser mode/);
   });
 
+  it('asks before leaving the page only while something is unsaved', async () => {
+    const unload = () => {
+      const event = new Event('beforeunload', { cancelable: true }) as BeforeUnloadEvent;
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    await webPlatform.window.setUnsavedChanges(true);
+    expect(unload()).toBe(true);
+    await webPlatform.window.setUnsavedChanges(false);
+    expect(unload()).toBe(false);
+    await webPlatform.window.setUnsavedChanges(true);
+    expect(unload()).toBe(true);
+    await webPlatform.window.setUnsavedChanges(false);
+  });
+
   it('initializes without error', async () => {
     vi.spyOn(console, 'info').mockImplementation(() => {});
     await expect(webPlatform.initialize()).resolves.toBeUndefined();

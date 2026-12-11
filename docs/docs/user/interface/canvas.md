@@ -18,7 +18,7 @@ Each workflow opens in its own tab above the canvas. Tabs keep separate undo his
 | Next tab    | `Ctrl+Tab`                           |
 | Previous tab | `Ctrl+Shift+Tab`                    |
 
-A dot on a tab means the workflow has unsaved changes. See [Keyboard Shortcuts](./keyboard-shortcuts.md).
+A dot on a tab means the workflow has unsaved changes. Closing a tab, or the Studio window, with unsaved changes asks first; in a browser you get the browser's own "leave this page?" prompt. On macOS, **Quit** in the app menu (`Cmd+Q`) does not ask yet. See [Keyboard Shortcuts](./keyboard-shortcuts.md).
 
 ## Navigating
 
