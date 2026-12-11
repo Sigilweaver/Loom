@@ -192,6 +192,8 @@ The base file serves plain HTTP. For anything reachable from the internet, put T
    docker compose -f docker-compose.yml -f docker-compose.tls.yml up -d
    ```
 
+The overlay tells Hub to trust Caddy's forwarded client addresses, so rate limits and the audit log see each client. See [Behind a reverse proxy](./hub-configuration.md#behind-a-reverse-proxy).
+
 If Studio users connect to the Server directly through Hub-issued endpoints, that Server needs its own HTTPS address too. Caddy in this overlay fronts Hub only.
 
 ## Remote Servers over Tailscale

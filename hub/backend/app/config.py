@@ -115,10 +115,13 @@ class Settings(BaseSettings):
     # NEVER enable this in production: tokens/sessions will not survive restart.
     allow_insecure_defaults: bool = False
 
-    # Rate limiting. When enabled, per-route limits return 429 with
-    # a Retry-After header. Disabled by default so existing test suites and
-    # tight-loop dev tooling are unaffected.
-    rate_limit_enabled: bool = False
+    # Rate limiting. Per-route limits return 429 with a Retry-After header.
+    # On by default so a Hub exposed to a network limits password guessing;
+    # the test suite turns it off (tests/conftest.py). Limits are counted in
+    # memory per Hub process. Behind a reverse proxy, set uvicorn's
+    # FORWARDED_ALLOW_IPS to the proxy's address so clients are told apart
+    # by their own address rather than all sharing the proxy's.
+    rate_limit_enabled: bool = True
     rate_limit_login: str = "10/15 minutes"
     rate_limit_register: str = "5/hour"
     rate_limit_server_registration: str = "20/hour"

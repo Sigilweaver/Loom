@@ -3,8 +3,11 @@
 Wraps slowapi's ``Limiter`` with a couple of conveniences:
 
 * Bypass paths (``/health``, ``/api/health``) never count against quota.
-* Limits can be disabled wholesale via ``RATE_LIMIT_ENABLED=0`` which is
-  the default in unit tests.
+* Limits are on by default and can be disabled wholesale via
+  ``RATE_LIMIT_ENABLED=0``, as the unit tests do.
+* Clients are keyed by ``request.client.host``. Behind a reverse proxy that
+  is the proxy, unless uvicorn trusts it via ``FORWARDED_ALLOW_IPS`` and
+  replaces it with the forwarded client address.
 * A custom key function returns ``"disabled"`` when limiting is off so
   decorated routes still call cleanly.
 """

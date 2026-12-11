@@ -27,6 +27,15 @@
 # =============================================================================
 
 services:
+  hub:
+    environment:
+      # Caddy reaches the Hub from an address on the Docker network. Trust
+      # forwarded client addresses from private ranges only, so rate limits
+      # and the audit log see each client's own address instead of Caddy's.
+      # Caddy replaces any X-Forwarded-For a client sends. Narrow this to the
+      # Docker network's subnet if you know it.
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-172.16.0.0/12,192.168.0.0/16,10.0.0.0/8}
+
   caddy:
     image: caddy:2.10-alpine
     restart: unless-stopped

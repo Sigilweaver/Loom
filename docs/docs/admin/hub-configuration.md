@@ -107,16 +107,22 @@ Both paths are relative to Hub's working directory unless you give an absolute p
 
 ## Rate limiting
 
-Off by default. When on, Hub returns `429` with a `Retry-After` header once a limit is exceeded.
+On by default. Hub returns `429` with a `Retry-After` header once a limit is exceeded. Login and registration are counted per client address, Server tokens per user, and authorization requests per Server. Counts are kept in memory by each Hub process, so with several replicas each one counts on its own, and a restart clears them.
 
 | Variable                            | Default          | Applies to                                 |
 | ----------------------------------- | ---------------- | ------------------------------------------ |
-| `RATE_LIMIT_ENABLED`                | `false`          | Master switch                              |
+| `RATE_LIMIT_ENABLED`                | `true`           | Master switch                              |
 | `RATE_LIMIT_LOGIN`                  | `10/15 minutes`  | Login attempts                             |
 | `RATE_LIMIT_REGISTER`               | `5/hour`         | Registration                               |
 | `RATE_LIMIT_SERVER_REGISTRATION`    | `20/hour`        | Server registration                        |
 | `RATE_LIMIT_CAPABILITY_TOKEN`       | `60/minute`      | Requests for Server tokens                 |
 | `RATE_LIMIT_INTERNAL_AUTHORIZE`     | `600/minute`     | Servers asking Hub to authorize a request  |
+
+### Behind a reverse proxy
+
+Behind a proxy, every request reaches Hub from the proxy's address. Unless Hub trusts the proxy, all clients share one login limit, and the audit log records the proxy's address. Set `FORWARDED_ALLOW_IPS` to the proxy's address or network, as a comma-separated list of addresses or CIDR ranges. Hub then takes the client's address from `X-Forwarded-For`. The default is `127.0.0.1`. The Caddy overlay (`docker-compose.tls.yml`) sets it to the private address ranges, which include the Docker network.
+
+Set it only to addresses that belong to your proxy. Any address in the list can claim to be any client.
 
 ## Legacy settings
 
