@@ -111,7 +111,12 @@ docker compose -f docker-compose.yml ps
 docker compose -f docker-compose.yml logs -f hub
 ```
 
-Hub is healthy when `curl http://localhost:25802/api/v1/health` succeeds. The Server's health endpoint is `/api/health` on port 25811.
+Hub is ready when `curl -f http://localhost:25802/api/v1/health/ready` succeeds. The Server's health endpoint is `/api/health` on port 25811.
+
+Hub has two checks, both public:
+
+- `GET /api/v1/health` answers while the process runs. Use it to decide whether to restart Hub.
+- `GET /api/v1/health/ready` also checks that PostgreSQL answers and that its schema is at the newest migration this Hub ships. It answers `503` with `checks.database` (`ok` or `unavailable`) and `checks.migrations` (`ok`, `pending`, `ahead`, `missing` or `unknown`) when Hub cannot serve requests. `ahead` means a newer Hub migrated the database, as after a rollback. Use it to decide whether to send Hub traffic. The Docker image's health check and both compose files use it, so the Server waits until Hub is ready.
 
 ### 6. Claim the Owner account
 

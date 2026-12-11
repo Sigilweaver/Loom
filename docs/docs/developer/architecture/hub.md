@@ -57,7 +57,7 @@ hub/
 
 ## API
 
-All routes are under `/api/v1`. `GET /api/v1/health` needs no authentication. Every other route needs a session, except registration of the first account and login. Interactive docs are served at `/docs`.
+All routes are under `/api/v1`. `GET /api/v1/health` and `GET /api/v1/health/ready` need no authentication. Every other route needs a session, except registration of the first account and login. Interactive docs are served at `/docs`.
 
 A session token reaches the Hub in one of two ways, chosen by `session_mode` on `POST /auth/login` (and first-run `POST /auth/register`):
 
