@@ -1,5 +1,5 @@
 import React from 'react';
-import { ReactFlow, Background, BackgroundVariant, ConnectionLineType, PanOnScrollMode, type Node, type Edge, type NodeChange, type EdgeChange, type OnConnect, type OnEdgesDelete, type OnNodesDelete, type NodeTypes, type Viewport } from '@xyflow/react';
+import { ReactFlow, Background, BackgroundVariant, ConnectionLineType, PanOnScrollMode, type Node, type Edge, type OnNodesChange, type OnEdgesChange, type OnConnect, type OnEdgesDelete, type OnNodesDelete, type NodeTypes, type Viewport } from '@xyflow/react';
 import { useSettingsStore } from '../../state/settingsStore';
 import { edgeTypeForStyle } from '@domain/workflow/services/wireEdges';
 import CanvasComments from './CanvasComments';
@@ -9,8 +9,8 @@ interface Props {
   edges: Edge[];
   snapToGrid: boolean;
   snapGrid: [number, number];
-  onNodesChange: (changes: NodeChange[]) => void;
-  onEdgesChange: (changes: EdgeChange[]) => void;
+  onNodesChange: OnNodesChange;
+  onEdgesChange: OnEdgesChange;
   onNodesDelete: OnNodesDelete;
   onEdgesDelete: OnEdgesDelete;
   onConnect: OnConnect;
