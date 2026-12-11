@@ -31,6 +31,7 @@ from app.db.models import (
 )
 from app.domain.audit import AuditService
 from app.domain.auth.tokens import get_token_store
+from app.domain.servers.auth_tokens import hash_server_token, server_token_matches
 from app.middleware.rate_limit import _server_token
 from app.middleware.rate_limit import limiter as _rl
 
@@ -56,7 +57,8 @@ async def get_server_identity(
     """Authenticate server by its auth token.
 
     Servers authenticate using the auth_token configured when they were
-    registered in Hub. This is a static token, not a JWT.
+    registered in Hub. This is a static token, not a JWT. Hub stores only its
+    hash and an encrypted copy (see app.domain.servers.auth_tokens).
 
     Args:
         authorization: Authorization header with Bearer token.
@@ -76,11 +78,15 @@ async def get_server_identity(
 
     token = authorization[7:]
 
-    # Look up server by auth token
-    result = await db.execute(select(Server).where(Server.auth_token == token))
-    server = result.scalar_one_or_none()
+    # Look up the server by the hash of its token; Hub keeps no plain copy.
+    server = None
+    if token:
+        result = await db.execute(
+            select(Server).where(Server.auth_token_hash == hash_server_token(token))
+        )
+        server = result.scalar_one_or_none()
 
-    if not server:
+    if server is None or not server_token_matches(server, token):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid server token",

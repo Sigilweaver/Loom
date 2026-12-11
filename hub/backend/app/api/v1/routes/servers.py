@@ -22,6 +22,11 @@ from app.domain.audit.requests import client_context, log_request_event
 from app.domain.auth.roles import Role, get_role_level
 from app.domain.auth.sessions import SessionInfo
 from app.domain.servers.access import usable_by_condition
+from app.domain.servers.auth_tokens import (
+    hash_server_token,
+    server_auth_token,
+    set_server_auth_token,
+)
 from app.domain.servers.client import HealthResponse, ServerClient, ServerError
 from app.middleware.rate_limit import _user_or_ip
 from app.middleware.rate_limit import limiter as _rl
@@ -217,7 +222,9 @@ async def register_server(
     server = None
     if request.auth_token:
         existing = await db.execute(
-            select(Server).where(Server.auth_token == request.auth_token).limit(2)
+            select(Server)
+            .where(Server.auth_token_hash == hash_server_token(request.auth_token))
+            .limit(2)
         )
         matches = existing.scalars().all()
         if len(matches) > 1:
@@ -239,21 +246,25 @@ async def register_server(
         server.name = request.name
         server.endpoint_url = endpoint_url
         server.status = "unknown"  # Will be updated by health check below
+        # Re-encrypt the token, so a Server repairs Hub's copy after
+        # CONNECTION_ENCRYPTION_KEY changes just by registering again.
+        set_server_auth_token(server, request.auth_token)
         logger.info("Re-registered existing server: %s (%s)", server.name, server.endpoint_url)
     else:
         # Create new server record
         server = Server(
             name=request.name,
             endpoint_url=endpoint_url,
-            auth_token=request.auth_token,
             status="unknown",
             created_by=admin_user.username if admin_user is not None else "system",
         )
+        set_server_auth_token(server, request.auth_token)
         db.add(server)
         logger.info("Registered new server: %s (%s)", server.name, server.endpoint_url)
 
-    # Immediately poll the server to get initial status
-    client = ServerClient(server.endpoint_url, server.auth_token)
+    # Immediately poll the server to get initial status. The request carries
+    # the token, and a matched server has the same one, so no decryption.
+    client = ServerClient(server.endpoint_url, request.auth_token or None)
     result = await client.health()
     now = datetime.now(UTC)
 
@@ -358,7 +369,8 @@ async def update_server(
         if request.auth_token:
             clash = await db.execute(
                 select(Server.id).where(
-                    Server.auth_token == request.auth_token, Server.id != server_id
+                    Server.auth_token_hash == hash_server_token(request.auth_token),
+                    Server.id != server_id,
                 )
             )
             if clash.first() is not None:
@@ -366,7 +378,7 @@ async def update_server(
                     status_code=status.HTTP_409_CONFLICT,
                     detail="Another server already uses this auth token",
                 )
-        server.auth_token = request.auth_token
+        set_server_auth_token(server, request.auth_token)
 
     if changed:
         await log_request_event(
@@ -452,7 +464,7 @@ async def refresh_server_status(
         )
 
     # Poll the server
-    client = ServerClient(server.endpoint_url, server.auth_token)
+    client = ServerClient(server.endpoint_url, server_auth_token(server))
     health_result = await client.health()
     now = datetime.now(UTC)
 
@@ -518,7 +530,7 @@ async def get_server_connections(
             detail="Server not found",
         )
 
-    client = ServerClient(server.endpoint_url, server.auth_token)
+    client = ServerClient(server.endpoint_url, server_auth_token(server))
     connections_result = await client.get_connections()
 
     if isinstance(connections_result, ServerError):

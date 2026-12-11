@@ -178,16 +178,31 @@ class WorkflowRevision(Base):
 
 
 class Server(Base):
-    """Registered server instance"""
+    """Registered server instance
+
+    The Server's auth token is never stored as plain text. Hub keeps a
+    SHA-256 hash to recognise the Server when it presents the token, and a
+    Fernet-encrypted copy (CONNECTION_ENCRYPTION_KEY) to present it to the
+    Server. Set and read it through app.domain.servers.auth_tokens.
+    """
 
     __tablename__ = "servers"
+    __table_args__ = (
+        CheckConstraint(
+            "(auth_token_hash IS NULL) = (auth_token_encrypted IS NULL)",
+            name="ck_servers_auth_token_forms",
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     endpoint_url: Mapped[str] = mapped_column(String(1024), nullable=False)
-    auth_token: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    auth_token_hash: Mapped[Optional[str]] = mapped_column(
+        String(64), nullable=True, index=True
+    )
+    auth_token_encrypted: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     # Status
     status: Mapped[str] = mapped_column(String(50), default="unknown")
