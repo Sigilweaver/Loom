@@ -25,6 +25,9 @@ Checks (pick with --check, repeatable; default: basic):
                    the server, then stop the app. The server cannot finish the
                    request, so shutdown has to escalate; afterwards nothing may
                    hold the port and the next launch must work.
+  port-taken       (Full build) Another program holds the server port. The app
+                   must start its server on a free port instead, and release
+                   that port when it stops.
 
 The app needs a display. On Linux without one, run under `xvfb-run -a`.
 
@@ -36,6 +39,7 @@ Usage:
 
 import argparse
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -46,9 +50,9 @@ import time
 PORT = 25811
 
 
-def port_open() -> bool:
+def port_open(port: int = PORT) -> bool:
     try:
-        with socket.create_connection(("127.0.0.1", PORT), timeout=0.5):
+        with socket.create_connection(("127.0.0.1", port), timeout=0.5):
             return True
     except OSError:
         return False
@@ -317,11 +321,50 @@ def check_slow_shutdown(args) -> bool:
     return port_released(args, "after the relaunch stopped") and ok
 
 
+def check_port_taken(args) -> bool:
+    if args.client:
+        print("OK: a Client build runs no server; nothing to move")
+        return True
+    blocker = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        blocker.bind(("127.0.0.1", PORT))
+        blocker.listen()
+        print(f"OK: a stand-in program now holds port {PORT}")
+        app = App(args.app, "app")
+        if not app.wait_ready(ready_marker(args), args.timeout):
+            app.stop("term")
+            return False
+        moved = next(
+            (m for line in app.lines if (m := re.search(r"using port (\d+)", line))), None
+        )
+        if moved is None:
+            print("FAIL: the app did not say which port it moved the server to")
+            app.stop("term")
+            return False
+        port = int(moved.group(1))
+        ok = True
+        if port_open(port):
+            print(f"OK: the server listens on port {port}")
+        else:
+            print(f"FAIL: nothing listens on port {port}")
+            ok = False
+        app.stop("term")
+        if wait_for(lambda: not port_open(port), 15):
+            print(f"OK: port {port} released")
+        else:
+            print(f"FAIL: port {port} still bound; the server was orphaned")
+            ok = False
+        return ok
+    finally:
+        blocker.close()
+
+
 CHECKS = {
     "basic": check_basic,
     "kill": check_kill,
     "second-instance": check_second_instance,
     "slow-shutdown": check_slow_shutdown,
+    "port-taken": check_port_taken,
 }
 
 

@@ -9,7 +9,7 @@
 //! Where the request may go:
 //!
 //! - While this shell runs the bundled server (Full build), only to that
-//!   server (`127.0.0.1:<BACKEND_PORT>`), with the shell's session token.
+//!   server (`127.0.0.1:<its port>`), with the shell's session token.
 //! - Otherwise (Client build, development, a Server the user runs), only to a
 //!   Server on a loopback address, with the renderer's own `Authorization`
 //!   header passed through.
@@ -35,7 +35,7 @@ use tauri::{AppHandle, State};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
-use crate::commands::backend::{BackendManager, BACKEND_PORT};
+use crate::commands::backend::BackendManager;
 use crate::commands::credentials::{self, DatabaseType, ResolvedConnection};
 
 const REF_PREFIX: &str = "loom-connection://";
@@ -293,10 +293,10 @@ struct Target {
 }
 
 /// Validate a renderer-supplied URL. Returns `None` unless it is plain HTTP to
-/// a loopback name with an explicit port and an `/api/` path. When `owned`
-/// (this shell runs the bundled server), the port must also be the bundled
-/// server's.
-fn backend_target(raw: &str, owned: bool) -> Option<Target> {
+/// a loopback name with an explicit port and an `/api/` path. When
+/// `owned_port` is set (this shell runs the bundled server), the port must
+/// also be that server's.
+fn backend_target(raw: &str, owned_port: Option<u16>) -> Option<Target> {
     let rest = raw.strip_prefix("http://")?;
     let (authority, path_and_query) = match rest.find('/') {
         Some(i) => (&rest[..i], &rest[i..]),
@@ -307,7 +307,7 @@ fn backend_target(raw: &str, owned: bool) -> Option<Target> {
         return None;
     }
     let port: u16 = port.parse().ok().filter(|p| *p != 0)?;
-    if owned && port != BACKEND_PORT {
+    if owned_port.is_some_and(|owned| port != owned) {
         return None;
     }
     let ip = LOOPBACK_HOSTS
@@ -543,7 +543,8 @@ pub async fn backend_request(
     backend: State<'_, BackendManager>,
     request: ProxyRequest,
 ) -> Result<ProxyResponse, String> {
-    let owned = backend.is_owned();
+    let owned_port = backend.owned_port();
+    let owned = owned_port.is_some();
     let token = if owned {
         Some(credentials::session_token().ok_or("Session token not initialized")?)
     } else {
@@ -559,7 +560,7 @@ pub async fn backend_request(
         return Err("Request carries no connection references".to_string());
     }
 
-    let target = backend_target(&request.url, owned).ok_or(if owned {
+    let target = backend_target(&request.url, owned_port).ok_or(if owned {
         "Client-owned database connections can only be sent to the bundled server"
     } else {
         "Client-owned database connections can only be sent to a Server on this \
@@ -609,6 +610,7 @@ pub async fn backend_request(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::commands::backend::BACKEND_PORT;
     use tokio::net::TcpListener;
 
     fn pg() -> ResolvedConnection {
@@ -766,41 +768,62 @@ mod tests {
     fn validates_the_bundled_server_target() {
         let ok = format!("http://localhost:{BACKEND_PORT}/api/workflow/execute?x=1");
         assert_eq!(
-            backend_target(&ok, true),
+            backend_target(&ok, Some(BACKEND_PORT)),
             Some(Target {
                 addr: format!("127.0.0.1:{BACKEND_PORT}"),
                 path: "/api/workflow/execute?x=1".to_string(),
             })
         );
         assert_eq!(
-            backend_target(&format!("http://127.0.0.1:{BACKEND_PORT}/api/x#frag"), true)
-                .map(|t| t.path)
-                .as_deref(),
+            backend_target(
+                &format!("http://127.0.0.1:{BACKEND_PORT}/api/x#frag"),
+                Some(BACKEND_PORT)
+            )
+            .map(|t| t.path)
+            .as_deref(),
             Some("/api/x")
         );
         assert_eq!(
-            backend_target(&format!("http://[::1]:{BACKEND_PORT}/api/x"), true).map(|t| t.addr),
+            backend_target(
+                &format!("http://[::1]:{BACKEND_PORT}/api/x"),
+                Some(BACKEND_PORT)
+            )
+            .map(|t| t.addr),
             Some(format!("[::1]:{BACKEND_PORT}"))
         );
         // Another loopback port is not the bundled server.
-        assert!(backend_target("http://localhost:8080/api/x", true).is_none());
+        assert!(backend_target("http://localhost:8080/api/x", Some(BACKEND_PORT)).is_none());
+    }
+
+    #[test]
+    fn follows_the_bundled_server_to_a_fallback_port() {
+        assert_eq!(
+            backend_target("http://localhost:30000/api/x", Some(30000)).map(|t| t.addr),
+            Some("127.0.0.1:30000".to_string())
+        );
+        // The usual port is not the bundled server once it has moved.
+        assert!(backend_target(
+            &format!("http://localhost:{BACKEND_PORT}/api/x"),
+            Some(30000)
+        )
+        .is_none());
     }
 
     #[test]
     fn allows_any_loopback_port_when_the_server_is_not_owned() {
         assert_eq!(
-            backend_target("http://localhost:8080/api/x", false),
+            backend_target("http://localhost:8080/api/x", None),
             Some(Target {
                 addr: "127.0.0.1:8080".to_string(),
                 path: "/api/x".to_string(),
             })
         );
-        assert!(backend_target(&format!("http://localhost:{BACKEND_PORT}/api/x"), false).is_some());
+        assert!(backend_target(&format!("http://localhost:{BACKEND_PORT}/api/x"), None).is_some());
     }
 
     #[test]
     fn refuses_every_other_target() {
-        for owned in [true, false] {
+        for owned in [Some(BACKEND_PORT), None] {
             for bad in [
                 "http://evil.example.com:25811/api/x",
                 "http://192.168.1.10:25811/api/x",
@@ -821,7 +844,7 @@ mod tests {
             ] {
                 assert!(
                     backend_target(bad, owned).is_none(),
-                    "{bad} should be refused (owned: {owned})"
+                    "{bad} should be refused (owned: {owned:?})"
                 );
             }
         }

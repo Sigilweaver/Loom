@@ -14,6 +14,8 @@ import type {
   FileOperations,
   SettingsOperations,
   CredentialOperations,
+  BackendOperations,
+  BackendStatus,
 } from './types';
 import type { AppSettings } from '../types/settings';
 import { DEFAULT_SETTINGS, mergeWithDefaults } from '../types/settings';
@@ -168,6 +170,22 @@ const tauriCredentialOps: CredentialOperations = {
 };
 
 // =============================================================================
+// Bundled Server
+// =============================================================================
+
+const tauriBackendOps: BackendOperations = {
+  async status() {
+    try {
+      return await tauriInvoke<BackendStatus>('backend_status');
+    } catch (error) {
+      // An older shell without the command, or no shell at all.
+      console.warn('[Platform/Tauri] backend_status failed:', error);
+      return { state: 'external' };
+    }
+  },
+};
+
+// =============================================================================
 // Platform Adapter
 // =============================================================================
 
@@ -191,6 +209,7 @@ export const tauriPlatform: PlatformAdapter = {
   settings: tauriSettingsOps,
   auth: tauriAuthOps,
   credentials: tauriCredentialOps,
+  backend: tauriBackendOps,
 
   async initialize(): Promise<void> {
     await initTauriApi();

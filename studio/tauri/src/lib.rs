@@ -203,6 +203,8 @@ pub fn run() {
             credentials::test_connection,
             // Credential proxy
             proxy::backend_request,
+            // Bundled server status
+            backend::backend_status,
         ])
         .setup(|app| {
             // Initialize session token on app startup
@@ -211,33 +213,30 @@ pub fn run() {
             exit_on_termination_signal(app.handle().clone());
             create_main_window(app)?;
 
-            // Start the backend (Full build only; Dev and Client never spawn).
-            // Run it off the setup path so window creation is not blocked, and
-            // keep the main window (created hidden, see tauri.conf.json)
-            // hidden until the backend is confirmed ready. A startup failure shows
-            // an error dialog followed by exit instead of ever revealing a
-            // window that has no working backend behind it.
+            // Show the window straight away. Studio shows a "starting the
+            // server" screen until `backend_status` reports the server ready,
+            // so a slow first start (unpacking the server, a cold disk cache,
+            // antivirus scanning it) never looks like nothing happened.
+            if let Some(window) = app.get_webview_window("main") {
+                if let Err(e) = window.show() {
+                    eprintln!("[Main] Could not show the main window: {e}");
+                }
+            }
+
+            // Start the backend (Full build only; Dev and Client never spawn)
+            // off the setup path. A startup failure shows an error dialog,
+            // then exits: the window has no working backend behind it.
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
-                match backend::start_backend(&handle).await {
-                    Ok(()) => match handle.get_webview_window("main") {
-                        Some(window) => {
-                            if let Err(e) = window.show() {
-                                eprintln!("[Main] Could not show the main window: {e}");
-                            }
-                        }
-                        None => eprintln!("[Main] The main window does not exist"),
-                    },
-                    Err(e) => {
-                        eprintln!("[Main] Failed to start the backend server: {e}");
-                        let dialog_handle = handle.clone();
-                        handle
-                            .dialog()
-                            .message(format!("Failed to start the backend server.\n\n{e}"))
-                            .kind(MessageDialogKind::Error)
-                            .title("Startup Error")
-                            .show(move |_| dialog_handle.exit(1));
-                    }
+                if let Err(e) = backend::start_backend(&handle).await {
+                    eprintln!("[Main] Failed to start the backend server: {e}");
+                    let dialog_handle = handle.clone();
+                    handle
+                        .dialog()
+                        .message(format!("Failed to start the backend server.\n\n{e}"))
+                        .kind(MessageDialogKind::Error)
+                        .title("Startup Error")
+                        .show(move |_| dialog_handle.exit(1));
                 }
             });
 

@@ -239,21 +239,22 @@ jobs:
           echo "bundles=studio/tauri/target/${{ matrix.target }}/release/bundle" >> "$GITHUB_OUTPUT"
 
       # The built binary, with the sidecar beside it. Checks: normal stop,
-      # force-quit recovery, a second launch, and (Linux, Full) shutdown with a
-      # request in flight.
+      # force-quit recovery, a second launch, (Full) the server moving to a
+      # free port when another program holds 25811, and (Linux, Full)
+      # shutdown with a request in flight.
       - name: Smoke test (Linux)
         if: matrix.platform == 'linux'
         run: |
           dbus-run-session -- xvfb-run -a python scripts/smoke_desktop.py \
             --app "${{ steps.app.outputs.path }}" ${{ matrix.variant == 'client' && '--client' || '' }} \
-            --check basic --check kill --check second-instance ${{ matrix.variant == 'full' && '--check slow-shutdown' || '' }}
+            --check basic --check kill --check second-instance ${{ matrix.variant == 'full' && '--check port-taken --check slow-shutdown' || '' }}
 
       - name: Smoke test
         if: matrix.platform != 'linux'
         run: |
           python scripts/smoke_desktop.py \
             --app "${{ steps.app.outputs.path }}" ${{ matrix.variant == 'client' && '--client' || '' }} \
-            --check basic --check kill --check second-instance
+            --check basic --check kill --check second-instance ${{ matrix.variant == 'full' && '--check port-taken' || '' }}
 
       # The installed layouts: where the sidecar actually ends up after
       # packaging (inside the AppImage, /usr/bin, Contents/MacOS, the NSIS dir).

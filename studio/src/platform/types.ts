@@ -91,6 +91,26 @@ export interface SettingsOperations {
 }
 
 // =============================================================================
+// Bundled Server
+// =============================================================================
+
+/**
+ * The desktop shell's view of the Server it runs (Full build). `ready` gives
+ * the URL to use (no trailing slash, no `/api`): the port is 25811 unless
+ * another program held it. `external` means this shell runs no Server, so
+ * the configured Server URL applies.
+ */
+export type BackendStatus =
+  | { state: 'starting' }
+  | { state: 'ready'; url: string }
+  | { state: 'failed'; message: string }
+  | { state: 'external' };
+
+export interface BackendOperations {
+  status(): Promise<BackendStatus>;
+}
+
+// =============================================================================
 // Authentication Operations
 // =============================================================================
 
@@ -203,6 +223,9 @@ export interface PlatformAdapter {
 
   /** Secure credential storage */
   readonly credentials: CredentialOperations;
+
+  /** The Server the desktop shell runs, if any */
+  readonly backend: BackendOperations;
 
   /**
    * Initialize the platform adapter.
