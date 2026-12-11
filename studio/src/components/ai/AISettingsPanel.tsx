@@ -7,6 +7,7 @@
 
 import React, { useState, useCallback, useEffect } from 'react';
 import { useSettingsStore } from '@state/settingsStore';
+import { getServerUrl } from '@api/serverUrl';
 import { useAIStore, type AIProvider } from '@state/aiStore';
 import { testProviderConnection, fetchProviderModels, PROVIDER_MODELS, PROVIDER_LABELS } from '../../ai/providers';
 import { Checkbox } from '@components/ui/Checkbox';
@@ -57,7 +58,10 @@ const AISettingsPanel: React.FC = () => {
   const [testStatus, setTestStatus] = useState<'idle' | 'testing' | 'success' | 'error'>('idle');
   const [testError, setTestError] = useState<string | null>(null);
   const [showApiKey, setShowApiKey] = useState(false);
-  const serverUrl = useSettingsStore((st) => st.backend.url);
+  // Subscribed so the text below follows the Server URL and execution mode.
+  useSettingsStore((st) => st.backend.url);
+  useSettingsStore((st) => st.executionMode);
+  const serverUrl = getServerUrl();
 
   // Dynamic model list state
   const [fetchedModels, setFetchedModels] = useState<Array<{ id: string; name?: string }>>([]);

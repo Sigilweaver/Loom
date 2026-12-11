@@ -18,6 +18,12 @@
 //! A Cargo feature makes the dispatch deterministic and keeps it in lockstep
 //! with which config was compiled in.
 
+//! The bundled server listens on [`BACKEND_PORT`] when it is free. When
+//! another program holds that port, the server gets a free port instead
+//! (passed as `PORT`), and the renderer reads the address from
+//! [`backend_status`]. The window is shown at once; Studio shows a "starting"
+//! screen until the status says the server is ready.
+
 //! The server runs in its own process group (Unix) or Job Object (Windows), so
 //! stopping it stops the PyInstaller bootloader and the Python child together;
 //! see `procs.rs`. A pid file records the server of the running session. After a
@@ -28,11 +34,12 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use tauri::{AppHandle, Manager};
+use serde::Serialize;
+use tauri::{AppHandle, Manager, State};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
 use tokio::process::Command;
@@ -40,7 +47,8 @@ use tokio::process::Command;
 use crate::commands::procs;
 use crate::commands::{credentials, settings};
 
-/// Port the bundled server listens on. Must match the server default.
+/// Port the bundled server listens on when it is free. Matches the server
+/// default.
 pub(crate) const BACKEND_PORT: u16 = 25811;
 
 /// The `externalBin` entry in `tauri.conf.full.json` (the source path, without
@@ -87,14 +95,43 @@ struct Running {
     job: procs::Job,
 }
 
+/// What the renderer needs to know about the server, from
+/// [`backend_status`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub enum BackendStatus {
+    /// The bundled server is starting.
+    Starting,
+    /// The bundled server is up at `url` (no trailing slash, no `/api`).
+    Ready { url: String },
+    /// The bundled server could not start.
+    Failed { message: String },
+    /// This shell runs no server (dev, Client build, or autoStart off): use
+    /// the configured Server.
+    External,
+}
+
 /// Holds the spawned server so it can be terminated on app exit.
 /// Managed as Tauri state and reaped from the `RunEvent` handler.
-#[derive(Default)]
 pub struct BackendManager {
     running: Mutex<Option<Running>>,
     /// True only while a server this shell launched is up and healthy. Gates
-    /// the credential proxy and the legacy plaintext `resolve_connection`.
+    /// the credential proxy.
     owned: AtomicBool,
+    /// Port of the server this shell launched (or is launching).
+    port: AtomicU16,
+    status: Mutex<BackendStatus>,
+}
+
+impl Default for BackendManager {
+    fn default() -> Self {
+        Self {
+            running: Mutex::new(None),
+            owned: AtomicBool::new(false),
+            port: AtomicU16::new(BACKEND_PORT),
+            status: Mutex::new(BackendStatus::Starting),
+        }
+    }
 }
 
 impl BackendManager {
@@ -125,6 +162,40 @@ impl BackendManager {
     pub fn is_owned(&self) -> bool {
         self.owned.load(Ordering::SeqCst)
     }
+
+    /// The port of the server this shell launched, while it is up.
+    pub fn owned_port(&self) -> Option<u16> {
+        self.is_owned().then(|| self.port())
+    }
+
+    fn port(&self) -> u16 {
+        self.port.load(Ordering::SeqCst)
+    }
+
+    fn set_port(&self, port: u16) {
+        self.port.store(port, Ordering::SeqCst);
+    }
+
+    fn status(&self) -> BackendStatus {
+        self.status
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    fn set_status(&self, status: BackendStatus) {
+        *self
+            .status
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = status;
+    }
+}
+
+/// The server's state for the renderer: starting, ready (with its URL),
+/// failed, or not run by this shell.
+#[tauri::command]
+pub fn backend_status(backend: State<'_, BackendManager>) -> BackendStatus {
+    backend.status()
 }
 
 /// Start the backend according to the build mode. Returns `Ok(())` once the
@@ -132,9 +203,12 @@ impl BackendManager {
 /// spawn). The returned future resolves only after `GET /api/health/` answers
 /// OK, and rejects on spawn error, early process exit, or timeout.
 pub async fn start_backend(app: &AppHandle) -> Result<(), String> {
+    let manager = app.state::<BackendManager>();
+
     // DEV: never auto-spawn; the developer starts the server manually.
     if tauri::is_dev() {
         println!("[Backend] Dev mode - start the server manually (./scripts/dev.py --server)");
+        manager.set_status(BackendStatus::External);
         return Ok(());
     }
 
@@ -142,16 +216,32 @@ pub async fn start_backend(app: &AppHandle) -> Result<(), String> {
     if !HAS_BUNDLED_SERVER {
         println!("[Backend] Client build - no bundled server");
         println!("[Backend] Connect to a remote server via Settings");
+        manager.set_status(BackendStatus::External);
         return Ok(());
     }
 
     // FULL build: honor the autoStart setting.
     if !settings::backend_auto_start(app) {
         println!("[Backend] autoStart disabled in settings");
+        manager.set_status(BackendStatus::External);
         return Ok(());
     }
 
-    spawn_and_wait(app).await
+    manager.set_status(BackendStatus::Starting);
+    match spawn_and_wait(app).await {
+        Ok(port) => {
+            manager.set_status(BackendStatus::Ready {
+                url: format!("http://localhost:{port}"),
+            });
+            Ok(())
+        }
+        Err(message) => {
+            manager.set_status(BackendStatus::Failed {
+                message: message.clone(),
+            });
+            Err(message)
+        }
+    }
 }
 
 /// Path of the bundled server: next to the app executable.
@@ -237,7 +327,8 @@ fn pump_output<R: tokio::io::AsyncRead + Unpin + Send + 'static>(stream: &'stati
 }
 
 /// Spawn the server with its environment and wait until it is healthy.
-async fn spawn_and_wait(app: &AppHandle) -> Result<(), String> {
+/// Returns the port it listens on.
+async fn spawn_and_wait(app: &AppHandle) -> Result<u16, String> {
     let token =
         credentials::session_token().ok_or_else(|| "Session token not initialized".to_string())?;
 
@@ -251,17 +342,19 @@ async fn spawn_and_wait(app: &AppHandle) -> Result<(), String> {
     // plugin in lib.rs).
     reap_stale_server(&data_dir).await?;
 
-    // Something else already answering on the port would make the readiness
-    // probe fail with an opaque timeout. Say what is wrong instead.
-    if port_in_use().await {
+    // Another program on the usual port (a Server started by hand, a dev
+    // run, anything else) is not ours to stop: use a free port instead.
+    let port = if port_in_use(BACKEND_PORT).await {
         let owner = procs::find_listener_pid(BACKEND_PORT)
-            .map(|pid| format!(" (process {pid})"))
+            .map(|pid| format!(" by process {pid}"))
             .unwrap_or_default();
-        return Err(format!(
-            "Port {BACKEND_PORT} is already in use{owner}. Close the program using it \
-             and try again."
-        ));
-    }
+        let free = free_port()?;
+        println!("[Backend] Port {BACKEND_PORT} is in use{owner}; using port {free}");
+        free
+    } else {
+        BACKEND_PORT
+    };
+    app.state::<BackendManager>().set_port(port);
 
     // A Full build always ships this binary. If it is missing, the package is
     // broken: fail startup with a clear message instead of opening a window
@@ -272,10 +365,10 @@ async fn spawn_and_wait(app: &AppHandle) -> Result<(), String> {
     println!("[Backend] Server data directory: {}", data_dir.display());
     println!("[Backend] Auth mode: ephemeral");
 
-    let (mut child, running) = spawn_server(&path, &build_env(&token, &data_dir))?;
+    let (mut child, running) = spawn_server(&path, &build_env(&token, &data_dir, port))?;
     let pid = running.pid;
-    println!("[Backend] Spawned server (pid: {pid})");
-    write_pid_file(&data_dir, pid);
+    println!("[Backend] Spawned server (pid: {pid}, port: {port})");
+    write_pid_file(&data_dir, pid, port);
     app.state::<BackendManager>().set(running);
 
     if let Some(out) = child.stdout.take() {
@@ -314,10 +407,10 @@ async fn spawn_and_wait(app: &AppHandle) -> Result<(), String> {
         if terminated.load(Ordering::SeqCst) {
             return Err("Server process exited before becoming ready".to_string());
         }
-        if health_ok(&token).await {
+        if health_ok(port, &token).await {
             app.state::<BackendManager>().set_owned(true);
             println!("[Backend] Health check passed on attempt {attempt}");
-            return Ok(());
+            return Ok(port);
         }
         println!("[Backend] Health check attempt {attempt} not ready yet");
     }
@@ -353,8 +446,9 @@ pub fn stop_backend(app: &AppHandle) {
     }
 
     let pid = running.pid;
+    let port = manager.port();
     let gone = stop_tree(&running);
-    let port_free = procs::wait_until(Duration::from_secs(5), || !port_in_use_blocking());
+    let port_free = procs::wait_until(Duration::from_secs(5), || !port_in_use_blocking(port));
     if gone && port_free {
         println!("[Backend] Server stopped (pid: {pid})");
         match server_data_dir(app) {
@@ -364,7 +458,7 @@ pub fn stop_backend(app: &AppHandle) {
     } else {
         eprintln!(
             "[Backend] Server (pid: {pid}) is still running or still holds port \
-             {BACKEND_PORT}; the next launch will try to stop it"
+             {port}; the next launch will try to stop it"
         );
     }
 }
@@ -386,13 +480,13 @@ fn stop_tree(running: &Running) -> bool {
 
 /// Where the running server's pid is recorded so a later launch can find a
 /// server that outlived its app (force-quit, crash, power loss). Content:
-/// `<server pid> <app pid>`.
+/// `<server pid> <app pid> <port>`.
 fn pid_file(data_dir: &Path) -> PathBuf {
     data_dir.join("loom-server.pid")
 }
 
-fn write_pid_file(data_dir: &Path, server_pid: u32) {
-    let content = format!("{server_pid} {}", std::process::id());
+fn write_pid_file(data_dir: &Path, server_pid: u32, port: u16) {
+    let content = format!("{server_pid} {} {port}", std::process::id());
     if let Err(e) = std::fs::write(pid_file(data_dir), content) {
         eprintln!("[Backend] Could not record the server pid: {e}");
     }
@@ -406,12 +500,28 @@ fn remove_pid_file(data_dir: &Path) {
     }
 }
 
-/// Parse the pid file: the server pid and, if recorded, the owning app pid.
-fn parse_pid_file(text: &str) -> Option<(u32, Option<u32>)> {
+/// A parsed pid file.
+#[derive(Debug, PartialEq, Eq)]
+struct PidRecord {
+    server: u32,
+    /// The app instance that started the server, if recorded.
+    app: Option<u32>,
+    /// The server's port. Files written before ports could change have
+    /// none, which means [`BACKEND_PORT`].
+    port: u16,
+}
+
+/// Parse the pid file (see [`pid_file`]).
+fn parse_pid_file(text: &str) -> Option<PidRecord> {
     let mut parts = text.split_whitespace();
     let server = parts.next()?.parse().ok()?;
     let app = parts.next().and_then(|p| p.parse().ok());
-    Some((server, app))
+    let port = parts
+        .next()
+        .and_then(|p| p.parse().ok())
+        .filter(|p| *p != 0)
+        .unwrap_or(BACKEND_PORT);
+    Some(PidRecord { server, app, port })
 }
 
 /// If a previous session left its bundled server running, stop it.
@@ -421,11 +531,14 @@ fn parse_pid_file(text: &str) -> Option<(u32, Option<u32>)> {
 ///    app, do nothing and say so: that server is in use.
 /// 2. Only a process still named `loom-server` is ever stopped, so a recycled
 ///    pid never takes down an unrelated program.
-/// 3. If the port is still held afterwards (the pid file was lost, or only the
-///    Python child survived), the listener on the port is looked up and, if it
-///    is `loom-server`, stopped too.
+/// 3. If a port is still held afterwards (the pid file was lost, or only the
+///    Python child survived), the listener on it is looked up and, if it is
+///    `loom-server`, stopped too. That covers the usual port and the port the
+///    pid file recorded.
 ///
-/// The pid file is removed only once the port is free.
+/// The pid file is removed only once those ports are free of a leftover
+/// server. A port held by another program is left alone; startup then picks
+/// a free port.
 async fn reap_stale_server(data_dir: &Path) -> Result<(), String> {
     let text = match std::fs::read_to_string(pid_file(data_dir)) {
         Ok(t) => Some(t),
@@ -436,9 +549,17 @@ async fn reap_stale_server(data_dir: &Path) -> Result<(), String> {
         }
     };
 
+    let mut ports = vec![BACKEND_PORT];
     if let Some(text) = text {
         match parse_pid_file(&text) {
-            Some((server_pid, app_pid)) => {
+            Some(PidRecord {
+                server: server_pid,
+                app: app_pid,
+                port,
+            }) => {
+                if port != BACKEND_PORT {
+                    ports.push(port);
+                }
                 if let Some(app_pid) = app_pid {
                     if app_pid != std::process::id() && procs::is_process_named(app_pid, APP_NAME) {
                         return Err(format!(
@@ -459,29 +580,34 @@ async fn reap_stale_server(data_dir: &Path) -> Result<(), String> {
         }
     }
 
-    if !port_in_use().await {
+    let mut leftover = false;
+    for port in ports {
+        if !port_in_use(port).await {
+            continue;
+        }
+        // The port is still held: look for the listener directly.
+        match procs::find_listener_pid(port) {
+            Some(pid) if procs::is_process_named(pid, SIDECAR_NAME) => {
+                println!("[Backend] Stopping the server holding port {port} (pid: {pid})");
+                stop_stale_blocking(pid).await;
+                let mut freed = false;
+                for _ in 0..20 {
+                    if !port_in_use(port).await {
+                        freed = true;
+                        break;
+                    }
+                    tokio::time::sleep(Duration::from_millis(250)).await;
+                }
+                leftover |= !freed;
+            }
+            Some(pid) => {
+                println!("[Backend] Port {port} is held by another program (pid: {pid})");
+            }
+            None => println!("[Backend] Port {port} is in use but its owner was not found"),
+        }
+    }
+    if !leftover {
         remove_pid_file(data_dir);
-        return Ok(());
-    }
-
-    // The port is still held: look for the listener directly.
-    match procs::find_listener_pid(BACKEND_PORT) {
-        Some(pid) if procs::is_process_named(pid, SIDECAR_NAME) => {
-            println!("[Backend] Stopping the server holding port {BACKEND_PORT} (pid: {pid})");
-            stop_stale_blocking(pid).await;
-        }
-        Some(pid) => {
-            eprintln!("[Backend] Port {BACKEND_PORT} is held by another program (pid: {pid})");
-        }
-        None => eprintln!("[Backend] Port {BACKEND_PORT} is in use but its owner was not found"),
-    }
-
-    for _ in 0..20 {
-        if !port_in_use().await {
-            remove_pid_file(data_dir);
-            return Ok(());
-        }
-        tokio::time::sleep(Duration::from_millis(250)).await;
     }
     Ok(())
 }
@@ -514,9 +640,11 @@ fn server_data_dir(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 /// Build the environment block passed to the spawned server.
-fn build_env(token: &str, data_dir: &Path) -> HashMap<String, String> {
+fn build_env(token: &str, data_dir: &Path, port: u16) -> HashMap<String, String> {
     let path_str = |p: PathBuf| p.to_string_lossy().into_owned();
     let mut env = HashMap::new();
+    // Always set, so a PORT in the user's own environment cannot move it.
+    env.insert("PORT".to_string(), port.to_string());
     env.insert("PYTHONUNBUFFERED".to_string(), "1".to_string());
     env.insert("POLARS_VERBOSE".to_string(), "1".to_string());
     // Production: ephemeral auth mode with the launch-scoped session token.
@@ -536,20 +664,30 @@ fn build_env(token: &str, data_dir: &Path) -> HashMap<String, String> {
     env
 }
 
-/// Whether something is already accepting connections on the server port.
-async fn port_in_use() -> bool {
-    TcpStream::connect(("127.0.0.1", BACKEND_PORT))
-        .await
-        .is_ok()
+/// Whether something is already accepting connections on `port`.
+async fn port_in_use(port: u16) -> bool {
+    TcpStream::connect(("127.0.0.1", port)).await.is_ok()
 }
 
 /// Blocking variant of [`port_in_use`], for the exit path.
-fn port_in_use_blocking() -> bool {
+fn port_in_use_blocking(port: u16) -> bool {
     std::net::TcpStream::connect_timeout(
-        &std::net::SocketAddr::from(([127, 0, 0, 1], BACKEND_PORT)),
+        &std::net::SocketAddr::from(([127, 0, 0, 1], port)),
         Duration::from_millis(500),
     )
     .is_ok()
+}
+
+/// A loopback port that is free right now, chosen by the OS. Another program
+/// could take it before the server binds it; the server then exits and
+/// startup reports that.
+fn free_port() -> Result<u16, String> {
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0))
+        .map_err(|e| format!("Could not find a free port for the server: {e}"))?;
+    listener
+        .local_addr()
+        .map(|addr| addr.port())
+        .map_err(|e| format!("Could not find a free port for the server: {e}"))
 }
 
 /// Log a line emitted by the server, routing obvious error output to stderr.
@@ -572,15 +710,15 @@ fn log_server_line(stream: &str, bytes: &[u8]) {
 /// Implemented as a raw HTTP/1.1 request over a localhost TCP socket to avoid
 /// pulling in an HTTP-client dependency; the readiness contract stays in Rust
 /// rather than moving to the frontend.
-async fn health_probe(token: &str) -> bool {
-    let addr = format!("127.0.0.1:{BACKEND_PORT}");
+async fn health_probe(port: u16, token: &str) -> bool {
+    let addr = format!("127.0.0.1:{port}");
     let Ok(mut stream) = TcpStream::connect(&addr).await else {
         return false;
     };
 
     let request = format!(
         "GET /api/health/ HTTP/1.1\r\n\
-         Host: 127.0.0.1:{BACKEND_PORT}\r\n\
+         Host: 127.0.0.1:{port}\r\n\
          Authorization: Bearer {token}\r\n\
          Connection: close\r\n\r\n"
     );
@@ -609,8 +747,8 @@ async fn health_probe(token: &str) -> bool {
 }
 
 /// [`health_probe`] bounded by [`HEALTH_PROBE_TIMEOUT`].
-async fn health_ok(token: &str) -> bool {
-    match tokio::time::timeout(HEALTH_PROBE_TIMEOUT, health_probe(token)).await {
+async fn health_ok(port: u16, token: &str) -> bool {
+    match tokio::time::timeout(HEALTH_PROBE_TIMEOUT, health_probe(port, token)).await {
         Ok(ok) => ok,
         Err(_) => {
             println!("[Backend] Health probe timed out after {HEALTH_PROBE_TIMEOUT:?}");
@@ -650,10 +788,64 @@ mod tests {
 
     #[test]
     fn parses_the_pid_file() {
-        assert_eq!(parse_pid_file("123 456"), Some((123, Some(456))));
-        assert_eq!(parse_pid_file("123\n"), Some((123, None)));
+        let record = |server, app, port| Some(PidRecord { server, app, port });
+        assert_eq!(
+            parse_pid_file("123 456 30000"),
+            record(123, Some(456), 30000)
+        );
+        // Files from before the port was recorded mean the usual port.
+        assert_eq!(
+            parse_pid_file("123 456"),
+            record(123, Some(456), BACKEND_PORT)
+        );
+        assert_eq!(parse_pid_file("123\n"), record(123, None, BACKEND_PORT));
+        assert_eq!(
+            parse_pid_file("123 456 0"),
+            record(123, Some(456), BACKEND_PORT)
+        );
         assert_eq!(parse_pid_file(""), None);
         assert_eq!(parse_pid_file("abc 1"), None);
+    }
+
+    #[test]
+    fn free_port_is_bindable() {
+        let port = free_port().unwrap();
+        assert_ne!(port, 0);
+        std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+    }
+
+    #[test]
+    fn status_serializes_for_the_renderer() {
+        let json = |s: BackendStatus| serde_json::to_value(s).unwrap();
+        assert_eq!(
+            json(BackendStatus::Starting),
+            serde_json::json!({ "state": "starting" })
+        );
+        assert_eq!(
+            json(BackendStatus::Ready {
+                url: "http://localhost:30000".into()
+            }),
+            serde_json::json!({ "state": "ready", "url": "http://localhost:30000" })
+        );
+        assert_eq!(
+            json(BackendStatus::Failed {
+                message: "boom".into()
+            }),
+            serde_json::json!({ "state": "failed", "message": "boom" })
+        );
+        assert_eq!(
+            json(BackendStatus::External),
+            serde_json::json!({ "state": "external" })
+        );
+    }
+
+    #[test]
+    fn owned_port_is_known_only_while_owned() {
+        let manager = BackendManager::default();
+        manager.set_port(30000);
+        assert_eq!(manager.owned_port(), None);
+        manager.set_owned(true);
+        assert_eq!(manager.owned_port(), Some(30000));
     }
 
     #[tokio::test]
@@ -682,8 +874,9 @@ mod tests {
 
     #[test]
     fn build_env_sets_expected_keys() {
-        let env = build_env("tok-123", Path::new("/data"));
+        let env = build_env("tok-123", Path::new("/data"), 30000);
         assert_eq!(env.get("AUTH_MODE").map(String::as_str), Some("ephemeral"));
+        assert_eq!(env.get("PORT").map(String::as_str), Some("30000"));
         assert_eq!(
             env.get("SESSION_TOKEN").map(String::as_str),
             Some("tok-123")

@@ -18,6 +18,7 @@ import { formatPreviewResult, formatCompactProfile, formatSchemaOnly, type Profi
 import { SAMPLE_DATA_WITHHELD, sampleDataAllowed, shareableProfile } from '../dataSharing';
 import { listFiles, listFileRoots, searchFiles, getSessionToken } from '@api/backend';
 import { describeDatabaseSchema, previewDatabaseQuery } from '@api/backend';
+import { getServerUrl } from '@api/serverUrl';
 import { resolveConnectionUri } from '@api/connectionResolver';
 import { useConnectionStore } from '@state/connectionStore';
 import { getHubClient, hasHubClient, initHubClient } from '@api/hub';
@@ -49,7 +50,7 @@ function findToolOrError(toolId: string): { tool: ReturnType<typeof useWorkflowS
  * - Bundled mode: uses session token or empty string + backend URL.
  */
 async function getBrowseAuth(): Promise<{ token: string; serverUrl: string }> {
-  const { executionMode, backend, hub } = useSettingsStore.getState();
+  const { executionMode, hub } = useSettingsStore.getState();
 
   if (executionMode === 'hub') {
     // Restore HubClient if lost (e.g. HMR reload)
@@ -66,7 +67,7 @@ async function getBrowseAuth(): Promise<{ token: string; serverUrl: string }> {
 
   // External or bundled mode: use session token directly
   const token = getSessionToken() ?? '';
-  return { token, serverUrl: backend.url };
+  return { token, serverUrl: getServerUrl() };
 }
 
 /**

@@ -32,6 +32,8 @@ export type {
   SettingsOperations,
   AuthOperations,
   CredentialOperations,
+  BackendOperations,
+  BackendStatus,
   FileFilter,
   OpenDialogOptions,
   SaveDialogOptions,

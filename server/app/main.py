@@ -242,10 +242,12 @@ if __name__ == "__main__":
         atexit.register(_devnull_stderr.close)
         sys.stderr = _devnull_stderr
 
-    # Run uvicorn server
+    # Run uvicorn server. Always on loopback: this entry point is the bundled
+    # desktop server and the standalone download. PORT (settings.port, default
+    # 25811) moves it; the desktop app sets it when 25811 is taken.
     uvicorn.run(
         application,
         host="127.0.0.1",
-        port=25811,
+        port=settings.port,
         log_level="info",
     )

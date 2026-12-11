@@ -2,12 +2,22 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
 import { initializePlatform } from '@platform'
+import { ServerStartupGate } from './components/shell/ServerStartupGate'
+import { ThemeProvider } from './contexts/ThemeContext'
+import { useSettingsStore } from '@state/settingsStore'
 import './index.css'
 
 function render() {
+  // Settings first, so the startup screen has the user's theme and the
+  // Server URL resolves against their execution mode. App loads them again.
+  void useSettingsStore.getState().loadSettings()
   ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
-      <App />
+      <ThemeProvider>
+        <ServerStartupGate>
+          <App />
+        </ServerStartupGate>
+      </ThemeProvider>
     </React.StrictMode>,
   )
 }

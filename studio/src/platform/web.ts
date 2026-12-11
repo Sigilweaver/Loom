@@ -10,6 +10,7 @@ import type {
   PlatformCapabilities,
   FileOperations,
   CredentialOperations,
+  BackendOperations,
 } from './types';
 import { createAuthOps, createLocalSettingsOps } from './shared';
 
@@ -99,6 +100,13 @@ const webCapabilities: PlatformCapabilities = {
 
 const webAuthOps = createAuthOps({ persist: true });
 
+// A browser build never runs a Server itself.
+const webBackendOps: BackendOperations = {
+  async status() {
+    return { state: 'external' };
+  },
+};
+
 export const webPlatform: PlatformAdapter = {
   name: 'web',
   capabilities: webCapabilities,
@@ -106,6 +114,7 @@ export const webPlatform: PlatformAdapter = {
   settings: createLocalSettingsOps(),
   auth: webAuthOps,
   credentials: webCredentialOps,
+  backend: webBackendOps,
 
   async initialize(): Promise<void> {
     // Pre-fetch session token

@@ -10,13 +10,12 @@ import { platform } from '@platform';
 import { backendFetch } from './backendFetch';
 import { getRuntimeLogActions, type RequestContext } from '../state/runtimeLogStore';
 import { createLogger } from '../utils/logger';
+import { getApiBase } from './serverUrl';
 
 // Re-export RequestContext for consumers
 export type { RequestContext } from '../state/runtimeLogStore';
 
 const logger = createLogger('API');
-
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:25811/api';
 
 /**
  * Session token for backend authentication.
@@ -138,7 +137,7 @@ async function apiRequest<T>(
   options: RequestInit = {},
   context?: RequestContext
 ): Promise<T> {
-  const url = `${API_BASE}${endpoint}`;
+  const url = `${getApiBase()}${endpoint}`;
   const method = options.method || 'GET';
   const { logRequest, logResponse, logError } = getRuntimeLogActions();
 

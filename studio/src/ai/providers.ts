@@ -12,7 +12,7 @@
 import type { AIProvider } from '@state/aiStore';
 import type { LanguageModel } from 'ai';
 import { classifyError } from './errors';
-import { useSettingsStore } from '@state/settingsStore';
+import { getServerUrl } from '../api/serverUrl';
 
 /** Header that tells the Server proxy where an OpenAI-compatible server lives. */
 export const UPSTREAM_BASE_URL_HEADER = 'x-loom-upstream-base-url';
@@ -23,8 +23,7 @@ export const UPSTREAM_BASE_URL_HEADER = 'x-loom-upstream-base-url';
  * so that browser-mode calls avoid CORS blocks.
  */
 function getProxyBaseURL(provider: string): string {
-  const serverUrl = useSettingsStore.getState().backend.url;
-  return `${serverUrl}/api/ai/proxy/${provider}`;
+  return `${getServerUrl()}/api/ai/proxy/${provider}`;
 }
 
 /**
@@ -141,7 +140,7 @@ export async function fetchProviderModels(
   apiKey: string,
   baseUrl?: string,
 ): Promise<{ models: Array<{ id: string; name?: string }>; error?: string }> {
-  const serverUrl = useSettingsStore.getState().backend.url;
+  const serverUrl = getServerUrl();
   const fallback = (PROVIDER_MODELS[provider] ?? []).map((id) => ({ id }));
 
   try {
