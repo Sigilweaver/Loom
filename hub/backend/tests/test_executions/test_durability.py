@@ -67,7 +67,9 @@ class TestRestart:
         await db_helpers.make_server()
         async with TestSessionLocal() as db:
             info = await ExecutionService(db).trigger_execution(
-                TriggerExecutionInput(workflow_id=workflow.id), triggered_by="runner"
+                TriggerExecutionInput(workflow_id=workflow.id),
+                triggered_by="runner",
+                triggered_by_id=await db_helpers.user_id_for("runner"),
             )
         # No dispatcher was running: the triggering process is gone.
         assert await _status(info.id) == "queued"
@@ -317,6 +319,7 @@ class TestShutdown:
                     info = await ExecutionService(db).trigger_execution(
                         TriggerExecutionInput(workflow_id=workflow.id),
                         triggered_by="runner",
+                        triggered_by_id=await db_helpers.user_id_for("runner"),
                     )
                 await wait_for(lambda: _is(info.id, "completed"), timeout=3)
             finally:

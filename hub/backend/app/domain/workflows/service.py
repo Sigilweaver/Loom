@@ -94,6 +94,7 @@ class WorkflowService:
             tags=tags,
             checksum=workflow.checksum,
             uploaded_by=workflow.uploaded_by,
+            uploaded_by_id=workflow.uploaded_by_id,
             created_at=workflow.created_at,
             updated_at=workflow.updated_at,
         )
@@ -155,13 +156,15 @@ class WorkflowService:
         input: CreateWorkflowInput,
         uploaded_by: str,
         message: str | None = None,
+        uploaded_by_id: UUID | None = None,
     ) -> WorkflowInfo:
         """Create a new workflow from uploaded file.
 
         Args:
             content: Raw workflow file content.
             input: Additional metadata (folder, tags).
-            uploaded_by: Username of uploader.
+            uploaded_by: Username of uploader, kept as a display label.
+            uploaded_by_id: User id of the uploader, who owns the workflow.
             message: Optional revision message for the initial version.
 
         Returns:
@@ -188,6 +191,7 @@ class WorkflowService:
             file_path="",  # Will update after saving
             checksum="",  # Will update after saving
             uploaded_by=uploaded_by,
+            uploaded_by_id=uploaded_by_id,
         )
 
         self.db.add(workflow)
@@ -341,6 +345,7 @@ class WorkflowService:
         tag: str | None = None,
         search: str | None = None,
         uploaded_by: str | None = None,
+        uploaded_by_id: UUID | None = None,
     ) -> list[WorkflowInfo]:
         """List workflows with optional filtering.
 
@@ -348,7 +353,8 @@ class WorkflowService:
             folder_path: Filter by exact folder path.
             tag: Filter by tag (partial match).
             search: Search in name and description.
-            uploaded_by: Filter by uploader username.
+            uploaded_by: Filter by uploader username label.
+            uploaded_by_id: Filter by owner user id.
 
         Returns:
             List of matching WorkflowInfo objects.
@@ -371,6 +377,9 @@ class WorkflowService:
 
         if uploaded_by is not None:
             query = query.where(Workflow.uploaded_by == uploaded_by)
+
+        if uploaded_by_id is not None:
+            query = query.where(Workflow.uploaded_by_id == uploaded_by_id)
 
         query = query.order_by(Workflow.updated_at.desc())
 

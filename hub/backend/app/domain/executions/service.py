@@ -127,6 +127,7 @@ class ExecutionService:
             server_name=server_name,
             trigger_type=TriggerType(execution.trigger_type),
             triggered_by=execution.triggered_by,
+            triggered_by_id=execution.triggered_by_id,
             schedule_id=execution.schedule_id,
             status=ExecutionStatus(execution.status),
             queued_at=execution.queued_at,
@@ -214,6 +215,7 @@ class ExecutionService:
         triggered_by: str | None = None,
         limit: int = 50,
         offset: int = 0,
+        triggered_by_id: UUID | None = None,
     ) -> tuple[list[ExecutionInfo], int]:
         """List executions with optional filtering.
 
@@ -221,9 +223,11 @@ class ExecutionService:
             workflow_id: Filter by workflow.
             server_id: Filter by server.
             status: Filter by status.
-            triggered_by: Filter by triggering username.
+            triggered_by: Filter by the triggered-by label (a username, or
+                "scheduler").
             limit: Maximum results.
             offset: Pagination offset.
+            triggered_by_id: Filter by the user the execution belongs to.
 
         Returns:
             Tuple of (list of ExecutionInfo, total count).
@@ -238,6 +242,8 @@ class ExecutionService:
             filters.append(Execution.status == status)
         if triggered_by:
             filters.append(Execution.triggered_by == triggered_by)
+        if triggered_by_id is not None:
+            filters.append(Execution.triggered_by_id == triggered_by_id)
 
         # Get total count (before pagination)
         count_result = await self.db.execute(
@@ -311,6 +317,7 @@ class ExecutionService:
         trigger_type: TriggerType = TriggerType.MANUAL,
         schedule_id: UUID | None = None,
         scheduled_for: datetime | None = None,
+        triggered_by_id: UUID | None = None,
     ) -> ExecutionInfo:
         """Queue a workflow execution.
 
@@ -319,12 +326,15 @@ class ExecutionService:
 
         Args:
             input: Execution trigger input.
-            triggered_by: Username who triggered.
+            triggered_by: Display label: the triggering username, or
+                "scheduler".
             trigger_type: How the execution was triggered.
             schedule_id: Associated schedule ID if triggered by schedule.
             scheduled_for: The cron occurrence this run is for. Unique per
                 schedule, so committing a second run for the same occurrence
                 raises ``IntegrityError``.
+            triggered_by_id: The user the execution belongs to and runs as
+                (for a scheduled run, the schedule's owner).
 
         Returns:
             ExecutionInfo for the new execution.
@@ -350,6 +360,7 @@ class ExecutionService:
             server_id=server.id,
             trigger_type=trigger_type.value,
             triggered_by=triggered_by,
+            triggered_by_id=triggered_by_id,
             schedule_id=schedule_id,
             scheduled_for=scheduled_for,
             status=ExecutionStatus.QUEUED.value,
@@ -380,25 +391,27 @@ class ExecutionService:
         """Find the user an execution runs as.
 
         Manual executions run as the user who triggered them. Scheduled
-        executions run as the user who created the schedule. Returns None if
-        that user no longer exists.
+        executions run as the user who owns the schedule. Both are matched by
+        user id, never by username, so a new account that reuses a deleted
+        user's name does not inherit their runs. Returns None if that user no
+        longer exists.
         """
         result = await self.db.execute(
-            select(Execution.trigger_type, Execution.triggered_by, Schedule.created_by)
+            select(Execution.trigger_type, Execution.triggered_by_id, Schedule.created_by_id)
             .outerjoin(Schedule, Schedule.id == Execution.schedule_id)
             .where(Execution.id == execution_id)
         )
         row = result.first()
         if row is None:
             return None
-        trigger_type, triggered_by, schedule_creator = row
+        trigger_type, triggered_by_id, schedule_owner_id = row
         if trigger_type == TriggerType.SCHEDULED.value:
-            username = schedule_creator
+            owner_id = schedule_owner_id
         else:
-            username = triggered_by
-        if not username:
+            owner_id = triggered_by_id
+        if owner_id is None:
             return None
-        user_id = await self.db.execute(select(User.id).where(User.username == username))
+        user_id = await self.db.execute(select(User.id).where(User.id == owner_id))
         found: UUID | None = user_id.scalar_one_or_none()
         return found
 

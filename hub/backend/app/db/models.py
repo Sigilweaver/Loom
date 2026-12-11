@@ -85,8 +85,15 @@ class Workflow(Base):
     file_path: Mapped[str] = mapped_column(String(1024), nullable=False)
     checksum: Mapped[str] = mapped_column(String(64), nullable=False)
 
-    # Metadata
+    # Metadata. uploaded_by is the uploader's username, kept as a display
+    # label; uploaded_by_id is the owner that permission checks use.
     uploaded_by: Mapped[str] = mapped_column(String(255), nullable=False)
+    uploaded_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow
     )
@@ -212,7 +219,16 @@ class Execution(Base):
 
     # Trigger
     trigger_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    # triggered_by is a display label ("scheduler" for scheduled runs);
+    # triggered_by_id is the user the execution belongs to and runs as. For a
+    # scheduled run that is the schedule's owner.
     triggered_by: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    triggered_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     schedule_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("schedules.id", ondelete="SET NULL"),
@@ -305,8 +321,15 @@ class Schedule(Base):
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
-    # Metadata
+    # Metadata. created_by is a display label; created_by_id is the owner,
+    # and the user scheduled runs execute as.
     created_by: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    created_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow
     )

@@ -23,6 +23,7 @@ class ScheduleInfo(BaseModel):
     enabled: bool
     description: str | None
     created_by: str | None
+    created_by_id: UUID | None = None
     created_at: datetime
     updated_at: datetime | None
     last_triggered_at: datetime | None

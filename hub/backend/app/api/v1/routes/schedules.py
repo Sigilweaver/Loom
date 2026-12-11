@@ -192,18 +192,22 @@ async def list_schedules(
 
     if user_level > auditor_level:
         # Regular user - force filter to own schedules
-        filter_by: str | None = user.username
+        schedules, total = await service.list_schedules(
+            workflow_id=workflow_id,
+            enabled=enabled,
+            created_by_id=user.user_id,
+            skip=offset,
+            limit=limit,
+        )
     else:
-        # Auditor+ - can see all, optionally filter
-        filter_by = created_by
-
-    schedules, total = await service.list_schedules(
-        workflow_id=workflow_id,
-        enabled=enabled,
-        created_by=filter_by,
-        skip=offset,
-        limit=limit,
-    )
+        # Auditor+ - can see all, optionally filter by creator name
+        schedules, total = await service.list_schedules(
+            workflow_id=workflow_id,
+            enabled=enabled,
+            created_by=created_by,
+            skip=offset,
+            limit=limit,
+        )
 
     return ScheduleListResponse(
         schedules=[_info_to_response(s) for s in schedules],
@@ -222,7 +226,7 @@ async def create_schedule(
     The schedule will be registered with the scheduler and will start
     triggering executions according to the cron expression.
     """
-    await require_own_workflow(db, request.workflow_id, user.username)
+    await require_own_workflow(db, request.workflow_id, user.user_id)
     service = ScheduleService(db)
 
     try:
@@ -235,7 +239,9 @@ async def create_schedule(
             enabled=request.enabled,
             description=request.description,
         )
-        schedule = await service.create_schedule(input, created_by=user.username)
+        schedule = await service.create_schedule(
+            input, created_by=user.username, created_by_id=user.user_id
+        )
     except WorkflowNotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
     except ServerNotFoundError as e:
@@ -289,7 +295,7 @@ async def update_schedule(
             detail=f"Schedule {schedule_id} not found",
         )
 
-    if existing.created_by != user.username:
+    if existing.created_by_id != user.user_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Cannot update schedules created by other users",
@@ -343,7 +349,7 @@ async def delete_schedule(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Auditors cannot delete schedules",
         )
-    if user.role == "user" and schedule.created_by != user.username:
+    if user.role == "user" and schedule.created_by_id != user.user_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Cannot delete schedules created by other users",
@@ -371,7 +377,7 @@ async def toggle_schedule(
             detail=f"Schedule {schedule_id} not found",
         )
 
-    if existing.created_by != user.username:
+    if existing.created_by_id != user.user_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Cannot modify schedules created by other users",
@@ -404,12 +410,12 @@ async def trigger_schedule(
         )
 
     # Check ownership
-    if schedule.created_by != user.username:
+    if schedule.created_by_id != user.user_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Cannot trigger schedules created by other users",
         )
-    await require_own_workflow(db, schedule.workflow_id, user.username)
+    await require_own_workflow(db, schedule.workflow_id, user.user_id)
 
     try:
         input = TriggerExecutionInput(
@@ -421,6 +427,7 @@ async def trigger_schedule(
             triggered_by=user.username,
             trigger_type=TriggerType.MANUAL,
             schedule_id=schedule_id,
+            triggered_by_id=user.user_id,
         )
     except NoAvailableServerError as e:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(e))
