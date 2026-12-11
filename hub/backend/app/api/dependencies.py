@@ -7,6 +7,7 @@ from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.database import get_db
+from app.domain.auth.api_tokens import is_api_token, validate_api_token
 from app.domain.auth.cookies import SAFE_METHODS, SESSION_COOKIE, csrf_is_valid
 from app.domain.auth.roles import Role, get_role_level
 from app.domain.auth.sessions import SessionInfo, SessionManager
@@ -66,8 +67,11 @@ def _require_csrf(request: Request, token: str) -> None:
         raise CsrfRejected()
 
 
-def _extract_token(request: Request) -> str | None:
+def _extract_token(request: Request) -> tuple[str | None, bool]:
     """Extract the session token, enforcing CSRF for cookie sessions.
+
+    Returns:
+        ``(token, from_cookie)``, as ``extract_session_token``.
 
     Raises:
         HTTPException: 403 for a cookie-authenticated, state-changing request
@@ -76,7 +80,31 @@ def _extract_token(request: Request) -> str | None:
     token, from_cookie = extract_session_token(request)
     if token and from_cookie:
         _require_csrf(request, token)
-    return token
+    return token, from_cookie
+
+
+class ReadOnlyTokenRejected(HTTPException):
+    """403 for a change made with a read-only API token."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This API token can only read. Use a token with write access to make changes.",
+        )
+
+
+async def _authenticate(
+    request: Request, db: AsyncSession, token: str, from_cookie: bool
+) -> SessionInfo | None:
+    """Validate a sign-in session or, sent as a bearer token, an API token."""
+    if not from_cookie and is_api_token(token):
+        info = await validate_api_token(db, token)
+        if info is not None and info.token_scope != "write" and request.method not in SAFE_METHODS:
+            # Name the actor in the audit record of this 403.
+            request.state.session_info = info
+            raise ReadOnlyTokenRejected()
+        return info
+    return await SessionManager(db).validate_session(token)
 
 
 async def get_current_user(
@@ -96,7 +124,7 @@ async def get_current_user(
     Returns:
         SessionInfo with user details.
     """
-    token = _extract_token(request)
+    token, from_cookie = _extract_token(request)
     if not token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -104,8 +132,7 @@ async def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    session_manager = SessionManager(db)
-    session_info = await session_manager.validate_session(token)
+    session_info = await _authenticate(request, db, token, from_cookie)
 
     if session_info is None:
         raise HTTPException(
@@ -137,12 +164,11 @@ async def get_optional_user(
     Returns:
         SessionInfo if authenticated, None otherwise.
     """
-    token = _extract_token(request)
+    token, from_cookie = _extract_token(request)
     if not token:
         return None
 
-    session_manager = SessionManager(db)
-    session_info = await session_manager.validate_session(token)
+    session_info = await _authenticate(request, db, token, from_cookie)
     if session_info is not None:
         # Expose identity for per-user rate-limiting (see _user_or_ip) and
         # for the audit record of a 403 (see record_access_denied).
@@ -151,8 +177,24 @@ async def get_optional_user(
     return session_info
 
 
+async def require_signed_in_session(user: SessionInfo = Depends(get_current_user)) -> SessionInfo:
+    """Refuse API tokens on routes that manage the account itself.
+
+    Changing the password and managing sessions or API tokens need a session
+    from a password sign-in, so a leaked token cannot make itself permanent
+    (by creating more tokens or changing the password) or lock its owner out.
+    """
+    if user.auth_kind != "session":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="API tokens cannot manage the account. Sign in with your password to do this.",
+        )
+    return user
+
+
 # Type alias for cleaner dependency injection
 CurrentUser = Annotated[SessionInfo, Depends(get_current_user)]
+SignedInUser = Annotated[SessionInfo, Depends(require_signed_in_session)]
 OptionalUser = Annotated[SessionInfo | None, Depends(get_optional_user)]
 
 

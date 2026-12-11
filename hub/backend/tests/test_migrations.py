@@ -246,3 +246,20 @@ async def test_015_adds_login_lockout_columns(scratch_db):
     assert (await alembic("downgrade", "014")).returncode == 0
     async with engine.connect() as conn:
         assert (await conn.execute(column_query)).scalars().all() == []
+
+
+async def test_016_adds_api_tokens_and_drops_api_key(scratch_db):
+    engine, alembic = scratch_db
+    assert (await alembic("upgrade", "016")).returncode == 0
+    table_query = text("SELECT to_regclass('public.api_tokens') IS NOT NULL")
+    api_key_query = text(
+        "SELECT column_name FROM information_schema.columns "
+        "WHERE table_name = 'users' AND column_name = 'api_key'"
+    )
+    async with engine.connect() as conn:
+        assert (await conn.execute(table_query)).scalar() is True
+        assert (await conn.execute(api_key_query)).scalar() is None
+    assert (await alembic("downgrade", "015")).returncode == 0
+    async with engine.connect() as conn:
+        assert (await conn.execute(table_query)).scalar() is False
+        assert (await conn.execute(api_key_query)).scalar() == "api_key"

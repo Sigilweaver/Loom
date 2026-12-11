@@ -38,6 +38,7 @@ After too many wrong passwords in a row, Hub locks an account for a while (15 mi
 Click the disable icon and confirm. A disabled account:
 
 - Is signed out on every device, and cannot sign in. Hub answers a sign-in as it would a wrong password.
+- Loses its API tokens. Enabling the account later does not bring them back.
 - Keeps its workflows, schedules, executions and group memberships.
 - Runs nothing. Its schedules skip their runs and stay switched on, so they start again when the account is enabled. Queued runs fail with a message that the user is disabled, and Servers refuse its tokens.
 
@@ -45,13 +46,13 @@ Click the enable icon to let the account sign in again. Disabling is the safer c
 
 ## Sign a user out everywhere
 
-Click the sign-out icon to end every session of that account, for example after a lost laptop. The account stays active, and the user can sign in again. A password change by an Admin, or by the user, also signs them out everywhere.
+Click the sign-out icon to end every session of that account and revoke its API tokens, for example after a lost laptop. The account stays active, and the user can sign in again. A password change by an Admin, or by the user, also signs them out everywhere, but keeps their API tokens.
 
 ## Delete a user
 
 Click the delete icon and confirm. When a user is deleted:
 
-- Their sessions end and their group memberships are removed.
+- Their sessions end, their API tokens are deleted and their group memberships are removed.
 - Their workflows, schedules and executions stay in the database, without an owner. Owner, Admin and Auditor accounts can still see them.
 - Their schedules are switched off, because scheduled runs execute as the schedule's owner.
 - A new account that reuses the name gets none of it.
@@ -73,3 +74,14 @@ Changing your password signs you out on every other device.
 **Your sessions**, in the same menu, lists the places where you are signed in: the browser and system, the address it signed in from, and when it was last used. Your current one is marked **This device**. You can sign out any of the others one at a time, or all of them at once with **Sign out other sessions**. If you see one you don't recognise, sign it out and change your password.
 
 There is no password reset by email. If someone forgets a password, an Owner or Admin sets a new one.
+
+## API tokens
+
+Scripts and other tools can use Hub with a personal API token instead of a password. Open **API tokens** in the account menu, give the token a name, and choose:
+
+- **Access:** **Read only** tokens can only read (`GET` requests). **Read and write** tokens can do anything you can do in Hub.
+- **Expires after:** 30 days, 90 days or a year. Every token expires.
+
+Hub shows the token once, right after you create it, and keeps only a hash. Send it as `Authorization: Bearer <token>`. A token acts as you, with your current role, so a role change applies to it at once.
+
+A token cannot change your password or manage your sessions or tokens. Those need a password sign-in, so a leaked token cannot lock you out or make itself permanent. Revoke a token you no longer use, or any you think has leaked; it stops working at once. Changing your password keeps your tokens. An Admin who disables your account or signs you out everywhere also revokes your tokens.

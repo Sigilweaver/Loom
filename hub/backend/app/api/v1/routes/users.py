@@ -5,12 +5,12 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import CurrentUser, RequireAdmin, RequireAuditor
 from app.db.database import get_db
-from app.db.models import Group, User, UserGroup
+from app.db.models import ApiToken, Group, User, UserGroup
 from app.domain.audit.requests import log_request_event
 from app.domain.auth.password import hash_password
 from app.domain.auth.roles import Role, can_assign_role, can_manage_role
@@ -352,6 +352,11 @@ async def update_user(
     await db.commit()
     await db.refresh(target_user)
 
+    if newly_disabled:
+        # A disable also revokes the account's API tokens, so enabling the
+        # account later does not bring back credentials that may have leaked.
+        await db.execute(delete(ApiToken).where(ApiToken.user_id == target_user.id))
+        await db.commit()
     if request.password is not None or newly_disabled:
         # A password reset or a disable ends every session of that account,
         # so whoever was using it is signed out at once.
@@ -367,7 +372,7 @@ async def revoke_user_sessions(
     http_request: Request,
     db: AsyncSession = Depends(get_db),
 ) -> None:
-    """Sign a user out everywhere by ending all of their sessions.
+    """Sign a user out everywhere by ending all of their sessions and API tokens.
 
     Owners can sign out anyone but other owners; admins can sign out auditors
     and users. To end your own other sessions use the /auth/sessions endpoints.
@@ -394,6 +399,7 @@ async def revoke_user_sessions(
         "user.sessions_revoked",
         details={"user_id": str(target_user.id), "username": target_user.username},
     )
+    await db.execute(delete(ApiToken).where(ApiToken.user_id == target_user.id))
     await db.commit()
     await SessionManager(db).invalidate_all_user_sessions(target_user.id)
 

@@ -13,6 +13,7 @@ and documentation checked against the code.
 
 ### Added
 
+- **Hub API tokens** - Personal API tokens for scripts, from **API tokens** in the account menu. Each is read-only or read-and-write, expires within a year, and is shown once and stored as a hash. Tokens act with their user's current role and cannot manage the account (password, sessions or tokens). Disabling a user or signing them out everywhere revokes their tokens (migration 016)
 - **Your sessions in Hub** - The account menu lists where you are signed in, with the browser, address and last use, and can sign out any other session or all of them at once (`GET` and `DELETE /auth/sessions`)
 - **Hub account lockout** - After 10 wrong passwords in a row (`LOGIN_LOCKOUT_THRESHOLD`), an account cannot sign in for 15 minutes (`LOGIN_LOCKOUT_MINUTES`), even with the right password. Owners and Admins see a **Locked** badge and can unlock it from **Admin > Users**; a new password also unlocks it (migration 015)
 - **Disable Hub accounts** - Owners and Admins can disable an account from **Admin > Users** instead of deleting it. A disabled account is signed out, cannot sign in and runs nothing, and Servers refuse its tokens; its workflows, schedules and groups are kept, and its schedules resume when it is enabled again (migration 014). **Sign out everywhere** ends every session of an account
@@ -145,6 +146,7 @@ and documentation checked against the code.
 
 ### Removed
 
+- **`users.api_key` column** - Never read or written; dropped by migration 016 in favour of `api_tokens`
 - **Hub Admin > Settings** - The placeholder page and its navigation entry; Hub is configured through environment variables
 - Completed B2-to-R2 migration scripts, `convert-tags.sh`, `generate-downloads-manifest.py`, `cleanup-r2-staging.py` and the orphaned `scripts/lint_repo.py` (#140)
 - Dead server modules and helpers; unused platform-layer APIs (`listByType`, `isDesktop`, `isBrowser`, `nativeMenus`, `backendManagement`) and the Tauri `list_connections_by_type` command
