@@ -48,11 +48,18 @@ Hub checks each Server every 30 seconds (`SERVER_POLL_INTERVAL_SECONDS`). A sing
 
 ## How Hub picks a Server
 
-When a run does not name a Server, Hub chooses among the Servers that are Online. Hub picks the least-loaded one: the Server with the fewest queued or running executions. Ties are broken at random. A user or schedule can name a specific Server. See [Hub Open Beta](./hub-beta.md).
+When a run does not name a Server, Hub chooses among the Servers that are Online and that the run's user may use (see [Server groups](#server-groups)). Hub picks the least-loaded one: the Server with the fewest queued or running executions. Ties are broken at random. A user or schedule can name a specific Server. See [Hub Open Beta](./hub-beta.md).
 
 ## Server groups
 
-You can assign a Server to a user group. The assignment decides which Servers members of that group can **see** when they pick a target Server for a schedule. It does not stop a user from running work on a Server that Hub picks for them.
+A Server with no group is open to every user. Once you assign a Server to one or more user groups, only members of those groups can run work on it:
+
+- **Lists:** a User sees the open Servers and the Servers of their own groups.
+- **Choosing a Server:** a run, a schedule or a Studio connection that names a Server outside the user's groups is refused with 403.
+- **Automatic choice:** when nothing names a Server, Hub picks only among the Servers that user may use. If none of them is online, the run waits like any other.
+- **Schedules:** a scheduled run uses its owner's groups at the moment it fires. If the owner has left the group, the occurrence stays due, and the log says why.
+
+Owners and Admins can use every Server. Auditors can't join groups, so they can use only open Servers.
 
 The web app has no screen for this yet. Use the API as an Admin or Owner:
 
@@ -63,7 +70,7 @@ curl -X POST   -H "Authorization: Bearer $TOKEN" "$HUB/api/v1/servers/$SERVER_ID
 curl -X DELETE -H "Authorization: Bearer $TOKEN" "$HUB/api/v1/servers/$SERVER_ID/groups/$GROUP_ID"
 ```
 
-`$TOKEN` is a session token from `POST /api/v1/auth/login`. Users whose groups have no Servers see an empty Server list and can leave the target as automatic.
+`$TOKEN` is a session token from `POST /api/v1/auth/login`.
 
 ## Remove a Server
 

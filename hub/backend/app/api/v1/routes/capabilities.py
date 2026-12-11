@@ -27,7 +27,9 @@ from app.config import settings as _rl_settings
 from app.db.database import get_db
 from app.db.models import Server
 from app.domain.audit import AuditService
+from app.domain.auth.sessions import SessionInfo
 from app.domain.capabilities import CapabilityIssuer, get_issuer
+from app.domain.servers.access import can_use_server, usable_by_condition
 from app.domain.servers.selection import NoOnlineServerError, select_online_server
 from app.middleware.rate_limit import _user_or_ip
 from app.middleware.rate_limit import limiter as _rl
@@ -43,19 +45,25 @@ logger = logging.getLogger(__name__)
 
 async def _select_healthy_server(
     db: AsyncSession,
+    user: SessionInfo,
     server_id: UUID | None = None,
 ) -> Server:
-    """Select a healthy server, optionally by ID.
+    """Select a healthy server the user may use, optionally by ID.
+
+    Server groups decide which Servers the user may use (see
+    ``app.domain.servers.access``).
 
     Args:
         db: Database session.
+        user: The session asking for a token.
         server_id: Optional specific server ID to use.
 
     Returns:
         Selected server.
 
     Raises:
-        HTTPException: If no healthy server is available.
+        HTTPException: 404 or 403 for a named server that is missing or not
+            the user's to use, 503 if no healthy server is available.
     """
     if server_id:
         # Specific server requested
@@ -68,6 +76,12 @@ async def _select_healthy_server(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Server {server_id} not found",
             )
+        if not await can_use_server(db, server.id, user.user_id, user.role):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Server {server.name} is limited to its groups, "
+                "and you are not in any of them",
+            )
         if server.status != "online":
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -77,7 +91,9 @@ async def _select_healthy_server(
 
     # Auto-select: least-loaded online server, ties broken at random.
     try:
-        return await select_online_server(db)
+        return await select_online_server(
+            db, allowed=usable_by_condition(user.user_id, user.role)
+        )
     except NoOnlineServerError:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -128,7 +144,7 @@ async def request_token(
     can be accessed) happens when the server calls /internal/authorize.
     """
     # Select a healthy server
-    server = await _select_healthy_server(db, request.server_id)
+    server = await _select_healthy_server(db, current_user, request.server_id)
 
     # Issue the token
     capability = await issuer.issue_token(

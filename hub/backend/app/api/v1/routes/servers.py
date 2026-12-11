@@ -16,11 +16,12 @@ from app.api.dependencies import CurrentUser, OptionalUser, RequireAdmin, Requir
 from app.config import settings
 from app.config import settings as _rl_settings
 from app.db.database import get_db
-from app.db.models import Execution, Group, Schedule, Server, ServerGroup, UserGroup
+from app.db.models import Execution, Group, Schedule, Server, ServerGroup
 from app.domain.audit import AuditService
 from app.domain.audit.requests import client_context, log_request_event
 from app.domain.auth.roles import Role, get_role_level
 from app.domain.auth.sessions import SessionInfo
+from app.domain.servers.access import usable_by_condition
 from app.domain.servers.client import HealthResponse, ServerClient, ServerError
 from app.middleware.rate_limit import _user_or_ip
 from app.middleware.rate_limit import limiter as _rl
@@ -134,27 +135,17 @@ async def list_servers(
 ) -> ServerListResponse:
     """List servers.
 
-    For regular users: Returns servers available via group membership.
+    For regular users: Returns the servers they may run work on: those with no
+    group assignment, and those assigned to one of their groups.
     For Auditor+: Returns all registered servers.
     """
     auditor_level = get_role_level(Role.AUDITOR)
     user_level = get_role_level(current_user.role)
 
+    query = select(Server).order_by(Server.name)
     if user_level > auditor_level:
-        # Regular users: filter by group membership
-        # User -> UserGroup -> Group -> ServerGroup -> Server
-        result = await db.execute(
-            select(Server)
-            .join(ServerGroup, Server.id == ServerGroup.server_id)
-            .join(Group, ServerGroup.group_id == Group.id)
-            .join(UserGroup, Group.id == UserGroup.group_id)
-            .where(UserGroup.user_id == current_user.user_id)
-            .order_by(Server.name)
-            .distinct()
-        )
-    else:
-        # Auditor+: see all servers
-        result = await db.execute(select(Server).order_by(Server.name))
+        query = query.where(usable_by_condition(current_user.user_id, current_user.role))
+    result = await db.execute(query)
 
     servers = result.scalars().all()
 

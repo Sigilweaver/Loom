@@ -36,7 +36,7 @@ For long-running work, keep workflows short, or run them from Studio in External
 
 ## Server selection
 
-When a user or a schedule does not name a Server, Hub picks an online Server. Hub picks the least-loaded one, meaning the Server with the fewest queued or running executions. Ties are broken at random. Pin a Server explicitly for a schedule if a specific one matters.
+When a user or a schedule does not name a Server, Hub picks an online Server that the user may use under [Server groups](./servers.md#server-groups). Hub picks the least-loaded one, meaning the Server with the fewest queued or running executions. Ties are broken at random. Pin a Server explicitly for a schedule if a specific one matters.
 
 ## Who a Hub run belongs to
 

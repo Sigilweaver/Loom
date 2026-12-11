@@ -33,6 +33,7 @@ from app.domain.executions import (
     ExecutionService,
     ExecutionServiceError,
     NoAvailableServerError,
+    ServerAccessError,
     ServerNotFoundError,
     TriggerExecutionInput,
     TriggerType,
@@ -387,6 +388,11 @@ async def trigger_execution(
     except NoAvailableServerError as e:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(e),
+        )
+    except ServerAccessError as e:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
             detail=str(e),
         )
     except WorkflowNotFoundError as e:

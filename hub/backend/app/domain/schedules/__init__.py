@@ -9,6 +9,7 @@ from app.domain.schedules.scheduler import Scheduler, get_scheduler
 from app.domain.schedules.service import (
     ScheduleNotFoundError,
     ScheduleService,
+    ServerAccessError,
     ServerNotFoundError,
     WorkflowNotFoundError,
 )
@@ -19,6 +20,7 @@ __all__ = [
     "ScheduleNotFoundError",
     "ScheduleService",
     "Scheduler",
+    "ServerAccessError",
     "ServerNotFoundError",
     "UpdateScheduleInput",
     "WorkflowNotFoundError",

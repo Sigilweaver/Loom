@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.db.models import Schedule, Server, Workflow
+from app.domain.servers.access import can_use_server, user_role
 
 from .models import CreateScheduleInput, ScheduleInfo, UpdateScheduleInput
 from .scheduler import get_scheduler
@@ -31,11 +32,30 @@ class ServerNotFoundError(Exception):
     pass
 
 
+class ServerAccessError(Exception):
+    """The schedule's owner may not run work on its target Server."""
+
+    pass
+
+
 class ScheduleService:
     """Service for managing schedules."""
 
     def __init__(self, db: AsyncSession):
         self.db = db
+
+    async def _require_owner_access(self, server: Server, owner_id: UUID | None) -> None:
+        """Refuse a target Server the schedule's owner may not run work on.
+
+        Runs execute as the owner, so the owner's Server groups decide, also
+        when an admin edits someone else's schedule.
+        """
+        role = await user_role(self.db, owner_id)
+        if not await can_use_server(self.db, server.id, owner_id, role):
+            raise ServerAccessError(
+                f"Server {server.name} is limited to its groups, "
+                "and the schedule's owner is not in any of them"
+            )
 
     async def list_schedules(
         self,
@@ -132,12 +152,12 @@ class ScheduleService:
 
         # Verify server exists if specified
         if input.target_server_id:
-            result = await self.db.execute(
-                select(Server).where(Server.id == input.target_server_id)
-            )
-            server = result.scalar_one_or_none()
+            server = (
+                await self.db.execute(select(Server).where(Server.id == input.target_server_id))
+            ).scalar_one_or_none()
             if not server:
                 raise ServerNotFoundError(f"Server {input.target_server_id} not found")
+            await self._require_owner_access(server, created_by_id)
 
         schedule = Schedule(
             workflow_id=input.workflow_id,
@@ -187,14 +207,16 @@ class ScheduleService:
         # Verify new server if specified
         if input.target_server_id is not None:
             if input.target_server_id:  # Not None and not empty
-                result = await self.db.execute(
-                    select(Server).where(Server.id == input.target_server_id)
-                )
-                server = result.scalar_one_or_none()
+                server = (
+                    await self.db.execute(
+                        select(Server).where(Server.id == input.target_server_id)
+                    )
+                ).scalar_one_or_none()
                 if not server:
                     raise ServerNotFoundError(
                         f"Server {input.target_server_id} not found"
                     )
+                await self._require_owner_access(server, schedule.created_by_id)
 
         # Update fields
         update_data = input.model_dump(exclude_unset=True)

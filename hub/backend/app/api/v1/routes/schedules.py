@@ -26,6 +26,9 @@ from app.domain.executions.service import (
     NoAvailableServerError,
 )
 from app.domain.executions.service import (
+    ServerAccessError as ExecutionServerAccessError,
+)
+from app.domain.executions.service import (
     ServerNotFoundError as ExecutionServerNotFoundError,
 )
 from app.domain.executions.service import (
@@ -36,6 +39,7 @@ from app.domain.schedules import (
     ScheduleInfo,
     ScheduleNotFoundError,
     ScheduleService,
+    ServerAccessError,
     ServerNotFoundError,
     UpdateScheduleInput,
     WorkflowNotFoundError,
@@ -246,6 +250,8 @@ async def create_schedule(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
     except ServerNotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except ServerAccessError as e:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
@@ -313,6 +319,8 @@ async def update_schedule(
         schedule = await service.update_schedule(schedule_id, input)
     except ServerNotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except ServerAccessError as e:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
@@ -431,6 +439,8 @@ async def trigger_schedule(
         )
     except NoAvailableServerError as e:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(e))
+    except ExecutionServerAccessError as e:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e))
     except (ExecutionWorkflowNotFoundError, ExecutionServerNotFoundError) as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
     except ExecutionServiceError as e:

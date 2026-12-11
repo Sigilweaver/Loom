@@ -14,6 +14,7 @@ from app.domain.executions.models import TriggerExecutionInput, TriggerType
 from app.domain.executions.service import (
     ExecutionService,
     NoAvailableServerError,
+    ServerAccessError,
     ServerNotFoundError,
     WorkflowNotFoundError,
 )
@@ -144,7 +145,12 @@ class Scheduler:
                 await db.rollback()
                 await self._skip_dispatched_occurrence(schedule_id, occurrence)
                 return
-            except (NoAvailableServerError, ServerNotFoundError, WorkflowNotFoundError) as e:
+            except (
+                NoAvailableServerError,
+                ServerAccessError,
+                ServerNotFoundError,
+                WorkflowNotFoundError,
+            ) as e:
                 # Nothing committed: the occurrence stays due and is retried on
                 # the next poll, so it runs once the condition clears.
                 await db.rollback()
