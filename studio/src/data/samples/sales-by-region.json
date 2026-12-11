@@ -1,0 +1,219 @@
+{
+  "version": "1.0",
+  "meta": {
+    "name": "Sales by region",
+    "description": "Revenue per region from a few typed sales rows.",
+    "author": "Sigilweaver Loom",
+    "workflowId": "sample",
+    "created": "2026-12-11T00:00:00Z",
+    "defaultEngine": "core/polars"
+  },
+  "tools": [
+    {
+      "id": "sales",
+      "type": "TextInput",
+      "x": 80,
+      "y": 200,
+      "config": {
+        "columns": [
+          {
+            "name": "region",
+            "type": "String"
+          },
+          {
+            "name": "product",
+            "type": "String"
+          },
+          {
+            "name": "units",
+            "type": "Int64"
+          },
+          {
+            "name": "price",
+            "type": "Float64"
+          }
+        ],
+        "rows": [
+          [
+            "North",
+            "Lamp",
+            "12",
+            "24.5"
+          ],
+          [
+            "North",
+            "Chair",
+            "4",
+            "89"
+          ],
+          [
+            "South",
+            "Lamp",
+            "7",
+            "24.5"
+          ],
+          [
+            "South",
+            "Desk",
+            "2",
+            "240"
+          ],
+          [
+            "East",
+            "Chair",
+            "9",
+            "89"
+          ],
+          [
+            "East",
+            "Lamp",
+            "15",
+            "24.5"
+          ],
+          [
+            "West",
+            "Desk",
+            "3",
+            "240"
+          ],
+          [
+            "West",
+            "Chair",
+            "5",
+            "89"
+          ]
+        ]
+      },
+      "sockets": [
+        {
+          "id": "output",
+          "direction": "output"
+        }
+      ]
+    },
+    {
+      "id": "revenue",
+      "type": "Formula",
+      "x": 300,
+      "y": 200,
+      "config": {
+        "operations": [
+          {
+            "id": "revenue-op",
+            "operationId": "multiply",
+            "sourceColumn": "units",
+            "params": {
+              "mode": "column",
+              "operand": "price"
+            },
+            "columnName": "revenue",
+            "columnNameEdited": true,
+            "mode": "basic",
+            "expression": "pl.col(\"units\") * pl.col(\"price\")"
+          }
+        ],
+        "column_name": "revenue",
+        "expression": "pl.col(\"units\") * pl.col(\"price\")"
+      },
+      "sockets": [
+        {
+          "id": "input",
+          "direction": "input"
+        },
+        {
+          "id": "output",
+          "direction": "output"
+        }
+      ]
+    },
+    {
+      "id": "by_region",
+      "type": "Summarize",
+      "x": 520,
+      "y": 200,
+      "config": {
+        "groupByColumns": [
+          "region"
+        ],
+        "aggregations": [
+          {
+            "column": "units",
+            "operation": "Sum",
+            "outputName": "units"
+          },
+          {
+            "column": "revenue",
+            "operation": "Sum",
+            "outputName": "revenue"
+          }
+        ]
+      },
+      "sockets": [
+        {
+          "id": "input",
+          "direction": "input"
+        },
+        {
+          "id": "output",
+          "direction": "output"
+        }
+      ]
+    },
+    {
+      "id": "ranked",
+      "type": "Sort",
+      "x": 740,
+      "y": 200,
+      "config": {
+        "sortColumns": [
+          {
+            "column": "revenue",
+            "direction": "desc"
+          }
+        ]
+      },
+      "sockets": [
+        {
+          "id": "input",
+          "direction": "input"
+        },
+        {
+          "id": "output",
+          "direction": "output"
+        }
+      ]
+    }
+  ],
+  "wires": [
+    {
+      "from": {
+        "tool": "sales",
+        "socket": "output"
+      },
+      "to": {
+        "tool": "revenue",
+        "socket": "input"
+      }
+    },
+    {
+      "from": {
+        "tool": "revenue",
+        "socket": "output"
+      },
+      "to": {
+        "tool": "by_region",
+        "socket": "input"
+      }
+    },
+    {
+      "from": {
+        "tool": "by_region",
+        "socket": "output"
+      },
+      "to": {
+        "tool": "ranked",
+        "socket": "input"
+      }
+    }
+  ]
+}

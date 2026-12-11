@@ -1,0 +1,144 @@
+{
+  "version": "1.0",
+  "meta": {
+    "name": "Tidy a contact list",
+    "description": "Trim and fix the case of typed names and cities, then drop repeated emails.",
+    "author": "Sigilweaver Loom",
+    "workflowId": "sample",
+    "created": "2026-12-11T00:00:00Z",
+    "defaultEngine": "core/polars"
+  },
+  "tools": [
+    {
+      "id": "contacts",
+      "type": "TextInput",
+      "x": 80,
+      "y": 200,
+      "config": {
+        "columns": [
+          {
+            "name": "name",
+            "type": "String"
+          },
+          {
+            "name": "email",
+            "type": "String"
+          },
+          {
+            "name": "city",
+            "type": "String"
+          }
+        ],
+        "rows": [
+          [
+            "  ada lovelace ",
+            "ada@example.com",
+            "LONDON"
+          ],
+          [
+            "grace   HOPPER",
+            "grace@example.com",
+            " new york"
+          ],
+          [
+            "Alan Turing",
+            "alan@example.com",
+            "manchester  "
+          ],
+          [
+            "ada lovelace",
+            "ada@example.com",
+            "London"
+          ],
+          [
+            "katherine johnson",
+            "katherine@example.com",
+            ""
+          ]
+        ]
+      },
+      "sockets": [
+        {
+          "id": "output",
+          "direction": "output"
+        }
+      ]
+    },
+    {
+      "id": "tidy",
+      "type": "Cleanse",
+      "x": 300,
+      "y": 200,
+      "config": {
+        "columns": [
+          "name",
+          "city"
+        ],
+        "trim": "both",
+        "collapse_whitespace": true,
+        "case": "title",
+        "blanks_to_null": true
+      },
+      "sockets": [
+        {
+          "id": "input",
+          "direction": "input"
+        },
+        {
+          "id": "output",
+          "direction": "output"
+        }
+      ]
+    },
+    {
+      "id": "one_per_email",
+      "type": "Unique",
+      "x": 520,
+      "y": 200,
+      "config": {
+        "columns": [
+          "email"
+        ],
+        "mode": "First"
+      },
+      "sockets": [
+        {
+          "id": "input",
+          "direction": "input"
+        },
+        {
+          "id": "output-unique",
+          "direction": "output",
+          "type": "U"
+        },
+        {
+          "id": "output-duplicate",
+          "direction": "output",
+          "type": "D"
+        }
+      ]
+    }
+  ],
+  "wires": [
+    {
+      "from": {
+        "tool": "contacts",
+        "socket": "output"
+      },
+      "to": {
+        "tool": "tidy",
+        "socket": "input"
+      }
+    },
+    {
+      "from": {
+        "tool": "tidy",
+        "socket": "output"
+      },
+      "to": {
+        "tool": "one_per_email",
+        "socket": "input"
+      }
+    }
+  ]
+}

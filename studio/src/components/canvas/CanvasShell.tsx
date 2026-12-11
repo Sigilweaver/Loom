@@ -12,6 +12,7 @@ import AutoConnectPreviewEdge from "./AutoConnectPreviewEdge";
 import { CanvasControls } from "./CanvasControls";
 import { CLEAR_CANVAS_SELECTION_EVENT } from "./events";
 import { EmptyCanvasHint } from "./EmptyCanvasHint";
+import { sampleToolsAndWires, type SampleWorkflow } from "@data/sampleWorkflows";
 import { CanvasDragAndDropLayer } from "./CanvasDragAndDropLayer";
 import { CanvasMenus } from "./CanvasMenus";
 import { CanvasMinimap } from "./CanvasMinimap";
@@ -102,6 +103,19 @@ export const CanvasShell = forwardRef<CanvasRef>((_props, ref) => {
   const setNodesWrapper = useCallback(
     (updater: (ns: Node[]) => Node[]) => setNodes(updater),
     [setNodes]
+  );
+
+  // === Sample workflows on the empty canvas ===
+  const handleOpenSample = useCallback(
+    (sample: SampleWorkflow) => {
+      const added = sampleToolsAndWires(sample, new Set(tools.map((t) => t.id)));
+      handleBatchAdd(added.tools, added.wires);
+      // Frame the sample once React Flow has measured its nodes.
+      requestAnimationFrame(() => {
+        void fitView({ padding: 0.2, duration: 200 });
+      });
+    },
+    [tools, handleBatchAdd, fitView]
   );
 
   // === Clipboard hook ===
@@ -304,7 +318,7 @@ export const CanvasShell = forwardRef<CanvasRef>((_props, ref) => {
         screenToFlowPosition={screenToFlowPosition}
       >
         <div className="relative flex-1 h-full min-h-0">
-          <EmptyCanvasHint toolCount={tools.length} />
+          <EmptyCanvasHint toolCount={tools.length} onOpenSample={handleOpenSample} />
           <CanvasSurface
             nodes={flowNodes}
             edges={flowEdges}
