@@ -18,6 +18,7 @@ Load and save data.
 | --------------------------------------------------- | --------- | ----------------------------------------- |
 | [Read](./input-output/input.md)                     | `Input`   | Load data from files or databases         |
 | [Write](./input-output/output.md)                   | `Output`  | Save data to files                        |
+| [Text Input](./input-output/text-input.md)          | `TextInput` | Type a small table into the workflow, with no file |
 
 ## Compute
 
@@ -61,6 +62,7 @@ Merge datasets.
 | Load a CSV, Parquet or Excel file   | [Read](./input-output/input.md)                             |
 | Query a database                    | [Read](./input-output/input.md) with a database source      |
 | Save results                        | [Write](./input-output/output.md)                           |
+| Type a small table by hand          | [Text Input](./input-output/text-input.md)                  |
 | Keep only certain rows              | [Filter](./preparation/filter.md)                           |
 | Remove, rename or retype columns    | [Schema](./preparation/select.md)                           |
 | Order my data                       | [Sort](./preparation/sort.md)                               |

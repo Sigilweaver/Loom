@@ -129,6 +129,37 @@ const OUTPUT_SCHEMA: ToolConfigSchema = {
   },
 };
 
+const TEXT_INPUT_SCHEMA: ToolConfigSchema = {
+  type: 'TextInput',
+  description:
+    'A small table typed into the workflow, with no file: a lookup list, test rows or a few parameters. It has no input socket. Every cell is text and is read as its column type; an empty cell is null. At most 100 columns, 1000 rows and 20000 cells.',
+  fields: {
+    columns: {
+      description: 'The columns, in order. Names must be unique and not empty',
+      type: 'array',
+      items: {
+        name: { description: 'Column name', type: 'string', required: true },
+        type: {
+          description:
+            'Column type. Int64 takes whole numbers, Float64 decimals such as 1.5 or 1e3, Boolean true/false, yes/no or 1/0, Date YYYY-MM-DD',
+          type: 'enum',
+          enum: ['String', 'Int64', 'Float64', 'Boolean', 'Date'] as const,
+          required: true,
+        },
+      },
+      default: [{ name: 'Column1', type: 'String' }],
+      required: true,
+    },
+    rows: {
+      description:
+        'The rows: each a list of cell texts in column order. A row may be shorter than the columns (the rest are null) but not longer',
+      type: 'array',
+      items: { description: 'One row: a list of cell texts', type: 'array', items: { description: 'Cell text', type: 'string' } },
+      default: [['']],
+    },
+  },
+};
+
 const FILTER_SCHEMA: ToolConfigSchema = {
   type: 'Filter',
   description: 'Filter rows based on conditions. Has two outputs: matching rows (True) and non-matching rows (False).',
@@ -597,6 +628,7 @@ const UNPIVOT_SCHEMA: ToolConfigSchema = {
 const SCHEMAS: ToolConfigSchema[] = [
   INPUT_SCHEMA,
   OUTPUT_SCHEMA,
+  TEXT_INPUT_SCHEMA,
   FILTER_SCHEMA,
   SELECT_SCHEMA,
   SORT_SCHEMA,

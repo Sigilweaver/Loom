@@ -26,6 +26,8 @@ import { UniqueConfiguration } from "@components/config/prepare/UniqueConfigurat
 import { SplitTextConfiguration } from "@components/config/prepare/SplitTextConfiguration";
 import { WindowConfiguration } from "@components/config/prepare/WindowConfiguration";
 import { CleanseConfiguration } from "@components/config/prepare/CleanseConfiguration";
+// Tool configuration components - Connect
+import { TextInputConfiguration } from "@components/config/inout/TextInputConfiguration";
 // Tool configuration components - Join
 import { UnionConfiguration } from "@components/config/join/UnionConfiguration";
 import { JoinConfiguration } from "@components/config/join/JoinConfiguration";
@@ -82,6 +84,12 @@ export type ToolConfigEntry = BaseToolConfigEntry | ContextToolConfigEntry;
  * that each have their own configuration components.
  */
 export const TOOL_CONFIG_REGISTRY: Record<string, ToolConfigEntry> = {
+  // Connect Tools (Read and Write have their own panel)
+  TextInput: {
+    component: TextInputConfiguration,
+    needsWorkflowContext: false,
+  },
+
   // Preparation Tools
   Filter: {
     component: FilterConfiguration,

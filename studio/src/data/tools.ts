@@ -15,6 +15,7 @@ import {
   Scissors,
   TrendingUp,
   BrushCleaning,
+  Table2,
 } from 'lucide-react';
 import { SigilweaverIcon } from '../components/icons/SigilweaverIcon';
 import { CommonSockets, FilterSockets, JoinSockets, UnionSockets, UniqueSockets } from '../domain/workflow/constants/socketIds';
@@ -34,6 +35,17 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
       { id: CommonSockets.OUTPUT, direction: 'output' }
     ],
     docsUrl: `${DOCS_BASE_URL}/tools/input-output/input`,
+  },
+  {
+    type: 'TextInput',
+    name: 'Text Input',
+    icon: Table2,
+    category: 'connect',
+    defaultConfig: TOOL_DEFAULT_CONFIGS.TextInput,
+    sockets: [
+      { id: CommonSockets.OUTPUT, direction: 'output' }
+    ],
+    docsUrl: `${DOCS_BASE_URL}/tools/input-output/text-input`,
   },
   {
     type: 'Output',

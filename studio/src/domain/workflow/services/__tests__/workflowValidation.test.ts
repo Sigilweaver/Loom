@@ -49,7 +49,18 @@ describe('validateWorkflow', () => {
     expect(noWriter.some((i) => i.severity === 'error' && /Write tool/.test(i.message))).toBe(true);
 
     const noReader = validateWorkflow([makeTool('f', 'Filter'), writer()], [wire('f', 'out')]);
-    expect(noReader.some((i) => i.severity === 'warning' && /Read tool/.test(i.message))).toBe(true);
+    expect(noReader.some((i) => i.severity === 'warning' && /Read or Text Input tool/.test(i.message))).toBe(true);
+  });
+
+  it('accepts a Text Input tool as the data source and checks its table', () => {
+    const typed = (rows: string[][]) =>
+      makeTool('in', 'TextInput', { columns: [{ name: 'n', type: 'Int64' }], rows } as unknown as ToolConfig, [output]);
+    expect(validateWorkflow([typed([['1']]), writer()], [wire('in', 'out')])).toEqual([]);
+
+    const bad = forTool(validateWorkflow([typed([['x'], ['y']]), writer()], [wire('in', 'out')]), 'in');
+    expect(messages(bad)).toEqual([
+      "Row 1, column 'n': 'x' is not a whole number. 1 more problem in this table.",
+    ]);
   });
 
   it('flags unconnected required inputs', () => {

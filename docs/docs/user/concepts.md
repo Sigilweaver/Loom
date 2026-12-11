@@ -45,6 +45,7 @@ Studio's palette uses short names. Workflow files, exported code, the API and th
 | ------------ | ----------- | ---------------- |
 | Read         | `Input`     | Connect          |
 | Write        | `Output`    | Connect          |
+| Text Input   | `TextInput` | Connect          |
 | Filter       | `Filter`    | Compute          |
 | Schema       | `Select`    | Compute          |
 | Sort         | `Sort`      | Compute          |

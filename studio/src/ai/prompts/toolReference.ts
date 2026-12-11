@@ -38,6 +38,16 @@ export const TOOL_CONFIG_EXAMPLES: ToolConfigExample[] = [
     listEnums: ['type'],
   },
   {
+    type: 'TextInput',
+    examples: [
+      {
+        columns: [{ name: 'region', type: 'String' }, { name: 'target', type: 'Float64' }, { name: 'start', type: 'Date' }],
+        rows: [['North', '1200.5', '2026-01-01'], ['South', '980', '']],
+      },
+    ],
+    notes: 'A table typed into the workflow; no input socket and no file. Cells are text, read as the column type: String, Int64, Float64, Boolean (true/false, yes/no, 1/0) or Date (YYYY-MM-DD). An empty cell is null.',
+  },
+  {
     type: 'Filter',
     examples: [
       { conditions: [{ column: 'age', operator: 'gte', value: '18' }], combinator: 'and' },

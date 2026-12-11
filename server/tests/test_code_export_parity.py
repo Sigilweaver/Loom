@@ -40,6 +40,7 @@ _SOCKETS: dict[str, tuple[list[str], list[str]]] = {
     "SplitText": (["input"], ["output"]),
     "Window": (["input"], ["output"]),
     "Cleanse": (["input"], ["output"]),
+    "TextInput": ([], ["output"]),
 }
 
 
@@ -345,3 +346,28 @@ async def test_first_percent_export_matches_engine(tmp_path: Path):
     ]
     wires = [_wire("in1", "output", "smp"), _wire("smp", "output", "out_s")]
     await _run_both(_workflow(tools, wires), tmp_path, ["sample.csv"])
+
+
+@pytest.mark.asyncio
+async def test_text_input_export_matches_engine(tmp_path: Path):
+    """Every column type, an empty row, quotes and a leap day in the cells."""
+    config = {
+        "columns": [
+            {"name": "city", "type": "String"},
+            {"name": "count", "type": "Int64"},
+            {"name": "share", "type": "Float64"},
+            {"name": "open", "type": "Boolean"},
+            {"name": "since", "type": "Date"},
+        ],
+        "rows": [
+            ["Oslo", "3", "0.25", "yes", "2024-02-29"],
+            ["", "", "", "", ""],
+            ['Say "hi"', "-7", "1e3", "FALSE", "1999-12-31"],
+        ],
+    }
+    tools = [
+        _tool("txt", "TextInput", config),
+        _csv_output("out_t", tmp_path / "text.csv"),
+    ]
+    wires = [_wire("txt", "output", "out_t")]
+    await _run_both(_workflow(tools, wires), tmp_path, ["text.csv"])

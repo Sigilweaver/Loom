@@ -83,11 +83,11 @@ export const buildWorkflowTool = tool({
       }
     }
 
-    // Proactively fetch a data profile for the first Input tool so the agent
+    // Proactively fetch a data profile for the first Read or Text Input tool so the agent
     // immediately understands the dataset - column types, ranges, nulls,
     // unique counts, and top values for string columns.
     let inputProfile: string | undefined;
-    const firstInput = result.tools.find((t) => t.type === 'Input');
+    const firstInput = result.tools.find((t) => t.type === 'Input' || t.type === 'TextInput');
     if (firstInput) {
       try {
         const workflow = { version: '1.0' as const, tools: result.tools, wires: result.wires, meta: result.meta };

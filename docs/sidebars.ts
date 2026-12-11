@@ -54,6 +54,7 @@ const sidebars: SidebarsConfig = {
               items: [
                 'user/tools/input-output/input',
                 'user/tools/input-output/output',
+                'user/tools/input-output/text-input',
               ],
             },
             {
