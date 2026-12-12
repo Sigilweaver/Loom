@@ -343,7 +343,7 @@ async def test_018_hashes_and_encrypts_existing_server_tokens(scratch_db):
     assert (await alembic("downgrade", "017")).returncode == 0
     async with engine.connect() as conn:
         restored = dict(
-            (await conn.execute(text("SELECT name, auth_token FROM servers"))).tuples().all()
+            (await conn.execute(text("SELECT name, auth_token FROM servers"))).all()
         )
     assert restored == {"tokened": "legacy-plain-token", "none": None, "empty": None}
 
