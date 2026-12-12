@@ -8,6 +8,7 @@
  * (warning) wrong.
  */
 import type { Tool, Wire, ToolConfig } from '@domain/workflow/entities/workflow';
+import { textInputProblems } from './textInput';
 import { wouldCreateCycle } from '@domain/workflow/services/loopDetection';
 
 export type IssueSeverity = 'error' | 'warning';
@@ -77,6 +78,9 @@ const WINDOW_COLUMNLESS = new Set(['row_number']);
 const CLEANSE_DEFAULT_TRIM = 'both';
 const CLEANSE_DEFAULT_CASE = 'none';
 
+/** Tools that start a workflow's data. */
+const DATA_SOURCE_TYPES = new Set(['Input', 'TextInput']);
+
 const isWholeAtLeastOne = (value: unknown): boolean =>
   typeof value === 'number' && Number.isInteger(value) && value >= 1;
 
@@ -111,6 +115,16 @@ const CONFIG_RULES: Record<string, ConfigRule> = {
 
   Output: (config) =>
     isNonEmptyString(config.destination) ? [] : [error('Choose where to write the output.')],
+
+  // The Server refuses the same tables; show the first problem and a count.
+  TextInput: (config) => {
+    const problems = textInputProblems(config);
+    if (problems.length === 0) return [];
+    const [first] = problems;
+    const more = problems.length - 1;
+    const text = `${first!.charAt(0).toUpperCase()}${first!.slice(1)}.`;
+    return [error(more > 0 ? `${text} ${more} more ${more === 1 ? 'problem' : 'problems'} in this table.` : text)];
+  },
 
   Filter: (config) => {
     const hasExpression = isNonEmptyString(config.expression);
@@ -340,8 +354,8 @@ export function validateWorkflow(
   }
 
   // Workflow-level structure
-  if (!tools.some((tool) => tool.type === 'Input')) {
-    add('warning', 'There is no Read tool, so the workflow has no data source.');
+  if (!tools.some((tool) => DATA_SOURCE_TYPES.has(tool.type))) {
+    add('warning', 'There is no Read or Text Input tool, so the workflow has no data source.');
   }
   if (!tools.some((tool) => tool.type === 'Output')) {
     add('error', 'Add a Write tool to run this workflow. Previews work without one.');

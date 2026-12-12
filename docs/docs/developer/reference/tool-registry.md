@@ -242,6 +242,7 @@ The `.swwf` workflow format includes these engine-related fields:
 | ---------- | ------------------- | -------- |
 | **Input** (Read) | Load data from files or databases | `output` |
 | **Output** (Write) | Export data to files | `input`  |
+| **TextInput** (Text Input) | A small typed table stored in the workflow | `output` |
 
 ### Compute
 
@@ -473,6 +474,24 @@ Functions: `running_sum`, `running_mean`, `running_count`, `row_number`, `lag`, 
 ```
 
 Cleans the chosen columns in place: the output has the input's columns, in the same order, with the same types. `all_text_columns: true` cleans every String column and ignores `columns`; otherwise `columns` must name at least one column. The text options change only String columns among those chosen, in this order: `remove_digits` (`[0-9]`) and `remove_punctuation` (`[[:punct:]]`, the 32 ASCII punctuation characters), `trim` (`none`, `both`, `start` or `end`, default `both`), `collapse_whitespace` (each run of whitespace becomes one space), `case` (`none`, `upper`, `lower` or `title`, default `none`), then `blanks_to_null` or `nulls_to_blank`, which cannot both be true. `nulls_to_zero` changes only number columns among those chosen: a null becomes 0 of the column's type. Other columns and types are left as they are. Every other key defaults to `false`. With every option off the data passes through unchanged (Studio's Validate shows a warning). A chosen column that is not in the input is an error from `get_output_schema` and `execute`.
+
+### TextInput
+
+```json
+{
+  "columns": [
+    { "name": "region", "type": "String" },
+    { "name": "target", "type": "Float64" },
+    { "name": "start", "type": "Date" }
+  ],
+  "rows": [
+    ["North", "1200.5", "2026-01-01"],
+    ["South", "980", ""]
+  ]
+}
+```
+
+No input socket. `columns` lists the columns in order; each `type` is `String`, `Int64`, `Float64`, `Boolean` or `Date`. `rows` lists the rows, each a list of cell texts in column order. An empty cell is null; a row shorter than the columns is padded with nulls, and a longer one is an error. `String` cells are kept as typed. The other types ignore surrounding spaces: `Int64` takes ASCII whole numbers in the int64 range, `Float64` decimal or scientific notation (not `nan` or `inf`), `Boolean` `true`/`false`, `yes`/`no` or `1`/`0` in any case, and `Date` a real date as `YYYY-MM-DD`. Numbers and booleans in the JSON are read as their text. Column names must be unique and not empty. Limits: 100 columns, 1000 rows, 20,000 cells, 1000 characters a cell and 200 a name. A cell that does not fit is an error naming its row and column, from `validate_config`, `get_output_schema` and `execute`. Defaults: one `String` column named `Column1` and one empty row. The output schema, row count included, comes from the config alone. Exported code builds a `pl.LazyFrame` with the same schema and parses `Date` columns with `str.to_date("%Y-%m-%d")`.
 
 ---
 

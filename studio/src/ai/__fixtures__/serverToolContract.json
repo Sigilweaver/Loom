@@ -622,6 +622,59 @@
       "title": "SummarizeToolConfig",
       "type": "object"
     },
+    "TextInput": {
+      "$defs": {
+        "TextInputColumn": {
+          "description": "One column of the typed table.",
+          "properties": {
+            "name": {
+              "default": "",
+              "title": "Name",
+              "type": "string"
+            },
+            "type": {
+              "default": "String",
+              "title": "Type",
+              "type": "string"
+            }
+          },
+          "title": "TextInputColumn",
+          "type": "object"
+        }
+      },
+      "additionalProperties": true,
+      "description": "Typed config for Text Input. Defaults match Studio's defaultConfig.",
+      "properties": {
+        "columns": {
+          "default": [
+            {
+              "name": "Column1",
+              "type": "String"
+            }
+          ],
+          "items": {
+            "$ref": "#/$defs/TextInputColumn"
+          },
+          "title": "Columns",
+          "type": "array"
+        },
+        "rows": {
+          "default": [
+            [
+              ""
+            ]
+          ],
+          "items": {
+            "items": {},
+            "type": "array"
+          },
+          "title": "Rows",
+          "type": "array"
+        }
+      },
+      "title": "TextInputToolConfig",
+      "type": "object"
+    },
     "Union": {
       "additionalProperties": true,
       "description": "Typed config for Union.",
@@ -838,6 +891,7 @@
     "Summarize": [
       "actions"
     ],
+    "TextInput": [],
     "Union": [],
     "Unique": [],
     "Unpivot": [],
@@ -964,6 +1018,7 @@
     "Sort": false,
     "SplitText": false,
     "Summarize": false,
+    "TextInput": false,
     "Union": false,
     "Unique": false,
     "Unpivot": false,
@@ -982,6 +1037,7 @@
     "Sort",
     "SplitText",
     "Summarize",
+    "TextInput",
     "Union",
     "Unique",
     "Unpivot",

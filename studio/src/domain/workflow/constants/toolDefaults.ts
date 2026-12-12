@@ -13,6 +13,7 @@
  */
 
 import type { ToolConfig } from "@domain/workflow/entities/workflow";
+import { rowsValue } from "@domain/workflow/services/textInput";
 
 export const TOOL_DEFAULT_CONFIGS = {
   Input: {
@@ -20,6 +21,10 @@ export const TOOL_DEFAULT_CONFIGS = {
   },
   Output: {
     placeholder: "Configuration coming soon...",
+  },
+  TextInput: {
+    columns: [{ name: "Column1", type: "String" }],
+    rows: rowsValue([[""]]),
   },
   Filter: {
     expression: "",

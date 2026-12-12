@@ -3,6 +3,17 @@ import type { ToolConfig } from "@domain/workflow/entities/workflow";
 import { generateComment } from "../commentGenerator";
 
 describe("commentGenerator", () => {
+  describe("Text Input tool", () => {
+    it("counts rows and columns", () => {
+      const config = { columns: [{ name: "a" }, { name: "b" }], rows: [["1", "2"]] } as unknown as ToolConfig;
+      expect(generateComment("TextInput", config)).toBe("1 row, 2 columns");
+    });
+
+    it("says nothing without columns", () => {
+      expect(generateComment("TextInput", { columns: [] })).toBe("");
+    });
+  });
+
   describe("Input tool", () => {
     it("should return filename from source path", () => {
       const config: ToolConfig = { source: "/data/sales.csv" };

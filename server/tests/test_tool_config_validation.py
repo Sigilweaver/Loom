@@ -180,6 +180,10 @@ class TestUnknownConfigKeys:
                     "nulls_to_zero": False,
                 },
             ),
+            (
+                "TextInput",
+                {"columns": [{"name": "Column1", "type": "String"}], "rows": [[""]]},
+            ),
         ],
     )
     def test_studio_default_configs_report_nothing(self, tool_type, config):

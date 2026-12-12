@@ -50,6 +50,7 @@ Studio shows a letter on sockets that need one.
 | ----------- | --------------------- | ----- | ---------------------------------------- |
 | Read        | `output`              |       | The loaded data                          |
 | Write       | `input`               |       | The data to save. No outputs.            |
+| Text Input  | `output`              |       | The typed table. No inputs.              |
 | Filter      | `input`               |       | Data to filter                           |
 |             | `output-true`         | `T`   | Rows where the condition is true         |
 |             | `output-false`        | `F`   | Rows where it is false                   |

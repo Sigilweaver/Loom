@@ -20,6 +20,8 @@ export function generateComment(toolType: string, config: ToolConfig): string {
       return generateInputComment(config);
     case "Output":
       return generateOutputComment(config);
+    case "TextInput":
+      return generateTextInputComment(config);
     case "Filter":
       return generateFilterComment(config);
     case "Select":
@@ -153,6 +155,14 @@ function generateSelectComment(config: ToolConfig): string {
     return `${cols.length} columns, ${renames.length} renamed`;
   }
   return `${cols.length} columns`;
+}
+
+function generateTextInputComment(config: ToolConfig): string {
+  const columns = Array.isArray(config.columns) ? config.columns.length : 0;
+  const rows = Array.isArray(config.rows) ? config.rows.length : 0;
+  if (columns === 0) return "";
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  return `${plural(rows, "row")}, ${plural(columns, "column")}`;
 }
 
 function generateSortComment(config: ToolConfig): string {
