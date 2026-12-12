@@ -33,7 +33,7 @@ dev = [
     "xlwt>=1.3.0",
 ]
 build = ["pyinstaller>=6.0.0"]
-# External agent access (Model Context Protocol server, see docs/user/external-agents.md)
+# External agent access (Model Context Protocol server, see docs/user/interface/external-agents.md)
 mcp = ["mcp>=2.3.0"]
 
 [project.scripts]

@@ -16,7 +16,7 @@ Sigilweaver Loom includes multiple layers of automated validation (schema checks
 ## Enabling the AI Assistant
 
 1. Open the **Settings** tab in the left pane and expand **AI**.
-2. Turn on **Enable AI features**.
+2. Turn on **Built-in Studio AI**. With it off, Studio shows no AI controls and sends nothing to any model provider. To use an agent you run yourself instead, see [External Agents](./external-agents.md).
 3. Choose a **Provider**: OpenAI, Anthropic, Google, Mistral or OpenAI-compatible.
 4. Enter your **API Key**. For an OpenAI-compatible provider, also enter its **Base URL**. The key is optional if that server does not need one.
 5. Pick a **Model**. The refresh button next to the field loads the provider's model list. You can also type a model name.

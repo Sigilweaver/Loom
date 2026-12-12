@@ -73,7 +73,7 @@ const AIChatPanel: React.FC<AIChatPanelProps> = ({ onClose, embedded = false }) 
           <Sparkles className="w-10 h-10 text-theme-text-tertiary mb-3 opacity-50" />
           <h3 className="text-sm font-medium text-theme-text-primary mb-2">AI Assistant</h3>
           <p className="text-xs text-theme-text-secondary mb-4 max-w-[200px]">
-            Enable AI features in Settings to start building workflows with natural language.
+            Turn on Built-in Studio AI in Settings to start building workflows with natural language.
           </p>
           <button
             onClick={() => {

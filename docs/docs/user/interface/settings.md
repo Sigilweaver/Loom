@@ -68,7 +68,7 @@ Controls the **Auto Layout** command on the canvas.
 
 ## AI
 
-Turns on the AI assistant and picks a model provider. See [AI Assistant](./ai-assistant.md).
+Two independent switches. **Built-in Studio AI** turns on the in-app assistant and picks a model provider: see [AI Assistant](./ai-assistant.md). **External agent access (MCP)** lets an agent you run yourself work on the open workflow: see [External Agents](./external-agents.md).
 
 ## About
 
