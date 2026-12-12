@@ -16,7 +16,11 @@ import { MarkdownBlock } from './ChatMessage';
 import FollowUpQuestion from './FollowUpQuestion';
 import ApprovalPrompt from './ApprovalPrompt';
 import PromptInput from './PromptInput';
-import { Trash2, Sparkles, PlayCircle, Bot, Wrench, X, Info, Bug, Download } from 'lucide-react';
+import SuggestedPrompts from './SuggestedPrompts';
+import ThreadPicker from './ThreadPicker';
+import { diagnoseWithAI, explainWithAI } from '../../ai/assistantActions';
+import type { ExplainOptions } from '../../ai/explain';
+import { Trash2, Sparkles, PlayCircle, Bot, Wrench, X, Info, Bug, Download, BookOpen } from 'lucide-react';
 
 interface AIChatPanelProps {
   onClose: () => void;
@@ -94,6 +98,12 @@ const AIChatPanel: React.FC<AIChatPanelProps> = ({ onClose, embedded = false }) 
     <div className="flex flex-col h-full bg-theme-surface-page">
       {!embedded && <PanelHeader onClose={onClose} onClear={clearChat} sessionUsage={sessionUsage} />}
 
+      {/* Conversations of this tab, and Explain and document */}
+      <div className="flex items-center gap-1 px-3 py-1 border-b border-theme-border-primary bg-theme-surface-page">
+        <ThreadPicker />
+        <ExplainMenu disabled={isGenerating} />
+      </div>
+
       {/* Sub-header: debug toggle, export, token usage, clear */}
       {embedded && (
         <div className="flex items-center justify-between px-3 py-1.5 border-b border-theme-border-primary bg-theme-surface-page">
@@ -137,7 +147,7 @@ const AIChatPanel: React.FC<AIChatPanelProps> = ({ onClose, embedded = false }) 
       {/* Messages area */}
       <div className="flex-1 overflow-y-auto">
         {messages.length === 0 ? (
-          <EmptyState />
+          <EmptyState onSend={handleSend} disabled={isGenerating} />
         ) : (
           <>
             {messages.map((msg) => (
@@ -284,14 +294,75 @@ const PanelHeader: React.FC<PanelHeaderProps> = ({ onClose, onClear, sessionUsag
 // Empty State with Suggested Prompts
 // ---------------------------------------------------------------------------
 
-const EmptyState: React.FC = () => {
+const EmptyState: React.FC<{ onSend: (prompt: string) => void; disabled: boolean }> = ({ onSend, disabled }) => {
   return (
-    <div className="flex flex-col items-center justify-center h-full p-6">
-      <Sparkles className="w-8 h-8 text-theme-interactive-accent mb-3 opacity-70" />
-      <h3 className="text-sm font-medium text-theme-text-primary mb-1">How can I help?</h3>
-      <p className="text-xs text-theme-text-secondary text-center max-w-[220px]">
-        I can build workflows, add tools, write expressions, and inspect your data.
-      </p>
+    <div className="flex flex-col items-center justify-center min-h-full p-6 gap-4">
+      <div className="flex flex-col items-center">
+        <Sparkles className="w-8 h-8 text-theme-interactive-accent mb-3 opacity-70" />
+        <h3 className="text-sm font-medium text-theme-text-primary mb-1">How can I help?</h3>
+        <p className="text-xs text-theme-text-secondary text-center max-w-[220px]">
+          I can build workflows, add tools, write expressions, and inspect your data.
+        </p>
+      </div>
+      <SuggestedPrompts
+        onSelect={onSend}
+        onDiagnose={(target) => void diagnoseWithAI(target)}
+        onExplain={(options) => void explainWithAI(options)}
+        disabled={disabled}
+      />
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------------
+// Explain and document
+// ---------------------------------------------------------------------------
+
+const EXPLAIN_CHOICES: Array<{ label: string; options: ExplainOptions; needsSelection: boolean }> = [
+  { label: 'Explain this workflow', options: { scope: 'workflow', proposeComments: false }, needsSelection: false },
+  { label: 'Explain and document this workflow', options: { scope: 'workflow', proposeComments: true }, needsSelection: false },
+  { label: 'Explain the selected tool and what feeds it', options: { scope: 'selection', proposeComments: false }, needsSelection: true },
+  { label: 'Explain and document the selection', options: { scope: 'selection', proposeComments: true }, needsSelection: true },
+];
+
+const ExplainMenu: React.FC<{ disabled: boolean }> = ({ disabled }) => {
+  const [open, setOpen] = React.useState(false);
+  const hasTools = useWorkflowStore((s) => s.tools.length > 0);
+  const hasSelection = useWorkflowStore((s) => s.selectedTool !== null);
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        disabled={disabled || !hasTools}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title={!hasTools ? 'Add tools to the canvas first' : 'Explain and document the workflow. Proposed comments wait for your approval.'}
+        className="flex items-center gap-1 px-1.5 py-0.5 text-xs rounded hover:bg-theme-surface-hover text-theme-text-secondary disabled:opacity-50"
+      >
+        <BookOpen className="w-3 h-3" />
+        Explain
+      </button>
+      {open && (
+        <div role="menu" className="absolute right-0 z-20 mt-1 w-64 rounded border border-theme-border-primary bg-theme-surface-elevated shadow-lg py-1">
+          {EXPLAIN_CHOICES.map((c) => (
+            <button
+              key={c.label}
+              type="button"
+              role="menuitem"
+              disabled={c.needsSelection && !hasSelection}
+              title={c.needsSelection && !hasSelection ? 'Select a tool on the canvas first' : undefined}
+              onClick={() => {
+                setOpen(false);
+                void explainWithAI(c.options);
+              }}
+              className="block w-full px-3 py-1.5 text-xs text-left text-theme-text-primary hover:bg-theme-surface-hover disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 };

@@ -76,8 +76,36 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, debug = false }) => 
           <LegacyContent message={message} debug={debug} />
         )}
 
+        {message.context && <RequestContext context={message.context} />}
+
         {message.changes && <TurnChangesCard messageId={message.id} changes={message.changes} />}
       </div>
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------------
+// Request context - what Studio sent with a one-click request
+// ---------------------------------------------------------------------------
+
+const RequestContext: React.FC<{ context: NonNullable<ChatMessageType['context']> }> = ({ context }) => {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="border rounded bg-theme-surface-elevated border-theme-border-primary">
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        className="flex items-center gap-2 w-full px-2.5 py-1.5 text-xs text-left text-theme-text-secondary hover:bg-theme-surface-hover transition-colors"
+      >
+        {open ? <ChevronDown className="w-3 h-3 flex-shrink-0" /> : <ChevronRight className="w-3 h-3 flex-shrink-0" />}
+        <span>{context.label}</span>
+      </button>
+      {open && (
+        <pre className="px-2.5 pb-2 text-[11px] whitespace-pre-wrap break-words text-theme-text-secondary border-t border-theme-border-primary pt-2">
+          {context.text}
+        </pre>
+      )}
     </div>
   );
 };

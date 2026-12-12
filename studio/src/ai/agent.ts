@@ -28,6 +28,7 @@ import { getToolSchemaTool } from './tools/reference';
 import { getToolConfig, validateWorkflowTool } from './tools/inspect';
 import { guardTools, withAnthropicStepCache } from './loop';
 import { diffWorkflows, recordTurnUndo, serializeWorkflow, type TurnChanges } from './turnChanges';
+import { withEditApproval } from './editApproval';
 
 // All tools available to the agent
 const AGENT_TOOL_DEFS = {
@@ -60,6 +61,27 @@ const AGENT_TOOL_DEFS = {
  * capped and thrown errors come back as readable tool errors.
  */
 const AGENT_TOOLS = guardTools(AGENT_TOOL_DEFS);
+
+/** The same tools, with every canvas edit waiting for the user's approval. */
+const AGENT_TOOLS_WITH_EDIT_APPROVAL = withEditApproval(AGENT_TOOLS);
+
+/** Options for one agent turn started from a Studio action. */
+export interface AgentTurnOptions {
+  /**
+   * Facts gathered by Studio for this request (tool settings, schema, error
+   * text). Sent to the model with the prompt and shown, collapsed, under the
+   * user's message in the chat.
+   */
+  context?: { label: string; text: string };
+  /** Every canvas edit in this turn waits for the user's approval. */
+  requireEditApproval?: boolean;
+}
+
+/**
+ * Whether the turn that stopped at the step limit asked for edit approval,
+ * so pressing Continue keeps asking.
+ */
+let continueWithEditApproval = false;
 
 /** Name and description of every agent tool, as the model sees them. */
 export function getAgentToolDescriptions(): Array<[string, string]> {
@@ -141,13 +163,15 @@ export function commitAgentTurn(messageId?: string): TurnChanges | null {
  *
  * @param userPrompt - The user's message, or undefined to continue from where the agent left off.
  */
-export async function sendAgentMessage(userPrompt?: string): Promise<void> {
+export async function sendAgentMessage(userPrompt?: string, options: AgentTurnOptions = {}): Promise<void> {
   const store = useAIStore.getState();
   const tabId = useTabStore.getState().activeTabId;
 
   // --- Re-entrancy guard: one run per tab at a time ---
   if (store.isGenerating) {
-    if (userPrompt && tabId) {
+    // Studio actions carry context and approval settings a queued string
+    // cannot hold; their buttons are disabled while a turn runs.
+    if (userPrompt && tabId && !options.context && !options.requireEditApproval) {
       store.enqueuePrompt(tabId, userPrompt);
     }
     return;
@@ -168,6 +192,10 @@ export async function sendAgentMessage(userPrompt?: string): Promise<void> {
     return;
   }
 
+  // A continuation keeps the approval setting of the turn it continues.
+  const requireEditApproval = userPrompt ? options.requireEditApproval === true : continueWithEditApproval;
+  continueWithEditApproval = false;
+
   // Add user message (only if this is a new prompt, not a continuation)
   if (userPrompt) {
     const userMsg: ChatMessage = {
@@ -175,6 +203,7 @@ export async function sendAgentMessage(userPrompt?: string): Promise<void> {
       role: 'user',
       content: userPrompt,
       timestamp: Date.now(),
+      ...(options.context ? { context: options.context } : {}),
     };
     store.addMessage(userMsg);
   }
@@ -242,7 +271,7 @@ export async function sendAgentMessage(userPrompt?: string): Promise<void> {
         { role: 'system' as const, content: systemPrompt.dynamic },
       ],
       messages,
-      tools: AGENT_TOOLS,
+      tools: requireEditApproval ? AGENT_TOOLS_WITH_EDIT_APPROVAL : AGENT_TOOLS,
       stopWhen: stepCountIs(store.maxIterations),
       // One tool call at a time, in the order the model issued them. Canvas
       // tools read, mutate and re-layout the shared workflow store, and
@@ -352,6 +381,7 @@ export async function sendAgentMessage(userPrompt?: string): Promise<void> {
     const stoppedEarly = finishReason === 'tool-calls' || (hitIterationLimit && lastStepToolCalls.length > 0);
     if (stoppedEarly) {
       store.setStoppedAtLimit(true);
+      continueWithEditApproval = requireEditApproval;
     }
 
     // A provider error after the first step does not reject the result
@@ -372,7 +402,7 @@ export async function sendAgentMessage(userPrompt?: string): Promise<void> {
     // Run post-turn audit only when the agent completed its work naturally
     // (not when it was stopped at the iteration limit, failed, or was aborted)
     if (userPrompt && !abortController.signal.aborted && !stoppedEarly && !failedMidTurn) {
-      await runAudit(userPrompt, assistantMsg);
+      await runAudit(options.context ? `${userPrompt}\n\n${options.context.text}` : userPrompt, assistantMsg);
     }
 
   } catch (err) {
@@ -656,6 +686,8 @@ export function buildMessageHistory(
       content = textPart
         ? `${textPart}\n\n${toolSummaries}`
         : toolSummaries;
+    } else if (m.role === 'user' && m.context) {
+      content = `${m.content}\n\n${m.context.text}`;
     } else {
       content = m.content;
     }

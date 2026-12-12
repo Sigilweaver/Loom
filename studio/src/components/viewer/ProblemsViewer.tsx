@@ -2,6 +2,7 @@ import { AlertCircle, AlertTriangle, CheckCircle2, ShieldCheck } from "lucide-re
 import { useValidationStore } from "@state/validationStore";
 import { useRevealTool } from "@hooks/useRevealTool";
 import { describeSummary, summarizeIssues, type ValidationIssue } from "@domain/workflow/services/workflowValidation";
+import DiagnoseWithAIButton from "../ai/DiagnoseWithAIButton";
 
 interface ProblemsViewerProps {
   /** Re-run validation (the same action as the Validate button). */
@@ -93,19 +94,22 @@ const ProblemRow = ({
   );
 
   return (
-    <li>
+    <li className="flex items-center">
       {issue.toolId ? (
         <button
           type="button"
           onClick={() => onReveal(issue.toolId!)}
-          className="flex items-start w-full gap-2 px-3 py-2 text-left transition-colors hover:bg-theme-bg-hover"
+          className="flex flex-1 items-start w-full gap-2 px-3 py-2 text-left transition-colors hover:bg-theme-bg-hover"
           title="Select this tool on the canvas"
         >
           {content}
         </button>
       ) : (
-        <div className="flex items-start gap-2 px-3 py-2">{content}</div>
+        <div className="flex flex-1 items-start gap-2 px-3 py-2">{content}</div>
       )}
+      <span className="pr-2 empty:hidden">
+        <DiagnoseWithAIButton source="validation" message={issue.message} toolId={issue.toolId} />
+      </span>
     </li>
   );
 };
