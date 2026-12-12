@@ -251,15 +251,10 @@ export default function LeftPane() {
             );
           }
         }
-        // Default placeholder for tools without configuration
+        // A tool type with no settings panel, such as one from a newer Studio
         return (
-          <div className="p-4 text-center text-theme-text-tertiary">
-            <div className="text-sm">
-              Configuration not available for {selectedTool.type} tools
-            </div>
-            <div className="mt-2 text-xs text-theme-text-disabled">
-              Coming soon...
-            </div>
+          <div className="p-4 text-center text-sm text-theme-text-tertiary">
+            This version of Studio has no settings for {selectedTool.type} tools.
           </div>
         );
       })()}

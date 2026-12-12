@@ -16,12 +16,10 @@ import type { ToolConfig } from "@domain/workflow/entities/workflow";
 import { rowsValue } from "@domain/workflow/services/textInput";
 
 export const TOOL_DEFAULT_CONFIGS = {
-  Input: {
-    placeholder: "Configuration coming soon...",
-  },
-  Output: {
-    placeholder: "Configuration coming soon...",
-  },
+  // Input and Output start empty: choosing a source or destination in the
+  // panel fills in their settings.
+  Input: {},
+  Output: {},
   TextInput: {
     columns: [{ name: "Column1", type: "String" }],
     rows: rowsValue([[""]]),

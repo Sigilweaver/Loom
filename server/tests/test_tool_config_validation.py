@@ -128,8 +128,8 @@ class TestUnknownConfigKeys:
         ("tool_type", "config"),
         [
             # Studio's defaultConfig for each tool (studio/src/data/tools.ts).
-            ("Input", {"placeholder": "Configuration coming soon..."}),
-            ("Output", {"placeholder": "Configuration coming soon..."}),
+            ("Input", {}),
+            ("Output", {}),
             ("Filter", {"expression": "", "mode": "Basic", "conditions": [], "combinator": "and"}),
             ("Select", {"columnConfigs": []}),
             ("Sort", {"sortColumns": []}),
