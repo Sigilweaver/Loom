@@ -31,7 +31,7 @@ Which one do you need?
 ## What you can do today
 
 - Read CSV, Excel, Parquet, Arrow IPC, Avro, ODS, JSON and NDJSON, YXDB and QVD files, and query PostgreSQL, MySQL, SQLite and SQL Server.
-- Transform data with 13 tools: filter, reshape, join, aggregate, sort, sample and more. See the [Tools Reference](./user/tools/index.md).
+- Transform data with 23 tools: filter, reshape, join, aggregate, sort, bin, parse JSON and more. See the [Tools Reference](./user/tools/index.md).
 - Write results to CSV, Parquet, Arrow IPC, Excel, Avro, JSON/NDJSON and YXDB.
 - Preview and profile data at any wire, and export the workflow as standalone Polars code.
 - Ask the optional [AI Assistant](./user/interface/ai-assistant.md) to build or explain a workflow, using your own model provider.

@@ -15,7 +15,7 @@ Loom is **pre-1.0**. There has been no stable release yet, so expect breaking ch
 
 | Component         | Status     | Notes                                                                                      |
 | ----------------- | ---------- | ------------------------------------------------------------------------------------------ |
-| Studio            | Beta       | 13 tools, tabs, undo/redo, themes, data preview and profiling, optional AI assistant.      |
+| Studio            | Beta       | 23 tools, tabs, undo/redo, themes, data preview and profiling, optional AI assistant.      |
 | Server            | Beta       | Lazy Polars execution, disk caching of blocking tools, Python code export, Hub integration. |
 | Desktop apps      | Beta       | Tauri installers in a Full (bundled Server) and a Client variant: AppImage, deb and rpm for Linux, an NSIS installer for Windows, and a DMG each for Apple silicon and Intel Macs. Plus a web build. Release builds are signed on Windows and signed and notarized on macOS. v0.13.0, not yet released, is the first release built this way; v0.12.0 shipped Electron builds. |
 | Docker deployment | Beta       | Compose files for Hub, Server and PostgreSQL with secret handling. Images are amd64 only.  |
