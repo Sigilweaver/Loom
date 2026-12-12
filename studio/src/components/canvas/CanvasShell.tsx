@@ -1,4 +1,5 @@
 import { useClipboardStore } from "@state/clipboardStore";
+import { useWorkflowStore } from "@state/workflowStore";
 import {
   useEdgesState,
   useNodesState,
@@ -11,6 +12,10 @@ import WorkflowNode from "@components/workflow/WorkflowNode";
 import AutoConnectPreviewEdge from "./AutoConnectPreviewEdge";
 import { CanvasControls } from "./CanvasControls";
 import { CanvasArrangeMenu } from "./CanvasArrangeMenu";
+import { CanvasCommandPalette } from "./CanvasCommandPalette";
+import { TOOL_DEFINITIONS } from "@data/tools";
+import { generateUniqueId } from "@utils/id";
+import { useRevealTool } from "@hooks/useRevealTool";
 import CanvasContainers from "./CanvasContainers";
 import { CLEAR_CANVAS_SELECTION_EVENT } from "./events";
 import { EmptyCanvasHint } from "./EmptyCanvasHint";
@@ -58,7 +63,7 @@ export type { CanvasRef };
 const nodeTypes = { workflow: WorkflowNode };
 
 export const CanvasShell = forwardRef<CanvasRef>((_props, ref) => {
-  const { screenToFlowPosition, fitView, getNodes } = useReactFlow();
+  const { screenToFlowPosition, fitView, fitBounds, getNodes } = useReactFlow();
 
   // Grid and snapping configuration
   const snapGrid: [number, number] = [20, 20];
@@ -348,6 +353,48 @@ export const CanvasShell = forwardRef<CanvasRef>((_props, ref) => {
   // === Focus and pointer management ===
   const { keyScopeRef, onMouseDown, onTouchStart } = useCanvasFocus({ isPointerDownRef });
 
+  // === Command palette (Ctrl/Cmd+K) ===
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const revealTool = useRevealTool();
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+      if (e.key !== "k" && e.key !== "K") return;
+      // The code editor uses Ctrl+K chords of its own.
+      const target = e.target as HTMLElement | null;
+      if (target?.closest?.(".monaco-editor")) return;
+      e.preventDefault();
+      setPaletteOpen((open) => !open);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  const jumpToContainer = useCallback(
+    (id: string) => {
+      const c = (useWorkflowStore.getState().workflowMeta.containers ?? []).find((x) => x.id === id);
+      if (!c) return;
+      void fitBounds(
+        { x: c.x, y: c.y, width: c.width, height: c.collapsed ? 28 : c.height },
+        { padding: 0.2, duration: 300 }
+      );
+    },
+    [fitBounds]
+  );
+  const insertToolAtCenter = useCallback(
+    (type: string) => {
+      const rect = keyScopeRef.current?.getBoundingClientRect();
+      const center = rect
+        ? screenToFlowPosition({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 })
+        : { x: 0, y: 0 };
+      // Center the 60px node on the view, then snap like a dropped tool.
+      const pos = snap(center.x - 30, center.y - 30);
+      const id = generateUniqueId(new Set(useWorkflowStore.getState().tools.map((t) => t.id)));
+      handleAddTool(type, pos.x, pos.y, id);
+      requestAnimationFrame(() => revealTool(id));
+    },
+    [keyScopeRef, screenToFlowPosition, snap, handleAddTool, revealTool]
+  );
+
   return (
     <div
       ref={keyScopeRef}
@@ -456,6 +503,16 @@ export const CanvasShell = forwardRef<CanvasRef>((_props, ref) => {
           onRemoveWire={handleRemoveWire}
           onBeginTransaction={handleBeginTransaction}
           onCommitTransaction={handleCommitTransaction}
+        />
+        <CanvasCommandPalette
+          open={paletteOpen}
+          onOpenChange={setPaletteOpen}
+          tools={tools}
+          containers={containers}
+          definitions={TOOL_DEFINITIONS}
+          onJumpToTool={revealTool}
+          onJumpToContainer={jumpToContainer}
+          onInsertTool={insertToolAtCenter}
         />
         <CanvasArrangeMenu
           open={!!arrangeCoords}
