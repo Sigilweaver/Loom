@@ -60,6 +60,7 @@ and documentation checked against the code.
 - **Node toolchain** - Node 22 is pinned in `.nvmrc` and `.node-version`, the `engines` minimum is 20.19 in every JavaScript package, and CI installs the pinned version before running the Studio and Hub frontend suites (#70)
 - **Hub backend dependencies** - pydantic 2.14.2 (fixes GHSA-qpmf-fgh3-ff25 and GHSA-3r8g-cqwr-jr29), pydantic-settings 2.16.2, pytest 9.2, ruff 0.17.3, mypy 2.4.1; the Hub image builds on Python 3.11.18
 - **Hub backend Polars 2** - The Hub backend requires Polars 2, matching the Server
+- **Server and Hub Python dependencies** - FastAPI 0.168, uvicorn 0.56, pytest-xdist 3.9 and ruff 0.17.7 in both; cryptography 51 in the Server; Polars 2.2 in the Hub, matching the Server. passlib stays at 1.7.4
 - **Releases are drafts** - `release.yml` creates a draft for human review, marks tags containing `-` as pre-releases, requires a semver tag on `main` with a passing CI run, and pre-releases never update the stable download index or the `latest` Docker tag
 - **Hub server selection** - Automatic selection picks the least-loaded online server (ties broken at random) instead of always the first (#71)
 - **Hub-triggered runs** - Manual runs execute as the triggering user and scheduled runs as the schedule creator
