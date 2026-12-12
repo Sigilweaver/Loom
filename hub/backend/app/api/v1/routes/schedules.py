@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dependencies import CurrentUser, RequireAuditor, RequireUser
+from app.api.dependencies import CurrentUser, RequireUser
 from app.api.v1.routes.executions import require_own_workflow
 from app.db.database import get_db
 from app.domain.auth.roles import Role, get_role_level
@@ -261,10 +261,13 @@ async def create_schedule(
 @router.get("/{schedule_id}", response_model=ScheduleResponse)
 async def get_schedule(
     schedule_id: UUID,
-    _user: SessionInfo = RequireAuditor,
+    user: CurrentUser,
     db: AsyncSession = Depends(get_db),
 ) -> ScheduleResponse:
-    """Get schedule details. Requires auditor role or higher."""
+    """Get schedule details.
+
+    Accessible to auditor+ or the user who created the schedule.
+    """
     service = ScheduleService(db)
 
     try:
@@ -273,6 +276,13 @@ async def get_schedule(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Schedule {schedule_id} not found",
+        )
+
+    is_auditor = get_role_level(user.role) <= get_role_level(Role.AUDITOR)
+    if not is_auditor and schedule.created_by_id != user.user_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot view schedules created by other users",
         )
 
     return _info_to_response(schedule)

@@ -607,7 +607,9 @@ export interface paths {
         };
         /**
          * Get Execution
-         * @description Get execution details by ID. Requires auditor role or higher.
+         * @description Get execution details by ID.
+         *
+         *     Accessible to auditor+ or the user who triggered the execution.
          */
         get: operations["get_execution_api_v1_executions__execution_id__get"];
         put?: never;
@@ -696,7 +698,7 @@ export interface paths {
          * Get Execution Code
          * @description Get generated code for an execution.
          *
-         *     Requires auditor role or higher.
+         *     Accessible to auditor+ or the user who triggered the execution.
          */
         get: operations["get_execution_code_api_v1_executions__execution_id__code_get"];
         put?: never;
@@ -718,7 +720,7 @@ export interface paths {
          * Get Execution Connections
          * @description Get connection operations for an execution.
          *
-         *     Requires auditor role or higher.
+         *     Accessible to auditor+ or the user who triggered the execution.
          */
         get: operations["get_execution_connections_api_v1_executions__execution_id__connections_get"];
         put?: never;
@@ -740,7 +742,7 @@ export interface paths {
          * Get Execution Logs
          * @description Get logs for an execution.
          *
-         *     Requires auditor role or higher.
+         *     Accessible to auditor+ or the user who triggered the execution.
          */
         get: operations["get_execution_logs_api_v1_executions__execution_id__logs_get"];
         put?: never;
@@ -762,7 +764,7 @@ export interface paths {
          * Get Execution Plans
          * @description Get query plans for an execution.
          *
-         *     Requires auditor role or higher.
+         *     Accessible to auditor+ or the user who triggered the execution.
          */
         get: operations["get_execution_plans_api_v1_executions__execution_id__plans_get"];
         put?: never;
@@ -784,7 +786,7 @@ export interface paths {
          * Get Execution Record
          * @description Get full execution record including rich details.
          *
-         *     Requires auditor role or higher.
+         *     Accessible to auditor+ or the user who triggered the execution.
          */
         get: operations["get_execution_record_api_v1_executions__execution_id__record_get"];
         put?: never;
@@ -1175,7 +1177,9 @@ export interface paths {
         };
         /**
          * Get Schedule
-         * @description Get schedule details. Requires auditor role or higher.
+         * @description Get schedule details.
+         *
+         *     Accessible to auditor+ or the user who created the schedule.
          */
         get: operations["get_schedule_api_v1_schedules__schedule_id__get"];
         /**

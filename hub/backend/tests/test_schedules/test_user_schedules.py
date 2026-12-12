@@ -397,13 +397,11 @@ class TestUserSchedulesFiltering:
         assert response.json()["total"] == 0
 
     @pytest.mark.asyncio
-    async def test_user_cannot_get_schedule_by_id(
-        self, user_headers, auditor_headers, test_server
+    async def test_user_cannot_get_other_users_schedule_by_id(
+        self, user_headers, second_user_headers, test_server
     ):
-        """User cannot get schedule details via GET /schedules/{id}."""
+        """User cannot get another user's schedule via GET /schedules/{id}."""
         async with new_client() as client:
-            # User creates a workflow and schedule (another user would need
-            # to be able to create, but we use auditor to read the ID)
             upload_response = await client.post(
                 "/api/v1/workflows",
                 headers=user_headers,
@@ -429,10 +427,59 @@ class TestUserSchedulesFiltering:
             )
             schedule_id = create_response.json()["id"]
 
-            # User tries to get by ID via /schedules/{id} endpoint (auditor+)
+            # A second user tries to read the first user's schedule
+            response = await client.get(
+                f"/api/v1/schedules/{schedule_id}",
+                headers=second_user_headers,
+            )
+
+        assert response.status_code == 403
+
+    @pytest.mark.asyncio
+    async def test_user_can_get_own_schedule_by_id(self, user_headers, test_server):
+        """User can read a schedule they created via GET /schedules/{id}."""
+        async with new_client() as client:
+            upload_response = await client.post(
+                "/api/v1/workflows",
+                headers=user_headers,
+                files={
+                    "file": (
+                        "test.swwf",
+                        make_workflow_content(),
+                        "application/octet-stream",
+                    )
+                },
+                data={"folder_path": "/", "tags": ""},
+            )
+            workflow_id = upload_response.json()["id"]
+
+            create_response = await client.post(
+                "/api/v1/schedules",
+                headers=user_headers,
+                json={
+                    "workflow_id": workflow_id,
+                    "cron_expression": "0 6 * * *",
+                    "target_server_id": test_server["id"],
+                },
+            )
+            schedule_id = create_response.json()["id"]
+
             response = await client.get(
                 f"/api/v1/schedules/{schedule_id}",
                 headers=user_headers,
             )
 
-        assert response.status_code == 403
+        assert response.status_code == 200
+        assert response.json()["id"] == schedule_id
+        assert response.json()["cron_expression"] == "0 6 * * *"
+
+    @pytest.mark.asyncio
+    async def test_missing_schedule_returns_404(self, user_headers):
+        """An unknown schedule id is 404 for a regular user too."""
+        async with new_client() as client:
+            response = await client.get(
+                "/api/v1/schedules/00000000-0000-0000-0000-000000000000",
+                headers=user_headers,
+            )
+
+        assert response.status_code == 404

@@ -16,7 +16,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dependencies import CurrentUser, RequireAuditor, RequireUser
+from app.api.dependencies import CurrentUser, RequireUser
 from app.db.database import get_db
 from app.db.models import ExecutionRecord, Workflow
 from app.domain.artifacts import (
@@ -415,20 +415,15 @@ async def trigger_execution(
 @router.get("/{execution_id}", response_model=ExecutionResponse)
 async def get_execution(
     execution_id: UUID,
-    _user: SessionInfo = RequireAuditor,
+    user: CurrentUser,
     db: AsyncSession = Depends(get_db),
 ) -> ExecutionResponse:
-    """Get execution details by ID. Requires auditor role or higher."""
-    service = _get_service(db)
+    """Get execution details by ID.
 
-    try:
-        info = await service.get_execution(execution_id)
-        return _info_to_response(info)
-    except ExecutionNotFoundError:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Execution not found",
-        )
+    Accessible to auditor+ or the user who triggered the execution.
+    """
+    info = await _require_execution_access(execution_id, user, db)
+    return _info_to_response(info)
 
 
 @router.post("/{execution_id}/cancel", response_model=ExecutionResponse)
@@ -511,13 +506,14 @@ def _record_to_summary(record: ExecutionRecord) -> ExecutionRecordSummary:
 @router.get("/{execution_id}/record", response_model=ExecutionRecordResponse)
 async def get_execution_record(
     execution_id: UUID,
-    _auditor: SessionInfo = RequireAuditor,
+    user: CurrentUser,
     db: AsyncSession = Depends(get_db),
 ) -> ExecutionRecordResponse:
     """Get full execution record including rich details.
 
-    Requires auditor role or higher.
+    Accessible to auditor+ or the user who triggered the execution.
     """
+    await _require_execution_access(execution_id, user, db)
     result = await db.execute(
         select(ExecutionRecord).where(ExecutionRecord.execution_id == execution_id)
     )
@@ -535,13 +531,14 @@ async def get_execution_record(
 @router.get("/{execution_id}/code")
 async def get_execution_code(
     execution_id: UUID,
-    _auditor: SessionInfo = RequireAuditor,
+    user: CurrentUser,
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     """Get generated code for an execution.
 
-    Requires auditor role or higher.
+    Accessible to auditor+ or the user who triggered the execution.
     """
+    await _require_execution_access(execution_id, user, db)
     result = await db.execute(
         select(ExecutionRecord).where(ExecutionRecord.execution_id == execution_id)
     )
@@ -559,13 +556,14 @@ async def get_execution_code(
 @router.get("/{execution_id}/plans")
 async def get_execution_plans(
     execution_id: UUID,
-    _auditor: SessionInfo = RequireAuditor,
+    user: CurrentUser,
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     """Get query plans for an execution.
 
-    Requires auditor role or higher.
+    Accessible to auditor+ or the user who triggered the execution.
     """
+    await _require_execution_access(execution_id, user, db)
     result = await db.execute(
         select(ExecutionRecord).where(ExecutionRecord.execution_id == execution_id)
     )
@@ -583,13 +581,14 @@ async def get_execution_plans(
 @router.get("/{execution_id}/connections")
 async def get_execution_connections(
     execution_id: UUID,
-    _auditor: SessionInfo = RequireAuditor,
+    user: CurrentUser,
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     """Get connection operations for an execution.
 
-    Requires auditor role or higher.
+    Accessible to auditor+ or the user who triggered the execution.
     """
+    await _require_execution_access(execution_id, user, db)
     result = await db.execute(
         select(ExecutionRecord).where(ExecutionRecord.execution_id == execution_id)
     )
@@ -607,13 +606,14 @@ async def get_execution_connections(
 @router.get("/{execution_id}/logs")
 async def get_execution_logs(
     execution_id: UUID,
-    _auditor: SessionInfo = RequireAuditor,
+    user: CurrentUser,
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     """Get logs for an execution.
 
-    Requires auditor role or higher.
+    Accessible to auditor+ or the user who triggered the execution.
     """
+    await _require_execution_access(execution_id, user, db)
     result = await db.execute(
         select(ExecutionRecord).where(ExecutionRecord.execution_id == execution_id)
     )
@@ -649,11 +649,12 @@ def _artifact_to_response(artifact: Any) -> ArtifactResponse:
 
 async def _require_execution_access(
     execution_id: UUID, user: SessionInfo, db: AsyncSession
-) -> None:
+) -> ExecutionInfo:
     """Allow auditor+ or the execution's owner; otherwise raise.
 
-    Raises 404 if the execution does not exist (so non-owners cannot probe
-    for valid execution IDs) and 403 if it exists but is owned by someone else.
+    Returns the execution so callers need not load it again. Raises 404 if
+    the execution does not exist and 403 if it exists but was triggered by
+    someone else (the same split the cancel route uses).
     """
     service = _get_service(db)
     try:
@@ -665,12 +666,12 @@ async def _require_execution_access(
         )
 
     if get_role_level(user.role) <= get_role_level(Role.AUDITOR):
-        return
+        return execution
     if execution.triggered_by_id == user.user_id:
-        return
+        return execution
     raise HTTPException(
         status_code=status.HTTP_403_FORBIDDEN,
-        detail="Cannot access artifacts for executions triggered by other users",
+        detail="Cannot access executions triggered by other users",
     )
 
 

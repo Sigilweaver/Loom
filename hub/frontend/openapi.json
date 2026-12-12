@@ -5301,7 +5301,7 @@
     },
     "/api/v1/executions/{execution_id}": {
       "get": {
-        "description": "Get execution details by ID. Requires auditor role or higher.",
+        "description": "Get execution details by ID.\n\nAccessible to auditor+ or the user who triggered the execution.",
         "operationId": "get_execution_api_v1_executions__execution_id__get",
         "parameters": [
           {
@@ -5489,7 +5489,7 @@
     },
     "/api/v1/executions/{execution_id}/code": {
       "get": {
-        "description": "Get generated code for an execution.\n\nRequires auditor role or higher.",
+        "description": "Get generated code for an execution.\n\nAccessible to auditor+ or the user who triggered the execution.",
         "operationId": "get_execution_code_api_v1_executions__execution_id__code_get",
         "parameters": [
           {
@@ -5536,7 +5536,7 @@
     },
     "/api/v1/executions/{execution_id}/connections": {
       "get": {
-        "description": "Get connection operations for an execution.\n\nRequires auditor role or higher.",
+        "description": "Get connection operations for an execution.\n\nAccessible to auditor+ or the user who triggered the execution.",
         "operationId": "get_execution_connections_api_v1_executions__execution_id__connections_get",
         "parameters": [
           {
@@ -5583,7 +5583,7 @@
     },
     "/api/v1/executions/{execution_id}/logs": {
       "get": {
-        "description": "Get logs for an execution.\n\nRequires auditor role or higher.",
+        "description": "Get logs for an execution.\n\nAccessible to auditor+ or the user who triggered the execution.",
         "operationId": "get_execution_logs_api_v1_executions__execution_id__logs_get",
         "parameters": [
           {
@@ -5630,7 +5630,7 @@
     },
     "/api/v1/executions/{execution_id}/plans": {
       "get": {
-        "description": "Get query plans for an execution.\n\nRequires auditor role or higher.",
+        "description": "Get query plans for an execution.\n\nAccessible to auditor+ or the user who triggered the execution.",
         "operationId": "get_execution_plans_api_v1_executions__execution_id__plans_get",
         "parameters": [
           {
@@ -5677,7 +5677,7 @@
     },
     "/api/v1/executions/{execution_id}/record": {
       "get": {
-        "description": "Get full execution record including rich details.\n\nRequires auditor role or higher.",
+        "description": "Get full execution record including rich details.\n\nAccessible to auditor+ or the user who triggered the execution.",
         "operationId": "get_execution_record_api_v1_executions__execution_id__record_get",
         "parameters": [
           {
@@ -6849,7 +6849,7 @@
         ]
       },
       "get": {
-        "description": "Get schedule details. Requires auditor role or higher.",
+        "description": "Get schedule details.\n\nAccessible to auditor+ or the user who created the schedule.",
         "operationId": "get_schedule_api_v1_schedules__schedule_id__get",
         "parameters": [
           {
