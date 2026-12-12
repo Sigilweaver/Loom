@@ -425,3 +425,9 @@ select option:checked {
   text-decoration: underline;
 }
 }
+
+/* Tools inside a muted container */
+.react-flow__node.loom-tool-muted {
+  opacity: 0.45;
+  filter: grayscale(0.6);
+}

@@ -58,7 +58,8 @@ export const CanvasActionMenu: React.FC<Props> = ({ open, coords, items, onClose
         borderRadius: 6,
         boxShadow: 'var(--color-canvas-controls-shadow)',
         zIndex: 10000,
-        width: 140,
+        minWidth: 140,
+        maxWidth: 240,
         overflow: 'hidden',
       }}
       onMouseLeave={onClose}
@@ -88,7 +89,7 @@ export const CanvasActionMenu: React.FC<Props> = ({ open, coords, items, onClose
           }}
         >
           <div style={{ display: 'flex', width: '100%', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-            <span>{it.label}</span>
+            <span style={{ whiteSpace: 'nowrap' }}>{it.label}</span>
             {it.hint ? (
               <span style={{ opacity: hoveredKey === it.key ? 0.75 : 0, transition: 'opacity 120ms', fontSize: 12, color: 'var(--color-text-tertiary)' }}>
                 {it.hint}

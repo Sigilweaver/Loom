@@ -11,9 +11,13 @@ export interface UseCanvasKeyboardParams {
   doCut: () => void;
   doPaste: () => void;
   moveSelectedNodes: (e: React.KeyboardEvent) => boolean;
+  /** Ctrl/Cmd+G: group the selected tools into a container. */
+  onGroup?: () => void;
+  /** Ctrl/Cmd+Shift+G: take the selected tools out of their container. */
+  onUngroup?: () => void;
 }
 
-export function useCanvasKeyboard({ isFirefox, setNodes, setEdges, onToolSelect, doCopy, doCut, doPaste, moveSelectedNodes }: UseCanvasKeyboardParams) {
+export function useCanvasKeyboard({ isFirefox, setNodes, setEdges, onToolSelect, doCopy, doCut, doPaste, moveSelectedNodes, onGroup, onUngroup }: UseCanvasKeyboardParams) {
   return useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement | null;
     const isTyping = !!target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
@@ -34,6 +38,14 @@ export function useCanvasKeyboard({ isFirefox, setNodes, setEdges, onToolSelect,
     }
     // Alt combinations are app commands (Ctrl+Alt+X toggles the code viewer), not clipboard.
     if (e.altKey) return;
+    if ((e.key === 'g' || e.key === 'G') && (e.ctrlKey || e.metaKey)) {
+      const handler = e.shiftKey ? onUngroup : onGroup;
+      if (handler) {
+        e.preventDefault();
+        handler();
+      }
+      return;
+    }
     const isCopy = (e.key === 'c' || e.key === 'C') && (e.ctrlKey || e.metaKey);
     const isCut = (e.key === 'x' || e.key === 'X') && (e.ctrlKey || e.metaKey);
     const isPaste = (e.key === 'v' || e.key === 'V') && (e.ctrlKey || e.metaKey);
@@ -42,12 +54,13 @@ export function useCanvasKeyboard({ isFirefox, setNodes, setEdges, onToolSelect,
     if (isPaste && isFirefox) { return; }
     e.preventDefault();
     if (isSelectAll) {
-      setNodes(ns => ns.map(n => ({ ...n, selected: true })));
+      // Tools hidden in a collapsed container stay unselected.
+      setNodes(ns => ns.map(n => ({ ...n, selected: !n.hidden })));
       onToolSelect?.(null);
       return;
     }
     if (isCopy) doCopy();
     if (isCut) doCut();
     if (isPaste) doPaste();
-  }, [isFirefox, setNodes, setEdges, onToolSelect, doCopy, doCut, doPaste, moveSelectedNodes]);
+  }, [isFirefox, setNodes, setEdges, onToolSelect, doCopy, doCut, doPaste, moveSelectedNodes, onGroup, onUngroup]);
 }

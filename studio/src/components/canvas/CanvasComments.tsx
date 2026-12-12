@@ -54,6 +54,7 @@ const ToolLabel = memo(function ToolLabel({
   maxWidth,
   maxHeight,
   alignment,
+  muted = false,
 }: {
   x: number;
   y: number;
@@ -63,6 +64,7 @@ const ToolLabel = memo(function ToolLabel({
   maxWidth: number;
   maxHeight: number;
   alignment: 'left' | 'center' | 'right';
+  muted?: boolean;
 }) {
   return (
     <div
@@ -84,6 +86,7 @@ const ToolLabel = memo(function ToolLabel({
         borderRadius: 4,
         padding: '2px 6px',
         pointerEvents: 'none',
+        opacity: muted ? 0.45 : 1,
       }}
       title={comment ? `${name}\n${comment}` : name}
     >
@@ -126,7 +129,7 @@ function CanvasComments() {
 
   // Build label data from nodes - memo to avoid recalc on unrelated re-renders
   const labels = useMemo(() => {
-    return nodes.map((node) => {
+    return nodes.filter((node) => node.type === 'workflow' && !node.hidden).map((node) => {
       const { tool, definition } = node.data as unknown as NodeData;
       const comment = resolveComment(tool, commentsSettings.visible);
       return {
@@ -136,6 +139,7 @@ function CanvasComments() {
         name: definition.name,
         comment,
         categoryColor: getCategoryColor(definition.category),
+        muted: node.className?.includes('loom-tool-muted') ?? false,
       };
     });
   }, [nodes, commentsSettings.visible]);
@@ -167,6 +171,7 @@ function CanvasComments() {
           maxWidth={commentsSettings.maxWidth}
           maxHeight={commentsSettings.maxHeight}
           alignment={commentsSettings.alignment}
+          muted={label.muted}
         />
       ))}
     </div>

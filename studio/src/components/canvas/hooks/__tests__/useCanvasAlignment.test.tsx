@@ -119,3 +119,36 @@ describe("useCanvasAlignment", () => {
     expect(onCommitTransaction).not.toHaveBeenCalled();
   });
 });
+
+describe("useCanvasAlignment align and distribute", () => {
+  const mk = (id: string, x: number, y: number, selected = true) => ({
+    id, type: "workflow", position: { x, y }, data: {}, selected, measured: { width: 60, height: 60 },
+  });
+
+  it("aligns selected tools in one transaction", () => {
+    const onToolMove = vi.fn();
+    const onBeginTransaction = vi.fn();
+    const onCommitTransaction = vi.fn();
+    const nodes = [mk("a", 0, 0), mk("b", 100, 50), mk("c", 300, 300, false)];
+    const { result } = renderHook(() =>
+      useCanvasAlignment({ onToolMove, onBeginTransaction, onCommitTransaction, getNodes: () => nodes as never }),
+    );
+    result.current.align("top");
+    expect(onBeginTransaction).toHaveBeenCalledTimes(1);
+    expect(onToolMove).toHaveBeenCalledTimes(1);
+    expect(onToolMove).toHaveBeenCalledWith("b", 100, 0);
+    expect(onCommitTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  it("does nothing when the selection is too small", () => {
+    const onToolMove = vi.fn();
+    const onBeginTransaction = vi.fn();
+    const nodes = [mk("a", 0, 0), mk("b", 100, 50)];
+    const { result } = renderHook(() =>
+      useCanvasAlignment({ onToolMove, onBeginTransaction, onCommitTransaction: vi.fn(), getNodes: () => nodes as never }),
+    );
+    result.current.distribute("horizontal");
+    expect(onBeginTransaction).not.toHaveBeenCalled();
+    expect(onToolMove).not.toHaveBeenCalled();
+  });
+});
