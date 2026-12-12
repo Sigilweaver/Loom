@@ -18,6 +18,8 @@ import type { ExecutionMode } from '../../types/settings';
 import { hasHubClient, getHubClient, clearHubClient, initHubClient } from '../../api/hub';
 import { triggerHubConnectionsRefresh } from '../../hooks/useAllConnections';
 import AISettingsPanel from '../ai/AISettingsPanel';
+import { useUIStore } from '@state/uiStore';
+import { confirmAction } from '@state/confirmStore';
 
 interface SectionProps {
   id: string;
@@ -179,7 +181,13 @@ const SettingsPane: React.FC = () => {
   };
 
   const handleReset = async () => {
-    if (confirm('Reset all settings to defaults? This cannot be undone.')) {
+    const confirmed = await confirmAction({
+      title: 'Reset all settings to their defaults?',
+      message: 'This cannot be undone.',
+      confirmLabel: 'Reset settings',
+      destructive: true,
+    });
+    if (confirmed) {
       await resetToDefaults();
     }
   };
@@ -397,6 +405,10 @@ const SettingsPane: React.FC = () => {
                         setHubConnections(conns.map(c => ({ id: c.id, name: c.name, type: c.type })));
                       } catch (e) {
                         console.error('Failed to load Hub connections:', e);
+                        useUIStore.getState().showNotification(
+                          `Could not load Hub connections: ${e instanceof Error ? e.message : String(e)}`,
+                          'error'
+                        );
                       } finally {
                         setHubConnectionsLoading(false);
                       }

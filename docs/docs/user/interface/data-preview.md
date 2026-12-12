@@ -47,6 +47,7 @@ Data Preview and Data Profile have a column of buttons for the selected tool. **
 - Drag to select cells. Arrow keys move the selection, and `Shift` with a click or arrow key extends it. Click a header to select a column. `Ctrl+A` selects everything and `Esc` clears the selection.
 - `Ctrl+C` copies the selection with headers. `Ctrl+Shift+C` copies without headers. With nothing selected, the **Copy All** buttons copy the whole sample. Copies are tab-separated, so they paste into a spreadsheet.
 - Double-click a cell to copy its value. Long values are shortened in the table.
+- A tool that ran and produced no rows shows its columns and **0 rows**, so you can tell an empty result from one that has not run.
 
 ## Data Profile
 

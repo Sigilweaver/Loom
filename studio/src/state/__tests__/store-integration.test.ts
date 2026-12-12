@@ -44,8 +44,7 @@ vi.mock("uuid", () => ({
   v4: vi.fn(() => `tab-${Math.random().toString(36).substring(7)}`),
 }));
 
-// Mock window.confirm for dirty tab confirmation
-const mockConfirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+import { useConfirmStore } from "../confirmStore";
 
 // Mock cache functions
 vi.mock("../../api/cache", () => ({
@@ -122,7 +121,7 @@ describe("Store Integration Tests", () => {
     });
 
     // Reset mock
-    mockConfirm.mockReturnValue(true);
+    useConfirmStore.setState({ pending: null });
   });
 
   describe("Workflow + History Integration", () => {
@@ -1180,25 +1179,28 @@ describe("Store Integration Tests", () => {
       expect(useHistoryStore.getState().canRedo()).toBe(false);
     });
 
-    test("should handle closing dirty tab with confirmation", () => {
+    test("should handle closing dirty tab with confirmation", async () => {
       const tabId = useTabStore.getState().createTab("Dirty Tab");
       useTabStore.getState().markTabDirty(tabId);
       
-      // Mock confirmation returns true
-      mockConfirm.mockReturnValue(true);
+      // Closing asks first; the tab closes once the user confirms.
       const closed = useTabStore.getState().closeTab(tabId);
-      
-      expect(closed).toBe(true);
-      expect(mockConfirm).toHaveBeenCalled();
+      expect(closed).toBe(false);
+      expect(useConfirmStore.getState().pending).not.toBeNull();
+
+      useConfirmStore.getState().answer(true);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(useTabStore.getState().getTabById(tabId)).toBeUndefined();
     });
 
-    test("should cancel closing dirty tab when declined", () => {
+    test("should cancel closing dirty tab when declined", async () => {
       const tabId = useTabStore.getState().createTab("Dirty Tab");
       useTabStore.getState().markTabDirty(tabId);
       
-      // Mock confirmation returns false
-      mockConfirm.mockReturnValue(false);
       const closed = useTabStore.getState().closeTab(tabId);
+      useConfirmStore.getState().answer(false);
+      await Promise.resolve();
       
       expect(closed).toBe(false);
       expect(useTabStore.getState().tabs).toHaveLength(1);

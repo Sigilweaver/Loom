@@ -344,6 +344,7 @@ const DataTable = () => {
     containerRef.current?.focus();
     
     const rowCount = previewState.data.length;
+    if (rowCount === 0) return;
     if (e.shiftKey && anchorCol !== null) {
       // Extend to column range
       setSelection({
@@ -372,6 +373,7 @@ const DataTable = () => {
     if (!isSelectingColumns || anchorCol === null || !previewState?.data) return;
     
     const rowCount = previewState.data.length;
+    if (rowCount === 0) return;
     setSelection({
       startRow: 0,
       startCol: anchorCol,
@@ -534,7 +536,7 @@ const DataTable = () => {
     // Ctrl+A - select all
     if ((e.ctrlKey || e.metaKey) && e.key === 'a') {
       e.preventDefault();
-      if (previewState?.data && columnNames.length > 0) {
+      if (previewState?.data && previewState.data.length > 0 && columnNames.length > 0) {
         setAnchorCell({ row: 0, col: 0 });
         setSelection({
           startRow: 0,
@@ -704,7 +706,9 @@ const DataTable = () => {
 
   const { schema, data } = previewState;
 
-  if (!schema || schema.length === 0 || !data || data.length === 0) {
+  // A result with columns but no rows still shows its columns, so an empty
+  // result doesn't look the same as one that has not run.
+  if (!schema || schema.length === 0 || !data) {
     return (
       <div className="flex items-center justify-center h-full text-sm text-theme-text-secondary">
         No data available for this socket.
@@ -734,7 +738,7 @@ const DataTable = () => {
       <div className="flex-shrink-0 flex items-center justify-between p-2 mb-2 rounded bg-theme-surface-elevated border border-theme-border-primary">
         <div className="flex items-center gap-3 text-xs text-theme-text-secondary">
           <span>
-            <strong>{data.length}</strong> rows × <strong>{schema.length}</strong> columns
+            <strong>{data.length}</strong> {data.length === 1 ? 'row' : 'rows'} × <strong>{schema.length}</strong> {schema.length === 1 ? 'column' : 'columns'}
           </span>
           {selection && (() => {
             const norm = normalizeSelection(selection);
@@ -972,6 +976,11 @@ const DataTable = () => {
             })}
           </tbody>
         </table>
+        {data.length === 0 && (
+          <p className="px-3 py-6 text-center text-xs text-theme-text-secondary">
+            No rows. The tool ran, and its output is empty.
+          </p>
+        )}
       </div>
       
       {/* Context Menu */}

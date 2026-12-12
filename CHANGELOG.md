@@ -142,6 +142,7 @@ and documentation checked against the code.
 - **Hub Docker image** build failed (`npm ci` without a lockfile; now uses Bun)
 - **File search** rescanned symlink cycles; browse and execute now share one allowlist rule
 - **Keyboard access to the add-tool menu and side panel** - The menu that adds a tool from the canvas (right-click, or a wire dropped on empty canvas) worked only with a mouse; it now uses the shared menu, so arrow keys, Enter, Escape and typing a letter work, and its keys no longer also move or deselect tools on the canvas. The Tools, Workflow, Settings and AI buttons in the left pane are now a real tab list with arrow keys. The favorites star shows when a tool has keyboard focus and on touch screens, and the AI helpers' close buttons and the model list refresh buttons have names for screen readers
+- **Empty results, silent failures and confirm dialogs** - A tool that ran and produced no rows showed "No data available", the same as one that had not run; Data Preview now shows its columns and "0 rows" (and says "1 row" and "1 column"). Opening a file dialog, copying the generated code and refreshing Hub connections in Settings now show a notification when they fail, not only a console message. Closing tabs with unsaved changes and resetting settings asked with the browser's own prompt and deleting a connection with an inline check mark; all three now use one in-app confirm dialog, with Cancel focused first
 
 ### Security
 

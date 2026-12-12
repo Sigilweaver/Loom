@@ -2,6 +2,7 @@ import { EmissionMap } from "@domain/workflow/entities/workflow";
 import React, { useId, useState, useCallback } from "react";
 import { platform } from "@platform";
 import { BrowserFileWarning } from "./BrowserFileWarning";
+import { useUIStore } from "@state/uiStore";
 import { ConfigField } from "./ConfigField";
 import { usePrimitiveEmission } from "./hooks";
 import { useSettingsStore } from "@state/settingsStore";
@@ -174,6 +175,7 @@ export const ConfigFile: React.FC<ConfigFileProps> = ({
         }
       } catch (error) {
         console.error("Error opening save dialog:", error);
+        useUIStore.getState().showNotification(`Could not open the save dialog: ${error instanceof Error ? error.message : String(error)}`, "error");
       }
     } else if (mode === "open" && platform.capabilities.nativeDialogs) {
       // Open dialog for input files (must exist)
@@ -186,6 +188,7 @@ export const ConfigFile: React.FC<ConfigFileProps> = ({
         }
       } catch (error) {
         console.error("Error opening file dialog:", error);
+        useUIStore.getState().showNotification(`Could not open the file dialog: ${error instanceof Error ? error.message : String(error)}`, "error");
       }
     } else {
       // Fallback for web browser
