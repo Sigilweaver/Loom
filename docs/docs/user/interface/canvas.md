@@ -38,6 +38,8 @@ The copy holds what **Save** would write: tools, wires, settings and the workflo
 
 ## Adding tools
 
+An empty canvas offers sample workflows to start from. See [Getting Started](../getting-started.md#start-from-a-sample).
+
 You can add a tool in three ways.
 
 1. Drag it from the **Tools** tab in the left pane onto the canvas. See [Tool Palette](./tool-palette.md).

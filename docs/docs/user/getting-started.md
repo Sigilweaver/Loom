@@ -34,6 +34,10 @@ Studio has four areas.
 
 See the [Interface](./interface/canvas.md) pages for details.
 
+## Start from a sample
+
+An empty workflow offers three samples in the middle of the canvas: **Sales by region**, **Tidy a contact list** and **Match orders to customers**. Each starts from [Text Input](./tools/input-output/text-input.md) tables, so it needs no files. Click a sample to add it, then click any tool's output socket to preview its result. Add a Write tool to save the result. **Undo** removes the sample again.
+
 ## Build your first workflow
 
 You will read a CSV file, keep some rows and write them to Parquet.

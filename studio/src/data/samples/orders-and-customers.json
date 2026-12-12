@@ -1,0 +1,223 @@
+{
+  "version": "1.0",
+  "meta": {
+    "name": "Match orders to customers",
+    "description": "Join typed orders to their customers; unmatched rows come out of the side sockets.",
+    "author": "Sigilweaver Loom",
+    "workflowId": "sample",
+    "created": "2026-12-11T00:00:00Z",
+    "defaultEngine": "core/polars"
+  },
+  "tools": [
+    {
+      "id": "customers",
+      "type": "TextInput",
+      "x": 80,
+      "y": 120,
+      "config": {
+        "columns": [
+          {
+            "name": "customer_id",
+            "type": "Int64"
+          },
+          {
+            "name": "name",
+            "type": "String"
+          },
+          {
+            "name": "city",
+            "type": "String"
+          }
+        ],
+        "rows": [
+          [
+            "1",
+            "Ada",
+            "London"
+          ],
+          [
+            "2",
+            "Grace",
+            "New York"
+          ],
+          [
+            "3",
+            "Alan",
+            "Manchester"
+          ]
+        ]
+      },
+      "sockets": [
+        {
+          "id": "output",
+          "direction": "output"
+        }
+      ]
+    },
+    {
+      "id": "orders",
+      "type": "TextInput",
+      "x": 80,
+      "y": 300,
+      "config": {
+        "columns": [
+          {
+            "name": "order_id",
+            "type": "Int64"
+          },
+          {
+            "name": "customer_id",
+            "type": "Int64"
+          },
+          {
+            "name": "amount",
+            "type": "Float64"
+          },
+          {
+            "name": "ordered",
+            "type": "Date"
+          }
+        ],
+        "rows": [
+          [
+            "101",
+            "1",
+            "49.9",
+            "2026-11-02"
+          ],
+          [
+            "102",
+            "2",
+            "120",
+            "2026-11-03"
+          ],
+          [
+            "103",
+            "1",
+            "15.25",
+            "2026-11-10"
+          ],
+          [
+            "104",
+            "4",
+            "60",
+            "2026-11-12"
+          ]
+        ]
+      },
+      "sockets": [
+        {
+          "id": "output",
+          "direction": "output"
+        }
+      ]
+    },
+    {
+      "id": "match",
+      "type": "Join",
+      "x": 340,
+      "y": 200,
+      "config": {
+        "joinType": "inner",
+        "leftKeys": [
+          "customer_id"
+        ],
+        "rightKeys": [
+          "customer_id"
+        ]
+      },
+      "sockets": [
+        {
+          "id": "input-left",
+          "direction": "input",
+          "type": "L"
+        },
+        {
+          "id": "input-right",
+          "direction": "input",
+          "type": "R"
+        },
+        {
+          "id": "output-left",
+          "direction": "output",
+          "type": "L"
+        },
+        {
+          "id": "output-match",
+          "direction": "output",
+          "type": "J"
+        },
+        {
+          "id": "output-right",
+          "direction": "output",
+          "type": "R"
+        }
+      ]
+    },
+    {
+      "id": "spend",
+      "type": "Summarize",
+      "x": 580,
+      "y": 200,
+      "config": {
+        "groupByColumns": [
+          "name"
+        ],
+        "aggregations": [
+          {
+            "column": "amount",
+            "operation": "Sum",
+            "outputName": "total"
+          },
+          {
+            "column": "order_id",
+            "operation": "Count",
+            "outputName": "orders"
+          }
+        ]
+      },
+      "sockets": [
+        {
+          "id": "input",
+          "direction": "input"
+        },
+        {
+          "id": "output",
+          "direction": "output"
+        }
+      ]
+    }
+  ],
+  "wires": [
+    {
+      "from": {
+        "tool": "customers",
+        "socket": "output"
+      },
+      "to": {
+        "tool": "match",
+        "socket": "input-left"
+      }
+    },
+    {
+      "from": {
+        "tool": "orders",
+        "socket": "output"
+      },
+      "to": {
+        "tool": "match",
+        "socket": "input-right"
+      }
+    },
+    {
+      "from": {
+        "tool": "match",
+        "socket": "output-match"
+      },
+      "to": {
+        "tool": "spend",
+        "socket": "input"
+      }
+    }
+  ]
+}
