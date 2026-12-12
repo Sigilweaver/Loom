@@ -44,6 +44,7 @@ _SOCKETS: dict[str, tuple[list[str], list[str]]] = {
     "Bin": (["input"], ["output"]),
     "Cleanse": (["input"], ["output"]),
     "TextInput": ([], ["output"]),
+    "GenerateRows": ([], ["output"]),
 }
 
 
@@ -511,3 +512,25 @@ async def test_text_input_export_matches_engine(tmp_path: Path):
     ]
     wires = [_wire("txt", "output", "out_t")]
     await _run_both(_workflow(tools, wires), tmp_path, ["text.csv"])
+
+
+@pytest.mark.asyncio
+async def test_generate_rows_export_matches_engine(tmp_path: Path):
+    """Whole numbers counting down, floats that land on the end, month steps
+    from the 31st, and quarter-hours."""
+    configs = {
+        "ints": {"start": 20, "end": -7, "step": -3, "columnName": "n"},
+        "floats": {"start": 0, "end": 2.5, "step": 0.1},
+        "months": {"kind": "date", "start": "2024-01-31", "end": "2025-03-31", "step": "1mo"},
+        "times": {
+            "kind": "datetime",
+            "start": "2024-03-30T22:45",
+            "end": "2024-04-01T01:00:30",
+            "step": "15m",
+            "columnName": "at",
+        },
+    }
+    tools = [_tool(f"gen_{name}", "GenerateRows", c) for name, c in configs.items()]
+    tools += [_csv_output(f"out_{name}", tmp_path / f"gen_{name}.csv") for name in configs]
+    wires = [_wire(f"gen_{name}", "output", f"out_{name}") for name in configs]
+    await _run_both(_workflow(tools, wires), tmp_path, [f"gen_{name}.csv" for name in configs])

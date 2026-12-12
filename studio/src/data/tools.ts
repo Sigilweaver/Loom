@@ -19,6 +19,7 @@ import {
   Trophy,
   Replace,
   ChartColumn,
+  ListOrdered,
 } from 'lucide-react';
 import { SigilweaverIcon } from '../components/icons/SigilweaverIcon';
 import { CommonSockets, FilterSockets, FindReplaceSockets, JoinSockets, UnionSockets, UniqueSockets } from '../domain/workflow/constants/socketIds';
@@ -49,6 +50,17 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
       { id: CommonSockets.OUTPUT, direction: 'output' }
     ],
     docsUrl: `${DOCS_BASE_URL}/tools/input-output/text-input`,
+  },
+  {
+    type: 'GenerateRows',
+    name: 'Generate Rows',
+    icon: ListOrdered,
+    category: 'connect',
+    defaultConfig: TOOL_DEFAULT_CONFIGS.GenerateRows,
+    sockets: [
+      { id: CommonSockets.OUTPUT, direction: 'output' }
+    ],
+    docsUrl: `${DOCS_BASE_URL}/tools/input-output/generate-rows`,
   },
   {
     type: 'Output',
