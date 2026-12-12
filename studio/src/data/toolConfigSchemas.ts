@@ -736,6 +736,59 @@ const FIND_REPLACE_SCHEMA: ToolConfigSchema = {
   },
 };
 
+const NEAREST_JOIN_SCHEMA: ToolConfigSchema = {
+  type: 'NearestJoin',
+  description:
+    'Match each left row to the right row whose key is nearest (by number, date, date-time or duration). Every left row is kept once, in input order; one output.',
+  fields: {
+    leftOn: {
+      description: 'Ordered key column of the left (L) input: a number, date, date-time or duration',
+      type: 'string',
+      default: '',
+      required: true,
+    },
+    rightOn: {
+      description: 'Ordered key column of the right (R) input, the same kind as leftOn',
+      type: 'string',
+      default: '',
+      required: true,
+    },
+    byLeft: {
+      description: 'Optional left columns that must equal byRight (pairs, same length)',
+      type: 'array',
+      items: { description: 'Column name', type: 'string' },
+      default: [],
+    },
+    byRight: {
+      description: 'Optional right columns that must equal byLeft (pairs, same length)',
+      type: 'array',
+      items: { description: 'Column name', type: 'string' },
+      default: [],
+    },
+    direction: {
+      description: 'backward: last right key at or before the left key; forward: first at or after; nearest: closest either way',
+      type: 'enum',
+      enum: ['backward', 'forward', 'nearest'] as const,
+      default: 'backward',
+    },
+    tolerance: {
+      description: 'Optional largest distance: a number for number keys, or a duration such as "30m", "2h", "1d" or "1h30m" (units w, d, h, m, s, ms, us) for date, date-time and duration keys. null for none',
+      type: 'string',
+      default: null,
+    },
+    allowExactMatches: {
+      description: 'Whether equal keys match',
+      type: 'boolean',
+      default: true,
+    },
+    rightSuffix: {
+      description: 'Suffix added to right columns whose names clash with left columns',
+      type: 'string',
+      default: '_right',
+    },
+  },
+};
+
 const SUMMARIZE_SCHEMA: ToolConfigSchema = {
   type: 'Summarize',
   description: 'Group rows and compute aggregate statistics.',
@@ -849,6 +902,7 @@ const SCHEMAS: ToolConfigSchema[] = [
   CLEANSE_SCHEMA,
   UNION_SCHEMA,
   JOIN_SCHEMA,
+  NEAREST_JOIN_SCHEMA,
   FIND_REPLACE_SCHEMA,
   SUMMARIZE_SCHEMA,
   PIVOT_SCHEMA,

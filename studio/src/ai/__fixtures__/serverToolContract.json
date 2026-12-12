@@ -499,6 +499,73 @@
       "title": "JoinToolConfig",
       "type": "object"
     },
+    "NearestJoin": {
+      "additionalProperties": true,
+      "description": "Typed config for Nearest Join. Defaults match Studio's defaultConfig.",
+      "properties": {
+        "allowExactMatches": {
+          "default": true,
+          "title": "Allowexactmatches",
+          "type": "boolean"
+        },
+        "byLeft": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Byleft",
+          "type": "array"
+        },
+        "byRight": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Byright",
+          "type": "array"
+        },
+        "direction": {
+          "default": "backward",
+          "enum": [
+            "backward",
+            "forward",
+            "nearest"
+          ],
+          "title": "Direction",
+          "type": "string"
+        },
+        "leftOn": {
+          "default": "",
+          "title": "Lefton",
+          "type": "string"
+        },
+        "rightOn": {
+          "default": "",
+          "title": "Righton",
+          "type": "string"
+        },
+        "rightSuffix": {
+          "default": "_right",
+          "title": "Rightsuffix",
+          "type": "string"
+        },
+        "tolerance": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tolerance"
+        }
+      },
+      "title": "NearestJoinToolConfig",
+      "type": "object"
+    },
     "Output": {
       "additionalProperties": true,
       "description": "Typed config for Output.\n\nOutput configs are polymorphic across writer formats (CSV, Parquet,\nExcel, IPC, JSON, etc.) so extra fields are allowed and only the\ndispatch fields are typed here.",
@@ -1176,6 +1243,7 @@
     "Input": [],
     "JSONParse": [],
     "Join": [],
+    "NearestJoin": [],
     "Output": [],
     "Pivot": [],
     "Sample": [],
@@ -1310,6 +1378,7 @@
     "Input": true,
     "JSONParse": false,
     "Join": false,
+    "NearestJoin": false,
     "Output": true,
     "Pivot": false,
     "Sample": false,
@@ -1334,6 +1403,7 @@
     "Input",
     "JSONParse",
     "Join",
+    "NearestJoin",
     "Output",
     "Pivot",
     "Sample",

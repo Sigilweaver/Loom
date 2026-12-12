@@ -269,6 +269,7 @@ The `.swwf` workflow format includes these engine-related fields:
 | **Union** | Combine multiple tables vertically | `input` (multiple) -> `output`                                               |
 | **Join**  | Join two tables on keys            | `input-left`, `input-right` -> `output-left`, `output-match`, `output-right` |
 | **FindReplace** (Find Replace) | Replace values from a lookup table | `input`, `input-lookup` -> `output` |
+| **NearestJoin** (Nearest Join) | Match each left row to the nearest right key | `input-left`, `input-right` -> `output` |
 
 ### Reshape
 
@@ -375,6 +376,23 @@ Join types: `inner`, `left`, `right`, `outer`. A Join with no keys is a cross jo
 ```
 
 Replaces values of `column` (from `input`) that equal a `findColumn` value (from `input-lookup`) with the `replaceColumn` value on that lookup row. The lookup is cut to its key and value, de-duplicated on the key keeping the first row (first match wins), and left-joined with `maintain_order="left"`, so the data's row count and order never change and no lookup column reaches the output. Nulls never match (`nulls_equal=False`). `caseSensitive: false` casts both keys to String and lowercases them; keys of different types are cast to String. `unmatched` is `keep` (default; the result takes the replace column's type when it equals the data column's type, and String otherwise) or `null` (the result takes the replace column's type). Empty `outputColumn` overwrites `column` in place; a name adds the result at the end and must not already be a data column. `column`, `findColumn` and `replaceColumn` are required, resolve case-insensitively like Join keys, and may not be List or Struct columns. A missing input on either socket is an error. Blocking and cached.
+
+### NearestJoin
+
+```json
+{
+  "leftOn": "trade_time",
+  "rightOn": "quote_time",
+  "byLeft": ["ticker"],
+  "byRight": ["ticker"],
+  "direction": "backward",
+  "tolerance": "5m",
+  "allowExactMatches": true,
+  "rightSuffix": "_right"
+}
+```
+
+Built on Polars `join_asof`. `leftOn` and `rightOn` (required) are number, Date, Datetime or Duration columns of the same kind; mixed number types are compared as Float64 (Decimal always is), and Datetime or Duration columns of different units at the finer unit. Datetime time zones must match. `direction` is `backward` (default: last right key at or before), `forward` (first at or after) or `nearest` (closest; the later key on an equal distance). `tolerance` (default `null`) is a non-negative number for number keys, or for temporal keys a string matching `([0-9]{1,9}(ms|us|w|d|h|m|s))+` in full, at most 100000 days; nothing else is passed to Polars. `byLeft`/`byRight` (default empty) are equal-length lists of exact-match columns of the same type (whole numbers of different sizes allowed; a right value the left type cannot hold matches nothing). Both sides are sorted inside the operation; the output has one row per left row in the left input's order (a row index helper column, renamed past any clash, is sorted back and dropped). Among right rows with the same key the first in the right input wins. Null keys and null match values never match; a left row with one gets nulls. Output columns: the left columns, then the right columns except `byRight`, with `rightSuffix` (default `_right`) on names the left has; a name that would still repeat is an error. Missing columns, key types that cannot be ordered or compared, a tolerance that does not fit the key kind and a key also used as a match column are errors from `get_output_schema` and `execute`. Blocking and cached; output row count equals the left row count.
 
 ### Summarize
 

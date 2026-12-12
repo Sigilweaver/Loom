@@ -54,6 +54,8 @@ export function generateComment(toolType: string, config: ToolConfig): string {
       return generateUnionComment(config);
     case "Join":
       return generateJoinComment(config);
+    case "NearestJoin":
+      return generateNearestJoinComment(config);
     case "Summarize":
       return generateSummarizeComment(config);
     case "Pivot":
@@ -437,6 +439,27 @@ function generateJoinComment(config: ToolConfig): string {
     return `${type} on ${key}`;
   }
   return `${type} on ${keyCount} keys`;
+}
+
+function generateNearestJoinComment(config: ToolConfig): string {
+  const left = safeString(config.leftOn);
+  const right = safeString(config.rightOn);
+  if (!left || !right) return "";
+
+  // "Nearest time at or before", or with two key names
+  // "Nearest quote_time at or before trade_time".
+  const direction = typeof config.direction === "string" ? config.direction : "backward";
+  const relations: Record<string, [string, string]> = {
+    backward: ["at or before", "at or before"],
+    forward: ["at or after", "at or after"],
+    nearest: ["either way", "to"],
+  };
+  const [alone, between] = relations[direction] ?? relations.backward!;
+  const head = left === right ? `Nearest ${left} ${alone}` : `Nearest ${right} ${between} ${left}`;
+  const byLeft = Array.isArray(config.byLeft) ? config.byLeft.map(safeString).filter(Boolean) : [];
+  const per = byLeft.length > 0 ? ` per ${byLeft.join(", ")}` : "";
+  const tolerance = safeString(config.tolerance);
+  return `${head}${per}${tolerance ? ` within ${tolerance}` : ""}`;
 }
 
 function generateSummarizeComment(config: ToolConfig): string {

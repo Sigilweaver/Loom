@@ -192,6 +192,19 @@ class TestUnknownConfigKeys:
                 },
             ),
             (
+                "NearestJoin",
+                {
+                    "leftOn": "",
+                    "rightOn": "",
+                    "byLeft": [],
+                    "byRight": [],
+                    "direction": "backward",
+                    "tolerance": None,
+                    "allowExactMatches": True,
+                    "rightSuffix": "_right",
+                },
+            ),
+            (
                 "Cleanse",
                 {
                     "columns": [],

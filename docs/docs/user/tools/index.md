@@ -59,6 +59,7 @@ Merge datasets.
 | [Concatenate](./join/union.md)                      | `Union`   | Stack datasets on top of each other         |
 | [Join](./join/join-tool.md)                         | `Join`    | Match rows on key columns                   |
 | [Find Replace](./join/find-replace.md)              | `FindReplace` | Replace values in a column using a lookup table |
+| [Nearest Join](./join/nearest-join.md)              | `NearestJoin` | Match each row to the nearest key (time, date or number) on the other side |
 
 ## Which tool do I need?
 
@@ -87,6 +88,7 @@ Merge datasets.
 | Stack two tables                    | [Concatenate](./join/union.md)                              |
 | Match rows between two tables       | [Join](./join/join-tool.md)                                 |
 | Replace codes with names from a lookup table | [Find Replace](./join/find-replace.md)             |
+| Find the latest rate or reading at or before each row | [Nearest Join](./join/nearest-join.md)    |
 
 ## Common concepts
 
@@ -96,7 +98,7 @@ Every tool has sockets. Inputs are on the left and outputs are on the right. Som
 
 ### Blocking tools
 
-Sort, Top N, Bin, Join, Find Replace, Aggregate, Pivot, Unique and Window show a warning triangle in Studio. Unpivot, Split Text, JSON Parse and Cleanse stream their input, and so does Bin with break points. Blocking operations must read all their input before they produce output. The Server caches these results. See [Performance and Caching](../interface/caching.md).
+Sort, Top N, Bin, Join, Nearest Join, Find Replace, Aggregate, Pivot, Unique and Window show a warning triangle in Studio. Unpivot, Split Text, JSON Parse and Cleanse stream their input, and so does Bin with break points. Blocking operations must read all their input before they produce output. The Server caches these results. See [Performance and Caching](../interface/caching.md).
 
 ### Configuration
 

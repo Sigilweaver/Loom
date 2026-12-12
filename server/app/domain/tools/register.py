@@ -11,6 +11,7 @@ from app.domain.tools.implementations import (
     InputTool,
     JoinTool,
     JSONParseTool,
+    NearestJoinTool,
     OutputTool,
     PivotTool,
     SampleTool,
@@ -52,4 +53,5 @@ __all__ = [
     "BinTool",
     "GenerateRowsTool",
     "JSONParseTool",
+    "NearestJoinTool",
 ]

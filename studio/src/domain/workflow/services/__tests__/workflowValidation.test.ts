@@ -352,6 +352,61 @@ describe('validateWorkflow', () => {
       });
     });
 
+    describe('Nearest Join', () => {
+      const nearest = (config: ToolConfig) => messages(run(makeTool('nj', 'NearestJoin', config)));
+      const keys = { leftOn: 'time', rightOn: 'time' };
+
+      it('asks for the key columns with the Studio default', () => {
+        expect(nearest({ ...TOOL_DEFAULT_CONFIGS.NearestJoin })).toEqual([
+          'Choose the key column to match on for both inputs.',
+        ]);
+        expect(nearest({ leftOn: 'time' })).toEqual([
+          'Choose the key column to match on for both inputs.',
+        ]);
+      });
+
+      it('accepts a complete config', () => {
+        expect(nearest(keys)).toEqual([]);
+        expect(
+          nearest({
+            ...TOOL_DEFAULT_CONFIGS.NearestJoin,
+            ...keys,
+            byLeft: ['ticker'],
+            byRight: ['symbol'],
+            direction: 'nearest',
+            tolerance: '1h30m',
+            allowExactMatches: false,
+          })
+        ).toEqual([]);
+        expect(nearest({ ...keys, tolerance: 0 })).toEqual([]);
+        expect(nearest({ ...keys, tolerance: 2.5 })).toEqual([]);
+      });
+
+      it('requires match columns in pairs', () => {
+        expect(nearest({ ...keys, byLeft: ['a', 'b'], byRight: ['a'] })).toEqual([
+          'The left and right inputs need the same number of match columns.',
+        ]);
+        expect(nearest({ ...keys, byLeft: ['a'], byRight: [''] })).toEqual([
+          'Choose a column on both sides of each match pair.',
+        ]);
+      });
+
+      it('checks the direction', () => {
+        expect(nearest({ ...keys, direction: 'closest' })).toEqual([
+          'Direction must be backward, forward or nearest.',
+        ]);
+      });
+
+      it.each([-1, Number.NaN, '1 hour', '1.5h', '1mo', '', 'pl.col("x")', true])(
+        'refuses tolerance %s',
+        (tolerance) => {
+          expect(nearest({ ...keys, tolerance } as ToolConfig)).toEqual([
+            'Tolerance must be a number of 0 or more, or a duration such as 30m, 2h or 1d.',
+          ]);
+        }
+      );
+    });
+
     describe('Top N', () => {
       const topN = (config: ToolConfig) => messages(run(makeTool('t', 'TopN', config)));
       const sales = [{ column: 'sales', descending: true }];

@@ -21,6 +21,7 @@ import {
   ChartColumn,
   ListOrdered,
   Braces,
+  Magnet,
 } from 'lucide-react';
 import { SigilweaverIcon } from '../components/icons/SigilweaverIcon';
 import { CommonSockets, FilterSockets, FindReplaceSockets, JoinSockets, UnionSockets, UniqueSockets } from '../domain/workflow/constants/socketIds';
@@ -283,6 +284,20 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
       { id: FindReplaceSockets.OUTPUT, direction: 'output' }
     ],
     docsUrl: `${DOCS_BASE_URL}/tools/join/find-replace`,
+  },
+  {
+    type: 'NearestJoin',
+    name: 'Nearest Join',
+    icon: Magnet,
+    category: 'combine',
+    blocking: true,
+    defaultConfig: TOOL_DEFAULT_CONFIGS.NearestJoin,
+    sockets: [
+      { id: JoinSockets.INPUT_LEFT, direction: 'input', type: 'L' },
+      { id: JoinSockets.INPUT_RIGHT, direction: 'input', type: 'R' },
+      { id: CommonSockets.OUTPUT, direction: 'output' }
+    ],
+    docsUrl: `${DOCS_BASE_URL}/tools/join/nearest-join`,
   },
 
   // Reshape Tools

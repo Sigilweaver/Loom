@@ -35,6 +35,7 @@ import { GenerateRowsConfiguration } from "@components/config/inout/GenerateRows
 // Tool configuration components - Join
 import { UnionConfiguration } from "@components/config/join/UnionConfiguration";
 import { JoinConfiguration } from "@components/config/join/JoinConfiguration";
+import { NearestJoinConfiguration } from "@components/config/join/NearestJoinConfiguration";
 import { FindReplaceConfiguration } from "@components/config/join/FindReplaceConfiguration";
 // Tool configuration components - Aggregate
 import { SummarizeConfiguration } from "@components/config/aggregate/SummarizeConfiguration";
@@ -160,6 +161,10 @@ export const TOOL_CONFIG_REGISTRY: Record<string, ToolConfigEntry> = {
   },
   FindReplace: {
     component: FindReplaceConfiguration,
+    needsWorkflowContext: true,
+  },
+  NearestJoin: {
+    component: NearestJoinConfiguration,
     needsWorkflowContext: true,
   },
 

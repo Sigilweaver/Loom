@@ -29,7 +29,7 @@ Some tools have several sockets, and Studio labels them:
 | ------- | ------------------------------------------------ | --------- |
 | `T`, `F` | Rows where the condition is true or false       | Filter    |
 | `U`, `D` | Unique rows and duplicate rows                  | Unique    |
-| `L`, `R` | Left and right inputs                           | Join      |
+| `L`, `R` | Left and right inputs                           | Join, Nearest Join |
 | `L`, `J`, `R` | Unmatched left rows, joined rows, unmatched right rows | Join |
 | `D`, `L` | Data and lookup table inputs                  | Find Replace |
 | `M`     | Accepts many wires on one input                  | Concatenate |
@@ -63,6 +63,7 @@ Studio's palette uses short names. Workflow files, exported code, the API and th
 | Concatenate  | `Union`     | Combine          |
 | Join         | `Join`      | Combine          |
 | Find Replace | `FindReplace` | Combine        |
+| Nearest Join | `NearestJoin` | Combine        |
 | Aggregate    | `Summarize` | Reshape          |
 | Pivot        | `Pivot`     | Reshape          |
 | Unpivot      | `Unpivot`   | Reshape          |
