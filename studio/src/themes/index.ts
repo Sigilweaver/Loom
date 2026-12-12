@@ -13,7 +13,10 @@
  *     index.ts        - This file
  */
 
-import { Theme } from '../types/theme';
+import { Theme, CustomThemeDefinition } from '../types/theme';
+import { buildCustomTheme } from './customTheme';
+
+export * from './customTheme';
 
 // Re-export palettes
 export * from './palettes';
@@ -109,3 +112,26 @@ export const availableThemes: Theme[] = [
  */
 export const getThemeById = (id: string): Theme =>
   availableThemes.find(t => t.id === id) || sigilweaverTheme;
+
+/** True when `id` names one of the built-in themes. */
+export const isBuiltInThemeId = (id: string): boolean =>
+  availableThemes.some(t => t.id === id);
+
+/**
+ * Resolve a theme id that may name a custom theme. Custom themes are built
+ * on their base theme; an unknown id falls back to Sigilweaver Signature.
+ */
+export const resolveTheme = (
+  id: string,
+  customThemes: CustomThemeDefinition[] = [],
+): Theme => {
+  const custom = customThemes.find(t => t.id === id);
+  if (custom) {
+    try {
+      return buildCustomTheme(custom, getThemeById(custom.baseThemeId));
+    } catch {
+      return getThemeById(custom.baseThemeId);
+    }
+  }
+  return getThemeById(id);
+};

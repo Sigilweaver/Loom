@@ -9,6 +9,8 @@ import { create } from 'zustand';
 import { platform } from '@platform';
 import type { AppSettings } from '../types/settings';
 import { DEFAULT_SETTINGS } from '../types/settings';
+import type { CustomThemeDefinition } from '../types/theme';
+import { sanitizeCustomThemeList } from '../themes/customTheme';
 
 interface SettingsState extends AppSettings {
   loaded: boolean;
@@ -22,6 +24,12 @@ interface SettingsState extends AppSettings {
   updateHubRememberLogin: (rememberLogin: boolean) => Promise<void>;
   updateHubSessionToken: (token: string | null) => Promise<void>;
   updateTheme: (themeId: string) => Promise<void>;
+  /** Add a custom theme, or replace the one with the same id */
+  saveCustomTheme: (theme: CustomThemeDefinition) => Promise<void>;
+  /** Delete a custom theme; if it is active, switch to its base theme */
+  deleteCustomTheme: (themeId: string) => Promise<void>;
+  /** Append imported custom themes */
+  addCustomThemes: (themes: CustomThemeDefinition[]) => Promise<void>;
   updateSnapToGrid: (enabled: boolean) => Promise<void>;
   updateMinimapVisible: (visible: boolean) => Promise<void>;
   updateMinimapPosition: (position: AppSettings['ui']['minimapPosition']) => Promise<void>;
@@ -64,6 +72,7 @@ function buildSettings(state: SettingsState): AppSettings {
     backend: state.backend,
     hub: state.hub,
     theme: state.theme,
+    customThemes: state.customThemes,
     ui: state.ui,
     behavior: state.behavior,
     comments: state.comments,
@@ -77,7 +86,11 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
 
   loadSettings: async () => {
     const settings = await loadFromStorage();
-    set({ ...settings, loaded: true });
+    set({
+      ...settings,
+      customThemes: sanitizeCustomThemeList(settings.customThemes),
+      loaded: true,
+    });
   },
 
   updateAuthor: async (author) => {
@@ -135,6 +148,33 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   updateTheme: async (themeId) => {
     const newTheme = { id: themeId };
     set({ theme: newTheme });
+    await saveToStorage(buildSettings(get()));
+  },
+
+  saveCustomTheme: async (theme) => {
+    const current = get().customThemes;
+    const exists = current.some((t) => t.id === theme.id);
+    const stamped = { ...theme, updatedAt: new Date().toISOString() };
+    const customThemes = exists
+      ? current.map((t) => (t.id === theme.id ? stamped : t))
+      : [...current, stamped];
+    set({ customThemes });
+    await saveToStorage(buildSettings(get()));
+  },
+
+  deleteCustomTheme: async (themeId) => {
+    const state = get();
+    const target = state.customThemes.find((t) => t.id === themeId);
+    if (!target) return;
+    const customThemes = state.customThemes.filter((t) => t.id !== themeId);
+    const theme = state.theme.id === themeId ? { id: target.baseThemeId } : state.theme;
+    set({ customThemes, theme });
+    await saveToStorage(buildSettings(get()));
+  },
+
+  addCustomThemes: async (themes) => {
+    if (themes.length === 0) return;
+    set({ customThemes: [...get().customThemes, ...themes] });
     await saveToStorage(buildSettings(get()));
   },
 

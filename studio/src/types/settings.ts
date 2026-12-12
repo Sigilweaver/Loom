@@ -11,6 +11,8 @@
  * - 'external': Connect to an external server directly. No Hub involved.
  * - 'hub': Connect through Hub for centralized credential management.
  */
+import type { CustomThemeDefinition } from './theme';
+
 export type ExecutionMode = 'bundled' | 'external' | 'hub';
 
 export interface AppSettings {
@@ -45,6 +47,9 @@ export interface AppSettings {
     /** Active theme ID */
     id: string;
   };
+
+  /** User-made themes, built on a built-in theme with color overrides */
+  customThemes: CustomThemeDefinition[];
 
   /** UI preferences */
   ui: {
@@ -114,6 +119,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   theme: {
     id: 'sigilweaver-signature',
   },
+  customThemes: [],
   ui: {
     snapToGrid: true,
     minimapVisible: true,

@@ -481,3 +481,33 @@ export interface ThemeContextType {
   availableThemes: Theme[];
   setTheme: (themeId: string) => void;
 }
+
+/** Tool categories whose node colors a custom theme can override. */
+export type CustomThemeToolCategory = 'connect' | 'compute' | 'reshape' | 'combine';
+
+/**
+ * Colors a custom theme changes on top of its base theme. Every value is a
+ * six-digit hex color; anything left out keeps the base theme's value.
+ */
+export interface CustomThemeOverrides {
+  /** Accent: selections, focus rings, primary buttons, selected wires */
+  accent?: string;
+  /** Page and panel surface */
+  surface?: string;
+  /** Canvas background behind tools and wires */
+  canvas?: string;
+  /** Node category colors */
+  tools?: Partial<Record<CustomThemeToolCategory, string>>;
+}
+
+/** A user-made theme, stored in settings and built on a built-in theme. */
+export interface CustomThemeDefinition {
+  /** Always starts with "custom-" so it never collides with a built-in id */
+  id: string;
+  name: string;
+  /** Built-in theme the custom theme starts from */
+  baseThemeId: string;
+  overrides: CustomThemeOverrides;
+  createdAt: string;
+  updatedAt: string;
+}

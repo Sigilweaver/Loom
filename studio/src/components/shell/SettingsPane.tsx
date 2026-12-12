@@ -7,7 +7,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useSettingsStore } from '@state/settingsStore';
-import { availableThemes } from '../../themes';
+import { ThemePicker } from './theme/ThemePicker';
 import AboutContent from './AboutContent';
 import ConnectionManager from './ConnectionManager';
 import HubLoginDialog from './HubLoginDialog';
@@ -77,7 +77,6 @@ const SettingsPane: React.FC = () => {
     executionMode,
     backend,
     hub,
-    theme,
     ui,
     behavior,
     updateAuthor,
@@ -88,7 +87,6 @@ const SettingsPane: React.FC = () => {
     updateHubUrl,
     updateHubRememberLogin,
     updateHubSessionToken,
-    updateTheme,
     updateSnapToGrid,
     updateMinimapVisible,
     updateShowBlockingIndicators,
@@ -467,140 +465,7 @@ const SettingsPane: React.FC = () => {
                 Theme
               </label>
 
-              <div className="overflow-hidden border rounded-lg border-theme-border-primary">
-                {/* Sigilweaver family (Signature/Dark/Light) */}
-                {(() => {
-                  const isActiveFamily = theme.id === 'sigilweaver-signature' || theme.id === 'dark' || theme.id === 'light';
-                  const variants = [
-                    { id: 'sigilweaver-signature', label: 'Signature' },
-                    { id: 'dark', label: 'Dark' },
-                    { id: 'light', label: 'Light' },
-                  ] as const;
-                  return (
-                    <div className="flex items-center px-3 py-2 border-b border-theme-border-secondary">
-                      <button
-                        onClick={() => updateTheme('sigilweaver-signature')}
-                        className={`text-xs flex-1 text-left transition-colors ${isActiveFamily
-                            ? 'text-theme-interactive-accent font-medium'
-                            : 'text-theme-text-primary hover:text-theme-interactive-accent'
-                          }`}
-                      >
-                        Sigilweaver
-                      </button>
-                      <div className="flex gap-1">
-                        {variants.map(({ id, label }) => (
-                          <button
-                            key={id}
-                            onClick={() => updateTheme(id)}
-                            className={`px-2 py-0.5 text-xs rounded transition-colors ${theme.id === id
-                                ? 'bg-theme-interactive-accent text-theme-text-on-accent font-medium'
-                                : 'bg-theme-bg-tertiary hover:bg-theme-bg-secondary text-theme-text-secondary'
-                              }`}
-                          >
-                            {label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  );
-                })()}
-
-                {/* High Contrast */}
-                {(() => {
-                  const t = availableThemes.find(th => th.id === 'high-contrast')!;
-                  return (
-                    <button
-                      key={t.id}
-                      onClick={() => updateTheme(t.id)}
-                      className={`w-full px-3 py-2 text-left text-xs transition-colors border-b border-theme-border-secondary ${theme.id === t.id
-                          ? 'bg-theme-interactive-accent/10 text-theme-interactive-accent font-medium'
-                          : 'hover:bg-theme-bg-secondary text-theme-text-primary'
-                        }`}
-                    >
-                      <span>{t.name}</span>
-                      {theme.id === t.id && (
-                        <span className="ml-2 opacity-70">(active)</span>
-                      )}
-                    </button>
-                  );
-                })()}
-
-                {/* Extended themes (ordered by popularity) */}
-                {([
-                  // Single themes and families mixed by popularity
-                  { type: 'single' as const, id: 'dracula' },
-                  { type: 'family' as const, name: 'GitHub', ids: ['github-dark', 'github-light'], defaultId: 'github-dark', labels: ['Dark', 'Light'] },
-                  { type: 'family' as const, name: 'One', ids: ['one-dark', 'one-light'], defaultId: 'one-dark', labels: ['Dark', 'Light'] },
-                  { type: 'family' as const, name: 'Nord', ids: ['nord', 'nord-light'], defaultId: 'nord', labels: ['Polar Night', 'Snow Storm'] },
-                  { type: 'single' as const, id: 'monokai' },
-                  { type: 'family' as const, name: 'Gruvbox', ids: ['gruvbox-dark', 'gruvbox-light'], defaultId: 'gruvbox-dark', labels: ['Dark', 'Light'] },
-                  { type: 'family' as const, name: 'Catppuccin', ids: ['catppuccin-mocha', 'catppuccin-latte'], defaultId: 'catppuccin-mocha', labels: ['Mocha', 'Latte'] },
-                  { type: 'family' as const, name: 'Tokyo Night', ids: ['tokyo-night', 'tokyo-night-light'], defaultId: 'tokyo-night', labels: ['Night', 'Day'] },
-                  { type: 'family' as const, name: 'Solarized', ids: ['solarized-dark', 'solarized-light'], defaultId: 'solarized-dark', labels: ['Dark', 'Light'] },
-                  { type: 'single' as const, id: 'material-palenight' },
-                  { type: 'family' as const, name: 'Rose Pine', ids: ['rose-pine', 'rose-pine-dawn'], defaultId: 'rose-pine', labels: ['Moon', 'Dawn'] },
-                  { type: 'single' as const, id: 'night-owl' },
-                  { type: 'single' as const, id: 'ayu-mirage' },
-                  { type: 'single' as const, id: 'cobalt2' },
-                  { type: 'single' as const, id: 'synthwave84' },
-                ]).map((item) => {
-                  if (item.type === 'single') {
-                    const t = availableThemes.find(th => th.id === item.id)!;
-                    return (
-                      <button
-                        key={item.id}
-                        onClick={() => updateTheme(item.id)}
-                        className={`w-full px-3 py-2 text-left text-xs transition-colors border-b border-theme-border-secondary ${theme.id === t.id
-                            ? 'bg-theme-interactive-accent/10 text-theme-interactive-accent font-medium'
-                            : 'hover:bg-theme-bg-secondary text-theme-text-primary'
-                          }`}
-                      >
-                        <span>{t.name}</span>
-                        {theme.id === t.id && (
-                          <span className="ml-2 opacity-70">(active)</span>
-                        )}
-                      </button>
-                    );
-                  } else {
-                    const isActiveFamily = item.ids.includes(theme.id);
-                    return (
-                      <div
-                        key={item.name}
-                        className="flex items-center px-3 py-2 border-b border-theme-border-secondary"
-                      >
-                        <button
-                          onClick={() => updateTheme(item.defaultId)}
-                          className={`text-xs flex-1 text-left transition-colors ${isActiveFamily
-                              ? 'text-theme-interactive-accent font-medium'
-                              : 'text-theme-text-primary hover:text-theme-interactive-accent'
-                            }`}
-                        >
-                          {item.name}
-                        </button>
-                        <div className="flex gap-1">
-                          {item.ids.map((id, idx) => {
-                            const t = availableThemes.find(th => th.id === id);
-                            if (!t) return null;
-                            const label = item.labels[idx];
-                            return (
-                              <button
-                                key={id}
-                                onClick={() => updateTheme(id)}
-                                className={`px-2 py-0.5 text-xs rounded transition-colors ${theme.id === id
-                                    ? 'bg-theme-interactive-accent text-theme-text-on-accent font-medium'
-                                    : 'bg-theme-bg-tertiary hover:bg-theme-bg-secondary text-theme-text-secondary'
-                                  }`}
-                              >
-                                {label}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    );
-                  }
-                })}
-              </div>
+              <ThemePicker />
             </div>
 
             {/* Canvas Options */}
