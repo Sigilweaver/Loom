@@ -15,7 +15,8 @@ import {
   type SortingState,
 } from "@tanstack/react-table";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowUp, ArrowDown, ArrowUpDown } from "lucide-react";
+import { ArrowUp, ArrowDown, ArrowUpDown, BarChart3, Search, X } from "lucide-react";
+import { filterRows, formatRows, profileColumn, type CopyFormat } from "./tableData";
 import { useUIStore } from "@state/uiStore";
 
 // Sorting plus column sizing/resizing. The sort functions are the ones v8
@@ -102,6 +103,8 @@ const DataTable = () => {
   const [anchorCol, setAnchorCol] = useState<number | null>(null);
   const [anchorRow, setAnchorRow] = useState<number | null>(null);
   const [contextMenu, setContextMenu] = useState<{x: number; y: number} | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [profiledColumn, setProfiledColumn] = useState<{ name: string; x: number; y: number } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const prevSocketKeyRef = useRef<string | null>(null);
@@ -126,6 +129,8 @@ const DataTable = () => {
       setIsSelectingRows(false);
       setContextMenu(null);
       setSorting([]);
+      setSearchQuery("");
+      setProfiledColumn(null);
       prevSocketKeyRef.current = currentSocketKey;
     }
   }, [currentSocketKey]);
@@ -134,7 +139,7 @@ const DataTable = () => {
   // returning a smaller result, e.g. after upstream filter changes). Without
   // this, isCellSelected() can return true for rows/columns that no longer
   // exist, leaving phantom highlights and out-of-bounds accesses in copyData.
-  const dataRowCount = previewState?.data?.length ?? 0;
+  const dataRowCount = previewState?.data ? filterRows(previewState.data, previewState.schema?.map((c) => c.name) ?? [], searchQuery).length : 0;
   const dataColCount = previewState?.schema?.length ?? 0;
   useEffect(() => {
     if (!selection) return;
@@ -165,6 +170,12 @@ const DataTable = () => {
     return previewState?.schema?.map(col => col.name) || [];
   }, [previewState?.schema]);
   
+  // Rows after the quick search filter; every row index below refers to these.
+  const displayData = useMemo(
+    () => filterRows(previewState?.data ?? [], columnNames, searchQuery),
+    [previewState?.data, columnNames, searchQuery]
+  );
+
   // Normalize selection to always have start <= end
   const normalizeSelection = useCallback((sel: CellSelection): CellSelection => {
     return {
@@ -201,17 +212,6 @@ const DataTable = () => {
     };
   }, [selection, normalizeSelection]);
   
-  // Format cell value for TSV export
-  const formatCellValue = useCallback((value: unknown): string => {
-    if (value === null || value === undefined) return '';
-    const str = String(value);
-    // Escape tabs and newlines for TSV
-    if (str.includes('\t') || str.includes('\n') || str.includes('\r')) {
-      return `"${str.replace(/"/g, '""')}"`;
-    }
-    return str;
-  }, []);
-  
   // Copy selection (or all data if no selection) to clipboard as TSV.
   // IMPORTANT: cell selection coordinates are *visual* row indices (the index
   // in the rendered, possibly sorted row list). We therefore have to read
@@ -219,7 +219,7 @@ const DataTable = () => {
   // which is always in original (unsorted) order. The table instance is
   // created later in this component, so we access it via a ref.
   const sortedRowsRef = useRef<{ original: Record<string, unknown> }[]>([]);
-  const copyData = useCallback((includeHeaders: boolean) => {
+  const copyData = useCallback((includeHeaders: boolean, format: CopyFormat = 'tsv') => {
     if (!previewState?.data || columnNames.length === 0) return;
 
     const sortedRows = sortedRowsRef.current;
@@ -230,39 +230,25 @@ const DataTable = () => {
       ? normalizeSelection(selection)
       : { startRow: 0, startCol: 0, endRow: totalRows - 1, endCol: columnNames.length - 1 };
 
-    const lines: string[] = [];
-
-    // Add header row if requested
-    if (includeHeaders) {
-      const headerCells = columnNames.slice(norm.startCol, norm.endCol + 1);
-      lines.push(headerCells.join('\t'));
-    }
-
-    // Add data rows
+    const cols = columnNames.slice(norm.startCol, norm.endCol + 1);
+    const rows: Record<string, unknown>[] = [];
     for (let r = norm.startRow; r <= norm.endRow; r++) {
       const row = sortedRows[r]?.original;
-      if (!row) continue;
-      const cells: string[] = [];
-      for (let c = norm.startCol; c <= norm.endCol; c++) {
-        const colName = columnNames[c];
-        if (colName !== undefined) {
-          cells.push(formatCellValue(row[colName]));
-        }
-      }
-      lines.push(cells.join('\t'));
+      if (row) rows.push(row);
     }
+    const text = formatRows(rows, cols, format, includeHeaders);
 
-    const tsv = lines.join('\n');
-    navigator.clipboard.writeText(tsv).then(() => {
+    navigator.clipboard.writeText(text).then(() => {
       const rowCount = norm.endRow - norm.startRow + 1;
       const colCount = norm.endCol - norm.startCol + 1;
       const label = selection ? `${rowCount} x ${colCount} cells` : 'all data';
-      showNotification(`Copied ${label}`, 'success', 1500);
+      const suffix = format === 'tsv' ? '' : ` as ${format === 'markdown' ? 'Markdown' : format.toUpperCase()}`;
+      showNotification(`Copied ${label}${suffix}`, 'success', 1500);
       setContextMenu(null);
-    }).catch(() => {
-      showNotification('Failed to copy', 'error', 1500);
+    }).catch((err: unknown) => {
+      showNotification(`Failed to copy: ${err instanceof Error ? err.message : String(err)}`, 'error', 3000);
     });
-  }, [selection, previewState?.data, columnNames, normalizeSelection, formatCellValue, showNotification]);
+  }, [selection, previewState?.data, columnNames, normalizeSelection, showNotification]);
   
   // Handle cell mouse down - start selection
   const handleCellMouseDown = useCallback((
@@ -336,14 +322,13 @@ const DataTable = () => {
     colIdx: number
   ) => {
     if (e.button === 2) return; // Ignore right clicks
-    if (!previewState?.data) return;
     e.preventDefault();
     setContextMenu(null);
     
     // Focus the container so keyboard shortcuts work
     containerRef.current?.focus();
     
-    const rowCount = previewState.data.length;
+    const rowCount = displayData.length;
     if (rowCount === 0) return;
     if (e.shiftKey && anchorCol !== null) {
       // Extend to column range
@@ -364,15 +349,15 @@ const DataTable = () => {
       });
       setIsSelectingColumns(true);
     }
-  }, [previewState?.data, anchorCol]);
+  }, [displayData.length, anchorCol]);
   
   // Handle column header mouse move during drag
   const handleColumnHeaderMouseMove = useCallback((
     colIdx: number
   ) => {
-    if (!isSelectingColumns || anchorCol === null || !previewState?.data) return;
+    if (!isSelectingColumns || anchorCol === null) return;
     
-    const rowCount = previewState.data.length;
+    const rowCount = displayData.length;
     if (rowCount === 0) return;
     setSelection({
       startRow: 0,
@@ -380,7 +365,7 @@ const DataTable = () => {
       endRow: rowCount - 1,
       endCol: colIdx,
     });
-  }, [isSelectingColumns, anchorCol, previewState?.data]);
+  }, [isSelectingColumns, anchorCol, displayData.length]);
   
   // Handle row number mouse down - start row selection
   const handleRowHeaderMouseDown = useCallback((
@@ -475,7 +460,7 @@ const DataTable = () => {
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
       e.preventDefault();
       
-      const rowCount = previewState?.data?.length || 0;
+      const rowCount = displayData.length;
       const colCount = columnNames.length;
       if (rowCount === 0 || colCount === 0) return;
       
@@ -536,12 +521,12 @@ const DataTable = () => {
     // Ctrl+A - select all
     if ((e.ctrlKey || e.metaKey) && e.key === 'a') {
       e.preventDefault();
-      if (previewState?.data && previewState.data.length > 0 && columnNames.length > 0) {
+      if (displayData.length > 0 && columnNames.length > 0) {
         setAnchorCell({ row: 0, col: 0 });
         setSelection({
           startRow: 0,
           startCol: 0,
-          endRow: previewState.data.length - 1,
+          endRow: displayData.length - 1,
           endCol: columnNames.length - 1,
         });
       }
@@ -556,7 +541,7 @@ const DataTable = () => {
       copyData(includeHeaders);
       return;
     }
-  }, [contextMenu, previewState?.data, columnNames.length, copyData, activeCell?.row, activeCell?.col, anchorCell]);
+  }, [contextMenu, displayData.length, columnNames.length, copyData, activeCell?.row, activeCell?.col, anchorCell]);
   
   // Close context menu when clicking outside
   useEffect(() => {
@@ -647,7 +632,7 @@ const DataTable = () => {
 
   const table = useTable({
     features: tableFeatureSet,
-    data: previewState?.data || [],
+    data: displayData,
     columns,
     state: {
       sorting,
@@ -738,7 +723,11 @@ const DataTable = () => {
       <div className="flex-shrink-0 flex items-center justify-between p-2 mb-2 rounded bg-theme-surface-elevated border border-theme-border-primary">
         <div className="flex items-center gap-3 text-xs text-theme-text-secondary">
           <span>
-            <strong>{data.length}</strong> {data.length === 1 ? 'row' : 'rows'} × <strong>{schema.length}</strong> {schema.length === 1 ? 'column' : 'columns'}
+            {searchQuery.trim() ? (
+              <><strong>{displayData.length}</strong> of {data.length} {data.length === 1 ? 'row' : 'rows'}</>
+            ) : (
+              <><strong>{data.length}</strong> {data.length === 1 ? 'row' : 'rows'}</>
+            )} × <strong>{schema.length}</strong> {schema.length === 1 ? 'column' : 'columns'}
           </span>
           {selection && (() => {
             const norm = normalizeSelection(selection);
@@ -752,6 +741,38 @@ const DataTable = () => {
           })()}
         </div>
         <div className="flex items-center gap-2">
+          <label className="relative flex items-center">
+            <span className="sr-only">Search rows</span>
+            <Search className="absolute left-2 w-3.5 h-3.5 text-theme-text-tertiary pointer-events-none" aria-hidden />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setSelection(null);
+                setAnchorCell(null);
+                setActiveCell(null);
+              }}
+              onKeyDown={(e) => e.stopPropagation()}
+              placeholder="Search rows"
+              aria-label="Search rows"
+              className="w-40 pl-7 pr-2 py-1 text-xs rounded bg-theme-surface-panel border border-theme-border-primary text-theme-text-primary placeholder:text-theme-text-tertiary focus:outline-none focus:border-theme-border-focus"
+            />
+          </label>
+          <select
+            aria-label="Copy as"
+            value=""
+            onChange={(e) => {
+              const format = e.target.value as CopyFormat;
+              if (format) copyData(true, format);
+            }}
+            className="px-2 py-1 text-xs rounded bg-theme-surface-panel border border-theme-border-primary text-theme-text-secondary"
+          >
+            <option value="">Copy as…</option>
+            <option value="csv">CSV</option>
+            <option value="json">JSON</option>
+            <option value="markdown">Markdown</option>
+          </select>
           {/* Keyboard shortcuts tooltip */}
           <div className="relative group">
             <button
@@ -852,6 +873,28 @@ const DataTable = () => {
                         <div className="flex-1 min-w-0 select-none">
                           {flexRender(header.column.columnDef.header, header.getContext())}
                         </div>
+                        {!isRowNumCol && (
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              const name = header.column.id;
+                              setProfiledColumn((cur) =>
+                                cur?.name === name ? null : { name, x: rect.left, y: rect.bottom + 4 }
+                              );
+                            }}
+                            onMouseDown={(e) => e.stopPropagation()}
+                            className={`flex-shrink-0 p-1 rounded transition-colors ${
+                              profiledColumn?.name === header.column.id
+                                ? 'text-theme-interactive-accent'
+                                : 'text-theme-text-tertiary opacity-0 group-hover:opacity-100 hover:text-theme-text-secondary'
+                            } hover:bg-theme-surface-panel`}
+                            title="Profile column"
+                            aria-label={`Profile column ${header.column.id}`}
+                          >
+                            <BarChart3 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                         {/* Sort button */}
                         {header.column.getCanSort() && (
                           <button
@@ -983,6 +1026,65 @@ const DataTable = () => {
         )}
       </div>
       
+      {profiledColumn && (() => {
+        const col = schema.find((c) => c.name === profiledColumn.name);
+        if (!col) return null;
+        const p = profileColumn(displayData, col);
+        const fmt = (n: number) => (Number.isInteger(n) ? n.toLocaleString() : n.toLocaleString(undefined, { maximumFractionDigits: 4 }));
+        const maxCount = p.topValues[0]?.count ?? 1;
+        return (
+          <div
+            role="dialog"
+            aria-label={`Profile of ${col.name}`}
+            className="fixed z-50 w-64 p-3 rounded-lg shadow-lg bg-theme-surface-elevated border border-theme-border-primary text-xs"
+            style={{
+              left: Math.min(profiledColumn.x, window.innerWidth - 272),
+              top: Math.min(profiledColumn.y, window.innerHeight - 280),
+            }}
+          >
+            <div className="flex items-start justify-between mb-2">
+              <div>
+                <div className="font-semibold text-theme-text-primary">{col.name}</div>
+                <div className="text-theme-text-tertiary">{col.dtype} · {p.rowCount.toLocaleString()} rows shown</div>
+              </div>
+              <button
+                onClick={() => setProfiledColumn(null)}
+                className="p-0.5 rounded text-theme-text-tertiary hover:text-theme-text-primary"
+                aria-label="Close profile"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-theme-text-secondary">
+              <dt>Nulls</dt><dd className="text-right font-mono">{p.nullCount.toLocaleString()} ({p.nullPercent.toFixed(1)}%)</dd>
+              <dt>Distinct</dt><dd className="text-right font-mono">{p.distinctCount.toLocaleString()}</dd>
+              {p.numeric && (<>
+                <dt>Min</dt><dd className="text-right font-mono">{fmt(p.numeric.min)}</dd>
+                <dt>Max</dt><dd className="text-right font-mono">{fmt(p.numeric.max)}</dd>
+                <dt>Mean</dt><dd className="text-right font-mono">{fmt(p.numeric.mean)}</dd>
+                <dt>Median</dt><dd className="text-right font-mono">{fmt(p.numeric.median)}</dd>
+              </>)}
+            </dl>
+            {p.topValues.length > 0 && (
+              <div className="mt-3">
+                <div className="mb-1 font-medium text-theme-text-primary">Top values</div>
+                <ul className="space-y-1">
+                  {p.topValues.map((tv) => (
+                    <li key={tv.value} className="flex items-center gap-2">
+                      <span className="w-20 truncate text-theme-text-secondary" title={tv.value}>{tv.value}</span>
+                      <span className="flex-1 h-2 rounded bg-theme-surface-panel overflow-hidden">
+                        <span className="block h-full bg-theme-interactive-accent" style={{ width: `${(tv.count / maxCount) * 100}%` }} />
+                      </span>
+                      <span className="w-8 text-right font-mono text-theme-text-tertiary">{tv.count}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
       {/* Context Menu */}
       {contextMenu && (
         <div
