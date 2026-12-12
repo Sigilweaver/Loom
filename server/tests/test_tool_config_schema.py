@@ -75,6 +75,7 @@ def test_registry_bug_surfaces_as_500(monkeypatch: pytest.MonkeyPatch) -> None:
         ("TopN", "order_by"),
         ("FindReplace", "findColumn"),
         ("Bin", "column"),
+        ("JSONParse", "fields"),
         ("Cleanse", "columns"),
         ("TextInput", "rows"),
         ("GenerateRows", "kind"),

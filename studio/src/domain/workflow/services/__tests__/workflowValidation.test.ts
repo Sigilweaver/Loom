@@ -494,6 +494,68 @@ describe('validateWorkflow', () => {
       });
     });
 
+    describe('JSON Parse', () => {
+      const parse = (config: ToolConfig) => messages(run(makeTool('j', 'JSONParse', config)));
+      const city = { path: 'address.city', name: '', type: 'string' };
+
+      it('asks for a column and a field with the Studio default', () => {
+        expect(parse({ ...TOOL_DEFAULT_CONFIGS.JSONParse })).toEqual([
+          'Choose the column that holds the JSON text.',
+          'Add at least one field to pull out.',
+        ]);
+        expect(parse({})).toEqual([
+          'Choose the column that holds the JSON text.',
+          'Add at least one field to pull out.',
+        ]);
+      });
+
+      it('accepts a complete config', () => {
+        expect(parse({ column: 'data', fields: [city] })).toEqual([]);
+        expect(
+          parse({
+            column: 'data',
+            fields: [{ path: 'items.0.price', type: 'float' }, { path: 'a-b_c', name: 'x', type: 'json' }],
+            keep_original: false,
+          })
+        ).toEqual([]);
+      });
+
+      it.each(["a'b", 'a[0]', '$.a', 'a.*', 'a b', 'a..b', '.a', 'a.', 'café'])(
+        'refuses the path %s',
+        (path) => {
+          const [problem, ...rest] = parse({ column: 'data', fields: [{ path }] });
+          expect(rest).toEqual([]);
+          expect(problem).toMatch(/^Field 1: /);
+        }
+      );
+
+      it('requires a path', () => {
+        expect(parse({ column: 'data', fields: [{ path: '' }] })).toEqual([
+          'Field 1: enter a field path, such as address.city.',
+        ]);
+      });
+
+      it('refuses an unknown type', () => {
+        expect(parse({ column: 'data', fields: [{ path: 'a', type: 'date' }] })).toEqual([
+          'Field 1: choose a type (string, integer, float, boolean, json).',
+        ]);
+      });
+
+      it('refuses two fields with the same output name, including default names', () => {
+        expect(parse({ column: 'data', fields: [{ path: 'a.b' }, { path: 'a_b' }] })).toEqual([
+          'More than one field would be named "a_b". Give each field its own name.',
+        ]);
+      });
+
+      it('refuses more than 200 fields', () => {
+        const fields = Array.from({ length: 201 }, (_, i) => ({ path: 'a', name: `f${i}` }));
+        expect(parse({ column: 'data', fields })).toEqual([
+          'A JSON Parse tool can pull out at most 200 fields, got 201. Split them over several JSON Parse tools.',
+        ]);
+        expect(parse({ column: 'data', fields: fields.slice(0, 200) })).toEqual([]);
+      });
+    });
+
     describe('Split Text', () => {
       const split = (config: ToolConfig) => messages(run(makeTool('s', 'SplitText', config)));
       const studioDefault: ToolConfig = {

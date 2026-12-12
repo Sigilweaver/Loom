@@ -25,7 +25,7 @@ Most tools stream data, so they need no cache. Some operations must read all the
 | **Sample**, in some modes                | Last N, Random, Random Percent and First Percent need a full scan. |
 | **Read**, for databases                  | Avoids running the same query again.                    |
 
-Not cached: Read for files (Polars scans them lazily), Text Input (its table is already in the workflow), Generate Rows (its values come from the settings), Filter, Schema, Calculate, Concatenate, Unpivot, Split Text, Cleanse, Bin with break points, and Sample in First N or Every N mode.
+Not cached: Read for files (Polars scans them lazily), Text Input (its table is already in the workflow), Generate Rows (its values come from the settings), Filter, Schema, Calculate, Concatenate, Unpivot, Split Text, JSON Parse, Cleanse, Bin with break points, and Sample in First N or Every N mode.
 
 Studio marks blocking tools with a warning triangle. The Server decides what is cached; Sample and Read caching also depend on their configuration.
 

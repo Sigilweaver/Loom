@@ -184,6 +184,7 @@ describe('Studio tool schemas vs Server config models', () => {
     }
     expect(checked.sort()).toEqual([
       'Formula.operations',
+      'JSONParse.fields',
       'Select.columnConfigs',
       'Sort.sortColumns',
       'TopN.order_by',

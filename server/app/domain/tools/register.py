@@ -10,6 +10,7 @@ from app.domain.tools.implementations import (
     GenerateRowsTool,
     InputTool,
     JoinTool,
+    JSONParseTool,
     OutputTool,
     PivotTool,
     SampleTool,
@@ -50,4 +51,5 @@ __all__ = [
     "FindReplaceTool",
     "BinTool",
     "GenerateRowsTool",
+    "JSONParseTool",
 ]

@@ -449,6 +449,48 @@ const UNIQUE_SCHEMA: ToolConfigSchema = {
   },
 };
 
+const JSON_PARSE_SCHEMA: ToolConfigSchema = {
+  type: 'JSONParse',
+  description:
+    'Pull fields out of a text column that holds one JSON object per row, into new columns placed right after it. Invalid JSON, a missing key, a JSON null or a value that does not fit the type gives null.',
+  fields: {
+    column: {
+      description: 'The String column holding the JSON text',
+      type: 'string',
+      required: true,
+    },
+    fields: {
+      description: 'The values to pull out, 1 to 200',
+      type: 'array',
+      items: {
+        path: {
+          description: 'Dotted path such as address.city or items.0.price: letters, digits, underscores and hyphens, digit-only parts are array indexes',
+          type: 'string',
+          required: true,
+        },
+        name: {
+          description: 'New column name; empty means the path with dots replaced by underscores. Must not match an input column',
+          type: 'string',
+          default: '',
+        },
+        type: {
+          description: 'string, integer (Int64), float (Float64), boolean, or json (objects and arrays as JSON text)',
+          type: 'enum',
+          enum: ['string', 'integer', 'float', 'boolean', 'json'] as const,
+          default: 'string',
+        },
+      },
+      default: [],
+      required: true,
+    },
+    keep_original: {
+      description: 'Keep the JSON column alongside the new ones',
+      type: 'boolean',
+      default: true,
+    },
+  },
+};
+
 const SPLIT_TEXT_SCHEMA: ToolConfigSchema = {
   type: 'SplitText',
   description:
@@ -802,6 +844,7 @@ const SCHEMAS: ToolConfigSchema[] = [
   BIN_SCHEMA,
   UNIQUE_SCHEMA,
   SPLIT_TEXT_SCHEMA,
+  JSON_PARSE_SCHEMA,
   WINDOW_SCHEMA,
   CLEANSE_SCHEMA,
   UNION_SCHEMA,

@@ -15,7 +15,7 @@ Tools are grouped into collapsible categories. Click a category header to collap
 | ------------- | ---------------------------------------------- | ------------------------------------ |
 | **Favorites** | Your starred tools                             | Quick access                         |
 | **Connect**   | Read, Write, Text Input, Generate Rows         | Load and save data                   |
-| **Compute**   | Filter, Schema, Sort, Calculate, Sample, Top N, Bin, Unique, Split Text, Window, Cleanse | Clean and transform rows and columns |
+| **Compute**   | Filter, Schema, Sort, Calculate, Sample, Top N, Bin, Unique, Split Text, JSON Parse, Window, Cleanse | Clean and transform rows and columns |
 | **Reshape**   | Aggregate, Pivot, Unpivot                      | Summarize and change table shape     |
 | **Combine**   | Concatenate, Join, Find Replace                | Merge datasets                       |
 

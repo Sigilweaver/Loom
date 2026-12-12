@@ -42,6 +42,7 @@ _SOCKETS: dict[str, tuple[list[str], list[str]]] = {
     "TopN": (["input"], ["output"]),
     "FindReplace": (["input", "input-lookup"], ["output"]),
     "Bin": (["input"], ["output"]),
+    "JSONParse": (["input"], ["output"]),
     "Cleanse": (["input"], ["output"]),
     "TextInput": ([], ["output"]),
     "GenerateRows": ([], ["output"]),
@@ -414,6 +415,51 @@ async def test_bin_export_matches_engine(tmp_path: Path):
         tools += [_tool(name, "Bin", config), _csv_output(f"out_{name}", tmp_path / f"{name}.csv")]
         wires += [_wire("in1", "output", name), _wire(name, "output", f"out_{name}")]
     await _run_both(_workflow(tools, wires), tmp_path, [f"{name}.csv" for name in configs])
+
+
+@pytest.mark.asyncio
+async def test_json_parse_export_matches_engine(tmp_path: Path):
+    """Nested keys, an array index, every type, bad casts, invalid JSON, a
+    missing key, a JSON null, an empty cell and unicode."""
+    rows = [
+        ['{"a": {"b": "x"}, "n": 3, "f": 1.5, "t": true, "items": [{"p": 2}], "u": "Zoë ✓"}'],
+        ['{"a": {"b": "y"}, "n": "4", "f": "nope", "t": "false", "items": [], "u": null}'],
+        ["not json at all"],
+        [""],
+        ['{"n": 2.5, "t": 1, "a": "flat"}'],
+    ]
+    config_all = {
+        "column": "data",
+        "fields": [
+            {"path": "a.b"},
+            {"path": "n", "type": "integer"},
+            {"path": "f", "type": "float"},
+            {"path": "t", "type": "boolean"},
+            {"path": "items.0.p", "type": "integer", "name": "first price"},
+            {"path": "a", "type": "json"},
+            {"path": "u"},
+            {"path": "missing.key"},
+        ],
+    }
+    config_drop = {
+        "column": "data",
+        "fields": [{"path": "items", "type": "json"}],
+        "keep_original": False,
+    }
+    tools = [
+        _tool("txt", "TextInput", {"columns": [{"name": "data", "type": "String"}], "rows": rows}),
+        _tool("all", "JSONParse", config_all),
+        _tool("drp", "JSONParse", config_drop),
+        _csv_output("out_a", tmp_path / "json_all.csv"),
+        _csv_output("out_d", tmp_path / "json_drop.csv"),
+    ]
+    wires = [
+        _wire("txt", "output", "all"),
+        _wire("txt", "output", "drp"),
+        _wire("all", "output", "out_a"),
+        _wire("drp", "output", "out_d"),
+    ]
+    await _run_both(_workflow(tools, wires), tmp_path, ["json_all.csv", "json_drop.csv"])
 
 
 @pytest.mark.asyncio

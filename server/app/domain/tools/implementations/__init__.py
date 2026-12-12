@@ -8,6 +8,7 @@ from app.domain.tools.implementations.formula import FormulaTool
 from app.domain.tools.implementations.generate_rows import GenerateRowsTool
 from app.domain.tools.implementations.input import InputTool
 from app.domain.tools.implementations.join import JoinTool
+from app.domain.tools.implementations.json_parse import JSONParseTool
 from app.domain.tools.implementations.output import OutputTool
 from app.domain.tools.implementations.pivot import PivotTool
 from app.domain.tools.implementations.sample import SampleTool
@@ -44,4 +45,5 @@ __all__ = [
     "FindReplaceTool",
     "BinTool",
     "GenerateRowsTool",
+    "JSONParseTool",
 ]
