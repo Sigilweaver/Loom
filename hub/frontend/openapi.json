@@ -4002,7 +4002,7 @@
     },
     "/api/v1/audit/events": {
       "get": {
-        "description": "List audit events with filtering. Requires auditor role or higher.\n\nQuery parameters:\n- execution_id: Filter by execution\n- workflow_id: Filter by workflow\n- actor_id: Filter by actor\n- event_type: Filter by event type (e.g., execution.requested)\n- from_date: Filter events after this time (ISO format)\n- to_date: Filter events before this time (ISO format)\n- page: Page number (default 1)\n- page_size: Results per page (default 50, max 200)",
+        "description": "List audit events with filtering. Requires auditor role or higher.\n\nQuery parameters:\n- execution_id: Filter by execution\n- workflow_id: Filter by workflow\n- actor_id: Filter by actor\n- event_type: Filter by event type (e.g., execution.requested)\n- from_date: Filter events after this time (ISO format)\n- to_date: Filter events before this time (ISO format)\n- page: Page number (default 1)\n- page_size: Results per page (default 50, max 200)\n- search: Case-insensitive match on event type, actor or client IP\n- sort / order: Sort key and direction (default newest first)",
         "operationId": "list_audit_events_api_v1_audit_events_get",
         "parameters": [
           {
@@ -4143,6 +4143,58 @@
               "minimum": 1,
               "title": "Page Size",
               "type": "integer"
+            }
+          },
+          {
+            "description": "Text matched against event type, actor and client IP",
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Text matched against event type, actor and client IP",
+              "title": "Search"
+            }
+          },
+          {
+            "description": "Sort key",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "timestamp",
+              "description": "Sort key",
+              "enum": [
+                "timestamp",
+                "event_type",
+                "actor_identity"
+              ],
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Sort direction",
+            "in": "query",
+            "name": "order",
+            "required": false,
+            "schema": {
+              "default": "desc",
+              "description": "Sort direction",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "title": "Order",
+              "type": "string"
             }
           }
         ],
@@ -5115,7 +5167,7 @@
     },
     "/api/v1/executions": {
       "get": {
-        "description": "List executions with filtering.\n\nFor regular users: Returns only their own executions.\nFor auditor+: Returns all executions (can filter by triggered_by).\n\nQuery parameters:\n- workflow_id: Filter by workflow\n- server_id: Filter by server\n- status: Filter by status (queued, running, completed, failed, cancelled)\n- triggered_by: Filter by triggering username (auditor+ only)\n- limit: Maximum results (default 50, max 200)\n- offset: Pagination offset",
+        "description": "List executions with filtering.\n\nFor regular users: Returns only their own executions.\nFor auditor+: Returns all executions (can filter by triggered_by).\n\nQuery parameters:\n- workflow_id: Filter by workflow\n- server_id: Filter by server\n- status: Filter by status (queued, running, completed, failed, cancelled)\n- triggered_by: Filter by triggering username (auditor+ only)\n- limit: Maximum results (default 50, max 200)\n- offset: Pagination offset\n- since / until: Bounds on the time the execution was queued\n- search: Case-insensitive match on workflow, server or triggered-by name\n- sort / order: Sort key and direction (default newest first)",
         "operationId": "list_executions_api_v1_executions_get",
         "parameters": [
           {
@@ -5205,6 +5257,98 @@
               "minimum": 0,
               "title": "Offset",
               "type": "integer"
+            }
+          },
+          {
+            "description": "Queued at or after this time",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Queued at or after this time",
+              "title": "Since"
+            }
+          },
+          {
+            "description": "Queued at or before this time",
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Queued at or before this time",
+              "title": "Until"
+            }
+          },
+          {
+            "description": "Text matched against workflow, server and triggered-by names",
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Text matched against workflow, server and triggered-by names",
+              "title": "Search"
+            }
+          },
+          {
+            "description": "Sort key",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "queued_at",
+              "description": "Sort key",
+              "enum": [
+                "queued_at",
+                "started_at",
+                "workflow_name",
+                "status",
+                "duration"
+              ],
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Sort direction",
+            "in": "query",
+            "name": "order",
+            "required": false,
+            "schema": {
+              "default": "desc",
+              "description": "Sort direction",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "title": "Order",
+              "type": "string"
             }
           }
         ],

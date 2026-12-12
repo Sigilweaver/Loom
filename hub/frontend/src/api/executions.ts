@@ -1,22 +1,34 @@
 /** Workflow executions, including the live event stream. */
 
 import type { Schemas } from "./schema";
-import { API_BASE, authHeaders, errorFromResponse, request } from "./http";
+import { API_BASE, authHeaders, errorFromResponse, isApiError, request } from "./http";
 import { expireSession } from "@state/authStore";
 
 export type ExecutionResponse = Schemas["app__api__v1__routes__executions__ExecutionResponse"];
 
 export type ExecutionListResponse = Schemas["ExecutionListResponse"];
 
-/** List executions (auto-filtered by ownership for regular users). */
-export function listExecutions(params?: {
+export type ExecutionSortKey = "queued_at" | "started_at" | "workflow_name" | "status" | "duration";
+
+export interface ExecutionListParams {
   workflow_id?: string;
   server_id?: string;
   status?: string;
   triggeredBy?: string;
   limit?: number;
   offset?: number;
-}): Promise<ExecutionListResponse> {
+  /** ISO time: only runs queued at or after it. */
+  since?: string;
+  /** ISO time: only runs queued at or before it. */
+  until?: string;
+  /** Text matched against workflow, server and triggered-by names. */
+  search?: string;
+  sort?: ExecutionSortKey;
+  order?: "asc" | "desc";
+}
+
+/** List executions (auto-filtered by ownership for regular users). */
+export function listExecutions(params?: ExecutionListParams): Promise<ExecutionListResponse> {
   return request("/executions", {
     query: {
       workflow_id: params?.workflow_id,
@@ -25,8 +37,27 @@ export function listExecutions(params?: {
       triggered_by: params?.triggeredBy,
       limit: params?.limit,
       offset: params?.offset,
+      since: params?.since,
+      until: params?.until,
+      search: params?.search || undefined,
+      sort: params?.sort,
+      order: params?.order,
     },
   });
+}
+
+/**
+ * Log lines the Server reported for a run, or null when the Hub holds no
+ * detailed record for it (older runs, and runs that never reached a Server).
+ */
+export async function getExecutionLogs(id: string): Promise<unknown[] | null> {
+  try {
+    const body = await request<{ logs?: unknown }>(`/executions/${id}/logs`);
+    return Array.isArray(body.logs) ? body.logs : [];
+  } catch (error) {
+    if (isApiError(error) && error.isNotFound) return null;
+    throw error;
+  }
 }
 
 export function triggerExecution(data: Schemas["ExecutionTrigger"]): Promise<ExecutionResponse> {

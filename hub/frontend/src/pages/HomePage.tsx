@@ -6,12 +6,14 @@
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Calendar, Clock, FileCode2, Play, RefreshCw, TrendingUp } from "lucide-react";
+import { Activity, Calendar, Clock, FileCode2, Play, RefreshCw, TrendingUp } from "lucide-react";
 import { useAuthStore } from "@state/authStore";
 import { listExecutions, listSchedules, listWorkflows } from "@api";
 import { errorMessage } from "@utils/errors";
-import { formatDuration, formatRelativeTime } from "@utils/format";
+import { formatRelativeTime } from "@utils/format";
+import { dailyMedians, medianByWorkflow } from "@utils/durations";
 import { ExecutionStatusBadge } from "@components/ExecutionStatus";
+import { DurationBadge, DurationTrend } from "@components/DurationBadge";
 import {
   Alert,
   Badge,
@@ -28,6 +30,14 @@ import {
 } from "@components/ui";
 
 const REFRESH_MS = 30_000;
+const TREND_DAYS = 14;
+
+function trendStart(days: number): string {
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  start.setDate(start.getDate() - (days - 1));
+  return start.toISOString();
+}
 
 function greeting(now = new Date()): string {
   const hour = now.getHours();
@@ -49,6 +59,12 @@ export function HomePage() {
   const schedules = useQuery({
     queryKey: ["home", "schedules"],
     queryFn: () => listSchedules({ enabled: true, limit: 20 }),
+    refetchInterval: REFRESH_MS,
+  });
+
+  const completedRuns = useQuery({
+    queryKey: ["home", "completed-runs"],
+    queryFn: () => listExecutions({ status: "completed", since: trendStart(TREND_DAYS), limit: 200 }),
     refetchInterval: REFRESH_MS,
   });
 
@@ -80,6 +96,14 @@ export function HomePage() {
       recentExecutions: (executions.data?.executions ?? []).slice(0, 5),
     };
   }, [workflows.data, executions.data, schedules.data]);
+
+  const durations = useMemo(() => {
+    const samples = completedRuns.data?.executions ?? [];
+    return {
+      typical: medianByWorkflow(samples),
+      series: dailyMedians(samples, TREND_DAYS),
+    };
+  }, [completedRuns.data]);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["home"] });
 
@@ -169,10 +193,12 @@ export function HomePage() {
                         <p className="truncate text-sm font-medium text-ink">{execution.workflow_name}</p>
                         <p className="text-xs text-ink-subtle">
                           {execution.server_name} - {formatRelativeTime(execution.queued_at)}
-                          {execution.duration_seconds !== null &&
-                            ` - ${formatDuration(execution.duration_seconds)}`}
                         </p>
                       </div>
+                      <DurationBadge
+                        seconds={execution.duration_seconds}
+                        typical={durations.typical.get(execution.workflow_id)}
+                      />
                       <ExecutionStatusBadge status={execution.status} />
                     </li>
                   ))}
@@ -222,6 +248,24 @@ export function HomePage() {
               )}
             </Card>
           </div>
+
+          <Card padding="none" className="mt-6">
+            <CardHeader
+              title="Run time trend"
+              meta={`last ${TREND_DAYS} days`}
+              icon={<Activity className="h-5 w-5" />}
+            />
+            <div className="px-5 py-4">
+              <p className="mb-3 text-sm text-ink-muted">Median time of your completed runs per day.</p>
+              {completedRuns.isError ? (
+                <p className="text-sm text-ink-subtle">Run times could not be loaded.</p>
+              ) : completedRuns.isPending ? (
+                <p className="text-sm text-ink-subtle">Loading run times...</p>
+              ) : (
+                <DurationTrend series={durations.series} />
+              )}
+            </div>
+          </Card>
 
           {stats.nextSchedule?.next_trigger_at && (
             <Alert

@@ -9,6 +9,10 @@ export type AuditEventListResponse = Schemas["AuditEventListResponse"];
 
 export type AuditChainVerifyResponse = Schemas["AuditChainVerifyResponse"];
 
+export type AuditSortKey = "timestamp" | "event_type" | "actor_identity";
+
+export type SortOrder = "asc" | "desc";
+
 /** List audit events with filtering. */
 export function listAuditEvents(params?: {
   execution_id?: string;
@@ -19,6 +23,9 @@ export function listAuditEvents(params?: {
   to_date?: string;
   page?: number;
   page_size?: number;
+  search?: string;
+  sort?: AuditSortKey;
+  order?: SortOrder;
 }): Promise<AuditEventListResponse> {
   return request("/audit/events", { query: params });
 }

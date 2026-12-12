@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import * as Dialog from "@radix-ui/react-dialog";
 import clsx from "clsx";
-import { ChevronLeft, ChevronRight, Menu, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Menu, Search, X } from "lucide-react";
 import { isApiError, logout } from "@api";
 import { useAuthStore } from "@state/authStore";
 import { ErrorBoundary } from "@components/ErrorBoundary";
@@ -11,7 +11,37 @@ import { EditProfileDialog } from "./EditProfileDialog";
 import { SessionsDialog } from "./SessionsDialog";
 import { ApiTokensDialog } from "./ApiTokensDialog";
 import { UserMenu } from "./UserMenu";
+import { AppearanceDialog } from "./AppearanceDialog";
 import { navigationFor, type NavSection } from "./navigation";
+import { CommandPalette, useCommandPaletteShortcut, usesCommandKey } from "./CommandPalette";
+import type { Command } from "./commandSearch";
+import { THEMES } from "../../themes/registry";
+import { useThemeStore } from "@state/themeStore";
+
+function PaletteButton({ collapsed, onOpen }: { collapsed: boolean; onOpen: () => void }) {
+  const shortcut = usesCommandKey() ? "\u2318K" : "Ctrl K";
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label="Go to a page or run a command"
+      aria-keyshortcuts={usesCommandKey() ? "Meta+K" : "Control+K"}
+      title={collapsed ? `Go to... (${shortcut})` : undefined}
+      className={clsx(
+        "flex w-full items-center gap-2 rounded-lg border border-line px-3 py-1.5 text-sm text-ink-subtle transition-colors hover:bg-surface-hover hover:text-ink",
+        collapsed && "justify-center px-0"
+      )}
+    >
+      <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
+      {!collapsed && (
+        <>
+          <span className="flex-1 text-left">Go to...</span>
+          <kbd className="rounded border border-line px-1.5 text-[11px]">{shortcut}</kbd>
+        </>
+      )}
+    </button>
+  );
+}
 
 function Brand({ collapsed = false }: { collapsed?: boolean }) {
   return (
@@ -84,9 +114,41 @@ export function AppLayout() {
   const [editingProfile, setEditingProfile] = useState(false);
   const [showingSessions, setShowingSessions] = useState(false);
   const [showingApiTokens, setShowingApiTokens] = useState(false);
+  const [showingAppearance, setShowingAppearance] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const setTheme = useThemeStore((state) => state.setTheme);
 
   const sections = navigationFor(user?.role);
+
+  const togglePalette = useCallback(() => setPaletteOpen((open) => !open), []);
+  useCommandPaletteShortcut(togglePalette);
+
+  const commands = useMemo<Command[]>(() => {
+    const pages = sections.flatMap((section) =>
+      section.items.map((item) => ({
+        id: `page:${item.to}`,
+        label: item.label,
+        group: section.label ?? "Pages",
+        keywords: [item.to, "page", "go to"],
+        run: () => navigate(item.to),
+      }))
+    );
+    const account: Command[] = [
+      { id: "account:appearance", label: "Appearance and accent color", group: "Account", keywords: ["theme", "color", "dark", "light"], run: () => setShowingAppearance(true) },
+      { id: "account:profile", label: "Edit profile", group: "Account", keywords: ["username", "password"], run: () => setEditingProfile(true) },
+      { id: "account:sessions", label: "Your sessions", group: "Account", keywords: ["devices", "sign in"], run: () => setShowingSessions(true) },
+      { id: "account:tokens", label: "API tokens", group: "Account", keywords: ["keys", "access"], run: () => setShowingApiTokens(true) },
+    ];
+    const themes: Command[] = THEMES.map((theme) => ({
+      id: `theme:${theme.id}`,
+      label: `Use the ${theme.label} theme`,
+      group: "Theme",
+      keywords: [theme.label, theme.appearance, "theme"],
+      run: () => setTheme(theme.id),
+    }));
+    return [...pages, ...account, ...themes];
+  }, [sections, navigate, setTheme]);
 
   // Close the drawer whenever the route changes.
   useEffect(() => {
@@ -119,6 +181,7 @@ export function AppLayout() {
         onEditProfile={() => setEditingProfile(true)}
         onShowSessions={() => setShowingSessions(true)}
         onShowApiTokens={() => setShowingApiTokens(true)}
+        onShowAppearance={() => setShowingAppearance(true)}
         onSignOut={handleSignOut}
       />
     </div>
@@ -128,7 +191,7 @@ export function AppLayout() {
     <div className="flex h-dvh flex-col bg-surface-sunken md:flex-row">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[80] focus:rounded-lg focus:bg-brand-600 focus:px-3 focus:py-2 focus:text-sm focus:text-white"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[80] focus:rounded-lg focus:bg-brand-600 focus:px-3 focus:py-2 focus:text-sm focus:text-on-brand"
       >
         Skip to content
       </a>
@@ -170,6 +233,15 @@ export function AppLayout() {
                 </button>
               </Dialog.Close>
             </div>
+            <div className="px-2 pt-2">
+              <PaletteButton
+                collapsed={false}
+                onOpen={() => {
+                  setDrawerOpen(false);
+                  setPaletteOpen(true);
+                }}
+              />
+            </div>
             <SidebarNav sections={sections} onNavigate={() => setDrawerOpen(false)} />
             {userMenu(false)}
           </Dialog.Content>
@@ -210,6 +282,9 @@ export function AppLayout() {
             <ChevronRight className="h-4 w-4" />
           </button>
         )}
+        <div className="px-2 pt-2">
+          <PaletteButton collapsed={collapsed} onOpen={() => setPaletteOpen(true)} />
+        </div>
         <SidebarNav sections={sections} collapsed={collapsed} />
         {userMenu(collapsed)}
       </aside>
@@ -232,6 +307,8 @@ export function AppLayout() {
       )}
       {showingSessions && <SessionsDialog onClose={() => setShowingSessions(false)} />}
       {showingApiTokens && <ApiTokensDialog onClose={() => setShowingApiTokens(false)} />}
+      {showingAppearance && <AppearanceDialog onClose={() => setShowingAppearance(false)} />}
+      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} commands={commands} />
     </div>
   );
 }

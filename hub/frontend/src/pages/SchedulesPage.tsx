@@ -34,6 +34,7 @@ import {
 } from "@api";
 import { errorMessage } from "@utils/errors";
 import { formatRelativeTime, formatTimeUntil } from "@utils/format";
+import { describeCron } from "@utils/cronSchedule";
 import {
   Badge,
   Button,
@@ -228,6 +229,8 @@ export function SchedulesPage() {
                         </Badge>
                       </div>
 
+                      <ScheduleSummary expression={schedule.cron_expression} />
+
                       {schedule.description && (
                         <p className="mb-3 text-sm text-ink-muted">
                           {schedule.description}
@@ -253,7 +256,9 @@ export function SchedulesPage() {
                         {schedule.next_trigger_at && schedule.enabled && (
                           <span className="flex items-center gap-1.5">
                             <Clock className="h-4 w-4" aria-hidden="true" />
-                            Next {formatTimeUntil(schedule.next_trigger_at)}
+                            <span title={new Date(schedule.next_trigger_at).toLocaleString()}>
+                              Next {formatTimeUntil(schedule.next_trigger_at)}
+                            </span>
                           </span>
                         )}
                         {schedule.last_triggered_at && (
@@ -327,4 +332,11 @@ export function SchedulesPage() {
       )}
     </Page>
   );
+}
+
+/** Plain-English reading of a schedule's cron expression. */
+function ScheduleSummary({ expression }: { expression: string }) {
+  const described = describeCron(expression);
+  if (!described.ok) return null;
+  return <p className="mb-2 text-sm font-medium text-ink-muted">{described.text}</p>;
 }

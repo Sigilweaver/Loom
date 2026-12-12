@@ -5,7 +5,7 @@
  * 9:00 AM"). Advanced users can open the raw cron expression and edit it.
  */
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import {
   FREQUENCIES,
@@ -18,6 +18,7 @@ import {
   type Frequency,
   type ScheduleParts,
 } from "@utils/cron";
+import { describeCron } from "@utils/cronSchedule";
 import { Input, Select, SegmentedControl } from "@components/ui";
 
 interface ScheduleBuilderProps {
@@ -52,6 +53,7 @@ export function ScheduleBuilder({ value, onChange }: ScheduleBuilderProps) {
   const [parts, setParts] = useState<ScheduleParts>(() => parseCron(value));
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [manualCron, setManualCron] = useState(value);
+  const errorId = useId();
 
   // Keep the raw field in step when the parent changes the value.
   useEffect(() => {
@@ -68,12 +70,23 @@ export function ScheduleBuilder({ value, onChange }: ScheduleBuilderProps) {
 
   const handleManualChange = (text: string) => {
     setManualCron(text);
-    // Only accept something that looks like a cron expression (five fields).
-    if (looksLikeCron(text)) {
-      onChange(text);
+    onChange(text);
+    if (looksLikeCron(text) && describeCron(text).ok) {
       setParts(parseCron(text));
     }
   };
+
+  const manualCheck = describeCron(manualCron);
+  const manualError = manualCheck.ok ? null : manualCheck.error;
+
+  // Describe what will actually be saved: the raw expression when it can be
+  // read, or a prompt when the current expression is invalid.
+  const described = describeCron(value);
+  const summary = described.ok
+    ? described.text
+    : showAdvanced
+      ? "Enter a valid 5-field cron expression."
+      : describeSchedule(parts);
 
   const hourSelect = (
     <Select
@@ -180,7 +193,7 @@ export function ScheduleBuilder({ value, onChange }: ScheduleBuilderProps) {
         aria-live="polite"
         className="rounded-lg border border-accent-line bg-accent-soft p-3 text-sm font-medium text-accent-ink"
       >
-        {describeSchedule(parts)}
+        {summary}
       </p>
 
       <div>
@@ -202,9 +215,16 @@ export function ScheduleBuilder({ value, onChange }: ScheduleBuilderProps) {
               onChange={(e) => handleManualChange(e.target.value)}
               placeholder="* * * * *"
               className="font-mono"
+              aria-invalid={manualError ? true : undefined}
+              aria-describedby={manualError ? errorId : undefined}
             />
+            {manualError && (
+              <p id={errorId} className="mt-1 text-xs text-danger-ink">
+                {manualError}
+              </p>
+            )}
             <p className="mt-1 text-xs text-ink-subtle">
-              Format: minute (0-59) hour (0-23) day (1-31) month (1-12) weekday (0-6, Sunday is 0)
+              Format: minute (0-59) hour (0-23) day (1-31) month (1-12) weekday (0-7, Sunday is 0 or 7). Lists (1,15), ranges (1-5), steps (*/15) and names (mon, jan) work too.
             </p>
           </div>
         )}

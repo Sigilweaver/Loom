@@ -2,8 +2,10 @@ import { useState, type FormEvent } from "react";
 import { Clock } from "lucide-react";
 import type { ScheduleResponse, ServerResponse, WorkflowMetadata } from "@api";
 import { errorMessage, fieldError } from "@utils/errors";
+import { parseCronExpression } from "@utils/cronSchedule";
 import { DateTimePicker } from "@components/DateTimePicker";
 import { ScheduleBuilder } from "@components/ScheduleBuilder";
+import { CronPreview, browserTimeZone } from "@components/CronPreview";
 import { Alert, Button, Checkbox, Field, Modal, Select, Textarea } from "@components/ui";
 
 export interface ScheduleFormData {
@@ -37,6 +39,17 @@ const TIMEZONES = [
   { value: "Asia/Tokyo", label: "Asia/Tokyo (JST)" },
 ];
 
+/** The common zones, plus the viewer's own and the schedule's when they are not listed. */
+function timezoneOptions(current: string): { value: string; label: string }[] {
+  const options = [...TIMEZONES];
+  for (const zone of [browserTimeZone(), current]) {
+    if (zone && !options.some((option) => option.value === zone)) {
+      options.push({ value: zone, label: zone === browserTimeZone() ? `${zone} (your time zone)` : zone });
+    }
+  }
+  return options;
+}
+
 function initialForm(schedule: ScheduleResponse | null): ScheduleFormData {
   if (!schedule) return DEFAULT_FORM;
   return {
@@ -68,8 +81,14 @@ export function ScheduleDialog({ schedule, workflows, servers, onClose, onSave }
   const set = <K extends keyof ScheduleFormData>(key: K, value: ScheduleFormData[K]) =>
     setForm((current) => ({ ...current, [key]: value }));
 
+  const cronCheck = parseCronExpression(form.cron_expression);
+
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
+    if (!cronCheck.ok) {
+      setFieldErrors({ cron_expression: cronCheck.error });
+      return;
+    }
     setSaving(true);
     setError(null);
     setFieldErrors({});
@@ -104,7 +123,12 @@ export function ScheduleDialog({ schedule, workflows, servers, onClose, onSave }
           <Button onClick={onClose} disabled={saving}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary" loading={saving} disabled={!form.workflow_id}>
+          <Button
+            type="submit"
+            variant="primary"
+            loading={saving}
+            disabled={!form.workflow_id || !cronCheck.ok}
+          >
             {schedule ? "Save changes" : "Create schedule"}
           </Button>
         </>
@@ -139,7 +163,7 @@ export function ScheduleDialog({ schedule, workflows, servers, onClose, onSave }
 
         <Field label="Timezone" error={fieldErrors.timezone}>
           <Select value={form.timezone} onChange={(e) => set("timezone", e.target.value)}>
-            {TIMEZONES.map((tz) => (
+            {timezoneOptions(form.timezone).map((tz) => (
               <option key={tz.value} value={tz.value}>
                 {tz.label}
               </option>
@@ -158,6 +182,8 @@ export function ScheduleDialog({ schedule, workflows, servers, onClose, onSave }
             placeholder="Select start date and time"
           />
         </Field>
+
+        <CronPreview expression={form.cron_expression} timeZone={form.timezone} startAt={form.start_at || null} />
 
         <Field label="Target server">
           <Select value={form.target_server_id} onChange={(e) => set("target_server_id", e.target.value)}>

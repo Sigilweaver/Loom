@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Execution, Schedule, Server, User, Workflow
@@ -64,6 +64,27 @@ async def publish_executions(db: AsyncSession, execution_ids: Sequence[UUID]) ->
             ", ".join(str(i) for i in execution_ids),
             exc_info=True,
         )
+
+
+EXECUTION_SORT_KEYS = ("queued_at", "started_at", "workflow_name", "status", "duration")
+
+
+def _escape_like(term: str) -> str:
+    """Escape LIKE wildcards so a search matches the text literally."""
+    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _execution_sort_column(sort: str) -> Any:
+    """Return the column expression an execution list is sorted by."""
+    if sort == "started_at":
+        return Execution.started_at
+    if sort == "workflow_name":
+        return func.lower(Workflow.name)
+    if sort == "status":
+        return Execution.status
+    if sort == "duration":
+        return Execution.duration_seconds
+    return Execution.queued_at
 
 
 class ExecutionServiceError(Exception):
@@ -243,6 +264,11 @@ class ExecutionService:
         limit: int = 50,
         offset: int = 0,
         triggered_by_id: UUID | None = None,
+        since: datetime | None = None,
+        until: datetime | None = None,
+        search: str | None = None,
+        sort: str = "queued_at",
+        order: str = "desc",
     ) -> tuple[list[ExecutionInfo], int]:
         """List executions with optional filtering.
 
@@ -255,11 +281,17 @@ class ExecutionService:
             limit: Maximum results.
             offset: Pagination offset.
             triggered_by_id: Filter by the user the execution belongs to.
+            since: Only executions queued at or after this time.
+            until: Only executions queued at or before this time.
+            search: Case-insensitive text matched against the workflow name,
+                server name and triggered-by label.
+            sort: Sort key, one of EXECUTION_SORT_KEYS.
+            order: "asc" or "desc".
 
         Returns:
             Tuple of (list of ExecutionInfo, total count).
         """
-        filters = []
+        filters: list[Any] = []
 
         if workflow_id:
             filters.append(Execution.workflow_id == workflow_id)
@@ -271,20 +303,47 @@ class ExecutionService:
             filters.append(Execution.triggered_by == triggered_by)
         if triggered_by_id is not None:
             filters.append(Execution.triggered_by_id == triggered_by_id)
+        if since is not None:
+            filters.append(Execution.queued_at >= since)
+        if until is not None:
+            filters.append(Execution.queued_at <= until)
+        term = (search or "").strip()
+        if term:
+            pattern = f"%{_escape_like(term)}%"
+            filters.append(
+                or_(
+                    Workflow.name.ilike(pattern, escape="\\"),
+                    Server.name.ilike(pattern, escape="\\"),
+                    Execution.triggered_by.ilike(pattern, escape="\\"),
+                )
+            )
 
-        # Get total count (before pagination)
+        # Get total count (before pagination). The joins are needed because
+        # the search matches workflow and server names.
         count_result = await self.db.execute(
-            select(func.count()).select_from(Execution).where(*filters)
+            select(func.count())
+            .select_from(Execution)
+            .outerjoin(Workflow, Workflow.id == Execution.workflow_id)
+            .outerjoin(Server, Server.id == Execution.server_id)
+            .where(*filters)
         )
         total = count_result.scalar_one()
 
-        # Apply pagination
+        sort_column = _execution_sort_column(sort)
+        ordered = (
+            sort_column.asc().nulls_last()
+            if order == "asc"
+            else sort_column.desc().nulls_last()
+        )
+
+        # Apply ordering and pagination. The id breaks ties so pages are
+        # stable when sort values repeat.
         query = (
             select(Execution, Workflow.name, Server.name)
             .outerjoin(Workflow, Workflow.id == Execution.workflow_id)
             .outerjoin(Server, Server.id == Execution.server_id)
             .where(*filters)
-            .order_by(Execution.queued_at.desc())
+            .order_by(ordered, Execution.queued_at.desc(), Execution.id.desc())
             .offset(offset)
             .limit(limit)
         )
