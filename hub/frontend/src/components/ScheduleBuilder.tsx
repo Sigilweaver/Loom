@@ -18,6 +18,7 @@ import {
   type Frequency,
   type ScheduleParts,
 } from "@utils/cron";
+import { describeCron } from "@utils/cronSchedule";
 import { Input, Select, SegmentedControl } from "@components/ui";
 
 interface ScheduleBuilderProps {
@@ -68,12 +69,21 @@ export function ScheduleBuilder({ value, onChange }: ScheduleBuilderProps) {
 
   const handleManualChange = (text: string) => {
     setManualCron(text);
-    // Only accept something that looks like a cron expression (five fields).
-    if (looksLikeCron(text)) {
+    // Only accept an expression that can be read, so the preview and the
+    // saved value always agree.
+    if (looksLikeCron(text) && describeCron(text).ok) {
       onChange(text);
       setParts(parseCron(text));
     }
   };
+
+  const manualCheck = describeCron(manualCron);
+  const manualError = manualCheck.ok ? null : manualCheck.error;
+
+  // Describe what will actually be saved: the raw expression when it can be
+  // read, which also covers expressions the simple controls cannot show.
+  const described = describeCron(value);
+  const summary = described.ok ? described.text : describeSchedule(parts);
 
   const hourSelect = (
     <Select
@@ -180,7 +190,7 @@ export function ScheduleBuilder({ value, onChange }: ScheduleBuilderProps) {
         aria-live="polite"
         className="rounded-lg border border-accent-line bg-accent-soft p-3 text-sm font-medium text-accent-ink"
       >
-        {describeSchedule(parts)}
+        {summary}
       </p>
 
       <div>
@@ -202,9 +212,16 @@ export function ScheduleBuilder({ value, onChange }: ScheduleBuilderProps) {
               onChange={(e) => handleManualChange(e.target.value)}
               placeholder="* * * * *"
               className="font-mono"
+              aria-invalid={manualError ? true : undefined}
+              aria-describedby={manualError ? "cron-expression-error" : undefined}
             />
+            {manualError && (
+              <p id="cron-expression-error" className="mt-1 text-xs text-danger-ink">
+                {manualError}
+              </p>
+            )}
             <p className="mt-1 text-xs text-ink-subtle">
-              Format: minute (0-59) hour (0-23) day (1-31) month (1-12) weekday (0-6, Sunday is 0)
+              Format: minute (0-59) hour (0-23) day (1-31) month (1-12) weekday (0-7, Sunday is 0 or 7). Lists (1,15), ranges (1-5), steps (*/15) and names (mon, jan) work too.
             </p>
           </div>
         )}

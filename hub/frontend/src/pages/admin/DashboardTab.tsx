@@ -31,7 +31,9 @@ import {
 } from "@api";
 import { errorMessage } from "@utils/errors";
 import { formatRelativeTime } from "@utils/format";
+import { dailyMedians, medianByWorkflow } from "@utils/durations";
 import { ExecutionStatusBadge } from "@components/ExecutionStatus";
+import { DurationBadge, DurationTrend } from "@components/DurationBadge";
 import { ServerStatusBadge } from "@components/ServerStatus";
 import {
   Button,
@@ -48,9 +50,15 @@ import {
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Executions fetched for the dashboard; the 24-hour figures are counted from these. */
 const RECENT_LIMIT = 100;
+/** Days of completed runs behind the duration badges and the trend chart. */
+const TREND_DAYS = 14;
+const TREND_LIMIT = 200;
 
 async function loadDashboard() {
-  const [servers, workflows, executions, schedules, users, connections, groups, health] = await Promise.all([
+  const trendFrom = new Date();
+  trendFrom.setHours(0, 0, 0, 0);
+  trendFrom.setDate(trendFrom.getDate() - (TREND_DAYS - 1));
+  const [servers, workflows, executions, schedules, users, connections, groups, health, completed] = await Promise.all([
     listServers(),
     listWorkflows(),
     listExecutions({ limit: RECENT_LIMIT }),
@@ -59,6 +67,7 @@ async function loadDashboard() {
     listConnections(),
     listGroups(),
     getHealth(),
+    listExecutions({ status: "completed", since: trendFrom.toISOString(), limit: TREND_LIMIT }),
   ]);
 
   const now = Date.now();
@@ -102,6 +111,9 @@ async function loadDashboard() {
     onlineServers: online,
     offlineServers: servers.total - online,
     recent: executions.executions.slice(0, 8),
+    typicalDurations: medianByWorkflow(completed.executions),
+    durationSeries: dailyMedians(completed.executions, TREND_DAYS),
+    durationSampleCapped: completed.total > completed.executions.length,
     hubVersion: health.version,
   };
 }
@@ -241,6 +253,10 @@ export function DashboardTab() {
                             {execution.triggered_by && ` - by ${execution.triggered_by}`}
                           </p>
                         </div>
+                        <DurationBadge
+                          seconds={execution.duration_seconds}
+                          typical={data.typicalDurations.get(execution.workflow_id)}
+                        />
                         <ExecutionStatusBadge status={execution.status} />
                       </li>
                     ))}
@@ -248,6 +264,21 @@ export function DashboardTab() {
                 )}
               </Card>
             </div>
+
+            <Card padding="none">
+              <CardHeader
+                title="Run time trend"
+                meta={`last ${TREND_DAYS} days`}
+                icon={<Activity className="h-5 w-5" />}
+              />
+              <div className="px-5 py-4">
+                <p className="mb-3 text-sm text-ink-muted">
+                  Median time of completed runs per day, across all workflows
+                  {data.durationSampleCapped && `, from the latest ${TREND_LIMIT} completed runs`}.
+                </p>
+                <DurationTrend series={data.durationSeries} />
+              </div>
+            </Card>
 
             <p className="flex flex-wrap justify-between gap-2 rounded-xl border border-line bg-surface-sunken px-4 py-3 text-sm text-ink-subtle">
               <span>Loom Hub v{data.hubVersion}</span>

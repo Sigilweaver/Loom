@@ -4,6 +4,7 @@ import type { ScheduleResponse, ServerResponse, WorkflowMetadata } from "@api";
 import { errorMessage, fieldError } from "@utils/errors";
 import { DateTimePicker } from "@components/DateTimePicker";
 import { ScheduleBuilder } from "@components/ScheduleBuilder";
+import { CronPreview, browserTimeZone } from "@components/CronPreview";
 import { Alert, Button, Checkbox, Field, Modal, Select, Textarea } from "@components/ui";
 
 export interface ScheduleFormData {
@@ -36,6 +37,17 @@ const TIMEZONES = [
   { value: "Europe/Paris", label: "Europe/Paris (CET/CEST)" },
   { value: "Asia/Tokyo", label: "Asia/Tokyo (JST)" },
 ];
+
+/** The common zones, plus the viewer's own and the schedule's when they are not listed. */
+function timezoneOptions(current: string): { value: string; label: string }[] {
+  const options = [...TIMEZONES];
+  for (const zone of [browserTimeZone(), current]) {
+    if (zone && !options.some((option) => option.value === zone)) {
+      options.push({ value: zone, label: zone === browserTimeZone() ? `${zone} (your time zone)` : zone });
+    }
+  }
+  return options;
+}
 
 function initialForm(schedule: ScheduleResponse | null): ScheduleFormData {
   if (!schedule) return DEFAULT_FORM;
@@ -139,7 +151,7 @@ export function ScheduleDialog({ schedule, workflows, servers, onClose, onSave }
 
         <Field label="Timezone" error={fieldErrors.timezone}>
           <Select value={form.timezone} onChange={(e) => set("timezone", e.target.value)}>
-            {TIMEZONES.map((tz) => (
+            {timezoneOptions(form.timezone).map((tz) => (
               <option key={tz.value} value={tz.value}>
                 {tz.label}
               </option>
@@ -158,6 +170,8 @@ export function ScheduleDialog({ schedule, workflows, servers, onClose, onSave }
             placeholder="Select start date and time"
           />
         </Field>
+
+        <CronPreview expression={form.cron_expression} timeZone={form.timezone} startAt={form.start_at || null} />
 
         <Field label="Target server">
           <Select value={form.target_server_id} onChange={(e) => set("target_server_id", e.target.value)}>
