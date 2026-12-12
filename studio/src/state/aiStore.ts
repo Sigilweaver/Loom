@@ -19,8 +19,25 @@ import { create } from 'zustand';
 export type AIProvider = 'openai' | 'anthropic' | 'google' | 'mistral' | 'openai-compatible';
 
 export interface AISettings {
-  /** AI features enabled (off by default) */
+  /**
+   * Built-in Studio AI (off by default): the in-app chat, expression and
+   * formula assists, and the provider/API key settings below. When off,
+   * Studio shows no AI chrome and makes no LLM requests.
+   */
   enabled: boolean;
+  /**
+   * External agent access (off by default): lets an agent outside Studio
+   * (Claude Code, Codex and the like) inspect, edit and run the open
+   * workflow through the Loom MCP server. Independent of `enabled`; needs
+   * no API key in Studio.
+   */
+  externalAgentAccess: boolean;
+  /**
+   * With external agent access on, also let the agent run whole workflows,
+   * which writes their outputs (files, database tables). Previews never
+   * write and are always allowed. Off by default.
+   */
+  externalAgentAllowRun: boolean;
   /** LLM provider */
   provider: AIProvider;
   /** Model identifier (e.g. "gpt-6.1-sol", "claude-sonnet-5-5", "gemini-3.8-flash") */
@@ -160,6 +177,8 @@ export interface PendingQuestion {
 
 export const DEFAULT_AI_SETTINGS: AISettings = {
   enabled: false,
+  externalAgentAccess: false,
+  externalAgentAllowRun: false,
   provider: 'openai',
   model: '',
   apiKey: '',
@@ -178,6 +197,42 @@ export const DEFAULT_AI_SETTINGS: AISettings = {
   auditModel: '',
   auditApiKey: '',
   auditBaseUrl: '',
+};
+
+/**
+ * The four AI modes, from the two independent switches.
+ *
+ * - `manual`: neither. Loom is a plain ETL tool.
+ * - `external`: an outside agent drives Loom through MCP; no API key needed.
+ * - `builtin`: the in-app assistant only.
+ * - `both`: the in-app assistant and an outside agent together.
+ */
+export type AIMode = 'manual' | 'external' | 'builtin' | 'both';
+
+export function getAIMode(settings: Pick<AISettings, 'enabled' | 'externalAgentAccess'>): AIMode {
+  if (settings.enabled && settings.externalAgentAccess) return 'both';
+  if (settings.enabled) return 'builtin';
+  if (settings.externalAgentAccess) return 'external';
+  return 'manual';
+}
+
+export const AI_MODE_INFO: Record<AIMode, { label: string; description: string }> = {
+  manual: {
+    label: 'Manual',
+    description: 'No AI. Studio shows no assistant and makes no LLM requests, and no outside agent can reach your workflows.',
+  },
+  external: {
+    label: 'External agent only',
+    description: 'An agent you run yourself (Claude Code, Codex and the like) can inspect, edit and run the open workflow through the Loom MCP server. Studio needs no API key and makes no LLM requests.',
+  },
+  builtin: {
+    label: 'Built-in AI only',
+    description: 'The in-app assistant and expression helpers use the provider and API key below. No outside agent can reach your workflows.',
+  },
+  both: {
+    label: 'Built-in AI and external agent',
+    description: 'The in-app assistant works alongside an outside agent. Both edit the same canvas, and every change lands in Undo history.',
+  },
 };
 
 const DEFAULT_MODELS: Record<AIProvider, string> = {
@@ -225,6 +280,8 @@ interface AIState extends AISettings {
   // -- Settings actions --
   loadAISettings: () => Promise<void>;
   updateEnabled: (enabled: boolean) => Promise<void>;
+  updateExternalAgentAccess: (externalAgentAccess: boolean) => Promise<void>;
+  updateExternalAgentAllowRun: (externalAgentAllowRun: boolean) => Promise<void>;
   updateProvider: (provider: AIProvider) => Promise<void>;
   updateModel: (model: string) => Promise<void>;
   updateApiKey: (apiKey: string) => Promise<void>;
@@ -364,6 +421,8 @@ function savePersistedStoppedAtLimit(stopped: boolean): void {
 function buildAISettings(state: AIState): AISettings {
   return {
     enabled: state.enabled,
+    externalAgentAccess: state.externalAgentAccess,
+    externalAgentAllowRun: state.externalAgentAllowRun,
     provider: state.provider,
     model: state.model,
     apiKey: state.apiKey,
@@ -415,6 +474,19 @@ export const useAIStore = create<AIState>()((set, get) => ({
   updateEnabled: async (enabled) => {
     set({ enabled });
     savePersistedSettings(buildAISettings({ ...get(), enabled }));
+    // Turning the built-in assistant off stops anything it is doing, so no
+    // LLM request is left running after the switch.
+    if (!enabled) get().cancelGeneration();
+  },
+
+  updateExternalAgentAccess: async (externalAgentAccess) => {
+    set({ externalAgentAccess });
+    savePersistedSettings(buildAISettings({ ...get(), externalAgentAccess }));
+  },
+
+  updateExternalAgentAllowRun: async (externalAgentAllowRun) => {
+    set({ externalAgentAllowRun });
+    savePersistedSettings(buildAISettings({ ...get(), externalAgentAllowRun }));
   },
 
   updateProvider: async (provider) => {

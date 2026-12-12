@@ -1,12 +1,47 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { MockLanguageModelV4 } from 'ai/test';
-import { createLanguageModel, fetchProviderModels, normalizeCompatibleBaseUrl, PROVIDER_MODELS, UPSTREAM_BASE_URL_HEADER } from '../providers';
+import { BuiltInAIDisabledError, createLanguageModel, fetchProviderModels, testProviderConnection, normalizeCompatibleBaseUrl, PROVIDER_MODELS, UPSTREAM_BASE_URL_HEADER } from '../providers';
 import { generateStructured, parseStructuredText, stripCodeFence } from '../structured';
 import { useSettingsStore } from '@state/settingsStore';
+import { useAIStore } from '@state/aiStore';
+
+beforeEach(() => {
+  useAIStore.setState({ enabled: true });
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  useAIStore.setState({ enabled: false });
+});
+
+describe('with Built-in Studio AI off', () => {
+  beforeEach(() => {
+    useAIStore.setState({ enabled: false, externalAgentAccess: true });
+  });
+
+  it('refuses to create a language model and sends nothing', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(createLanguageModel('openai', 'gpt', 'k')).rejects.toBeInstanceOf(BuiltInAIDisabledError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('lists suggested models without calling the provider', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const result = await fetchProviderModels('anthropic', 'k');
+    expect(result.models.map((m) => m.id)).toEqual(PROVIDER_MODELS.anthropic);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('fails a connection test without a request', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const result = await testProviderConnection('openai', 'gpt', 'k');
+    expect(result.success).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });
 
 describe('OpenAI-compatible requests', () => {
