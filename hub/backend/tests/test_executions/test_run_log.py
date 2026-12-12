@@ -18,7 +18,8 @@ from tests.dispatch_helpers import fake_server, make_dispatcher, real_issuer, ru
 
 
 @pytest.fixture
-async def env(setup_database, temp_storage):
+async def env(setup_database, temp_storage, tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "artifact_storage_path", str(tmp_path / "artifacts"))
     _TOKENS.clear()
     await _user("runner", "user")
     with real_issuer(), fake_server() as server:
