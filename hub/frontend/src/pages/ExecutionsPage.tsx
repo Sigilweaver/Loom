@@ -50,6 +50,7 @@ import {
   useToast,
 } from "@components/ui";
 import { RunDetailsDialog } from "./executions/RunDetailsDialog";
+import { CompareRunsDialog } from "./executions/CompareRunsDialog";
 
 const PAGE_SIZE = 20;
 const TYPICAL_DAYS = 30;
@@ -99,6 +100,7 @@ export function ExecutionsPage() {
   const [page, setPage] = useState(0);
   const [live, setLive] = useState(true);
   const [viewing, setViewing] = useState<ExecutionResponse | null>(null);
+  const [comparing, setComparing] = useState<[ExecutionResponse, ExecutionResponse] | null>(null);
 
   const filters = useMemo<ExecutionListParams>(
     () => ({
@@ -505,9 +507,14 @@ export function ExecutionsPage() {
           execution={viewing}
           typical={typical.get(viewing.workflow_id)}
           onRerun={canRun ? handleRerun : undefined}
+          onCompare={(first, second) => {
+            setViewing(null);
+            setComparing([first, second]);
+          }}
           onClose={() => setViewing(null)}
         />
       )}
+      {comparing && <CompareRunsDialog a={comparing[0]} b={comparing[1]} onClose={() => setComparing(null)} />}
     </Page>
   );
 }

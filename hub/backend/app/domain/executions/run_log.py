@@ -12,6 +12,7 @@ never fails the run.
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 from uuid import UUID
@@ -97,7 +98,7 @@ async def list_steps(db: AsyncSession, execution_id: UUID) -> list[ExecutionLogE
     return list(result.scalars().all())
 
 
-def failed_tool_id(entries: list[ExecutionLogEntry]) -> str | None:
+def failed_tool_id(entries: Sequence[ExecutionLogEntry]) -> str | None:
     """The tool the Server blamed for a failure, if any entry names one."""
     for entry in reversed(entries):
         if entry.level == "error" and entry.tool_id:

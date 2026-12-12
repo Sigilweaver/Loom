@@ -921,6 +921,66 @@
         "title": "ConnectionType",
         "type": "string"
       },
+      "ContainerChange": {
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/FieldChange"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "tools_added": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tools Added",
+            "type": "array"
+          },
+          "tools_removed": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tools Removed",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "changes",
+          "tools_added",
+          "tools_removed"
+        ],
+        "title": "ContainerChange",
+        "type": "object"
+      },
+      "ContainerRef": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "ContainerRef",
+        "type": "object"
+      },
       "CreateApiTokenRequest": {
         "properties": {
           "expires_in_days": {
@@ -1200,6 +1260,144 @@
         "title": "DatabaseType",
         "type": "string"
       },
+      "DiffSummary": {
+        "properties": {
+          "connections_added": {
+            "default": 0,
+            "title": "Connections Added",
+            "type": "integer"
+          },
+          "connections_removed": {
+            "default": 0,
+            "title": "Connections Removed",
+            "type": "integer"
+          },
+          "containers_changed": {
+            "default": 0,
+            "title": "Containers Changed",
+            "type": "integer"
+          },
+          "metadata_changed": {
+            "default": 0,
+            "title": "Metadata Changed",
+            "type": "integer"
+          },
+          "tools_added": {
+            "default": 0,
+            "title": "Tools Added",
+            "type": "integer"
+          },
+          "tools_modified": {
+            "default": 0,
+            "title": "Tools Modified",
+            "type": "integer"
+          },
+          "tools_moved_only": {
+            "default": 0,
+            "title": "Tools Moved Only",
+            "type": "integer"
+          },
+          "tools_removed": {
+            "default": 0,
+            "title": "Tools Removed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tools_added",
+          "tools_removed",
+          "tools_modified",
+          "tools_moved_only",
+          "connections_added",
+          "connections_removed",
+          "containers_changed",
+          "metadata_changed"
+        ],
+        "title": "DiffSummary",
+        "type": "object"
+      },
+      "ErrorComparison": {
+        "properties": {
+          "a": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "A"
+          },
+          "a_failed_tool_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "A Failed Tool Id"
+          },
+          "b": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "B"
+          },
+          "b_failed_tool_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "B Failed Tool Id"
+          },
+          "same": {
+            "title": "Same",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "a",
+          "b",
+          "a_failed_tool_id",
+          "b_failed_tool_id",
+          "same"
+        ],
+        "title": "ErrorComparison",
+        "type": "object"
+      },
+      "ExecutionComparisonResponse": {
+        "description": "Two runs side by side and how the second differs from the first.",
+        "properties": {
+          "a": {
+            "$ref": "#/components/schemas/app__api__v1__routes__executions__ExecutionResponse"
+          },
+          "b": {
+            "$ref": "#/components/schemas/app__api__v1__routes__executions__ExecutionResponse"
+          },
+          "comparison": {
+            "$ref": "#/components/schemas/RunComparison"
+          }
+        },
+        "required": [
+          "a",
+          "b",
+          "comparison"
+        ],
+        "title": "ExecutionComparisonResponse",
+        "type": "object"
+      },
       "ExecutionListResponse": {
         "description": "List of executions.",
         "properties": {
@@ -1470,6 +1668,38 @@
           "workflow_id"
         ],
         "title": "ExecutionTrigger",
+        "type": "object"
+      },
+      "FieldChange": {
+        "description": "One changed value: a tool setting (dotted path) or a named field.",
+        "properties": {
+          "after": {
+            "title": "After"
+          },
+          "before": {
+            "title": "Before"
+          },
+          "change": {
+            "enum": [
+              "added",
+              "removed",
+              "changed"
+            ],
+            "title": "Change",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "change",
+          "before",
+          "after"
+        ],
+        "title": "FieldChange",
         "type": "object"
       },
       "FilesystemConfigResponse": {
@@ -2187,6 +2417,56 @@
         "title": "OidcConfigResponse",
         "type": "object"
       },
+      "OutputRows": {
+        "description": "Rows one output produced in each run.",
+        "properties": {
+          "a": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "A"
+          },
+          "b": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "B"
+          },
+          "delta": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delta"
+          },
+          "output": {
+            "title": "Output",
+            "type": "string"
+          }
+        },
+        "required": [
+          "output",
+          "a",
+          "b",
+          "delta"
+        ],
+        "title": "OutputRows",
+        "type": "object"
+      },
       "PathType": {
         "description": "Supported filesystem path types.",
         "enum": [
@@ -2267,6 +2547,68 @@
           "password"
         ],
         "title": "RegisterRequest",
+        "type": "object"
+      },
+      "RunComparison": {
+        "properties": {
+          "a_warnings": {
+            "default": 0,
+            "title": "A Warnings",
+            "type": "integer"
+          },
+          "b_warnings": {
+            "default": 0,
+            "title": "B Warnings",
+            "type": "integer"
+          },
+          "duration_delta_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Delta Seconds"
+          },
+          "errors": {
+            "$ref": "#/components/schemas/ErrorComparison"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/OutputRows"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "same_workflow": {
+            "title": "Same Workflow",
+            "type": "boolean"
+          },
+          "status_changed": {
+            "title": "Status Changed",
+            "type": "boolean"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/StepComparison"
+            },
+            "title": "Steps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "same_workflow",
+          "status_changed",
+          "duration_delta_seconds",
+          "rows",
+          "steps",
+          "errors",
+          "a_warnings",
+          "b_warnings"
+        ],
+        "title": "RunComparison",
         "type": "object"
       },
       "ScheduleCreate": {
@@ -2941,6 +3283,181 @@
         "title": "SessionResponse",
         "type": "object"
       },
+      "StepComparison": {
+        "description": "One step of the run log, lined up across both runs.",
+        "properties": {
+          "a_level": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "A Level"
+          },
+          "a_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "A Message"
+          },
+          "b_level": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "B Level"
+          },
+          "b_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "B Message"
+          },
+          "status": {
+            "enum": [
+              "same",
+              "different",
+              "only_a",
+              "only_b"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "step": {
+            "title": "Step",
+            "type": "string"
+          },
+          "tool_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tool Id"
+          }
+        },
+        "required": [
+          "step",
+          "tool_id",
+          "a_level",
+          "a_message",
+          "b_level",
+          "b_message",
+          "status"
+        ],
+        "title": "StepComparison",
+        "type": "object"
+      },
+      "StructuralDiff": {
+        "properties": {
+          "connections_added": {
+            "items": {
+              "$ref": "#/components/schemas/WireRef"
+            },
+            "title": "Connections Added",
+            "type": "array"
+          },
+          "connections_removed": {
+            "items": {
+              "$ref": "#/components/schemas/WireRef"
+            },
+            "title": "Connections Removed",
+            "type": "array"
+          },
+          "containers_added": {
+            "items": {
+              "$ref": "#/components/schemas/ContainerRef"
+            },
+            "title": "Containers Added",
+            "type": "array"
+          },
+          "containers_modified": {
+            "items": {
+              "$ref": "#/components/schemas/ContainerChange"
+            },
+            "title": "Containers Modified",
+            "type": "array"
+          },
+          "containers_removed": {
+            "items": {
+              "$ref": "#/components/schemas/ContainerRef"
+            },
+            "title": "Containers Removed",
+            "type": "array"
+          },
+          "metadata_changes": {
+            "items": {
+              "$ref": "#/components/schemas/FieldChange"
+            },
+            "title": "Metadata Changes",
+            "type": "array"
+          },
+          "skipped": {
+            "default": 0,
+            "title": "Skipped",
+            "type": "integer"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/DiffSummary"
+          },
+          "tools_added": {
+            "items": {
+              "$ref": "#/components/schemas/ToolRef"
+            },
+            "title": "Tools Added",
+            "type": "array"
+          },
+          "tools_modified": {
+            "items": {
+              "$ref": "#/components/schemas/ToolChange"
+            },
+            "title": "Tools Modified",
+            "type": "array"
+          },
+          "tools_removed": {
+            "items": {
+              "$ref": "#/components/schemas/ToolRef"
+            },
+            "title": "Tools Removed",
+            "type": "array"
+          }
+        },
+        "required": [
+          "tools_added",
+          "tools_removed",
+          "tools_modified",
+          "connections_added",
+          "connections_removed",
+          "containers_added",
+          "containers_removed",
+          "containers_modified",
+          "metadata_changes",
+          "skipped",
+          "summary"
+        ],
+        "title": "StructuralDiff",
+        "type": "object"
+      },
       "TestConnectionInput": {
         "description": "Input for testing a connection before creation.",
         "properties": {
@@ -3043,6 +3560,82 @@
           "expires_in"
         ],
         "title": "TokenResponse",
+        "type": "object"
+      },
+      "ToolChange": {
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/FieldChange"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "comment": {
+            "default": "",
+            "title": "Comment",
+            "type": "string"
+          },
+          "config_changes": {
+            "items": {
+              "$ref": "#/components/schemas/FieldChange"
+            },
+            "title": "Config Changes",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "more_config_changes": {
+            "default": 0,
+            "title": "More Config Changes",
+            "type": "integer"
+          },
+          "moved": {
+            "default": false,
+            "title": "Moved",
+            "type": "boolean"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "comment",
+          "changes",
+          "config_changes",
+          "more_config_changes",
+          "moved"
+        ],
+        "title": "ToolChange",
+        "type": "object"
+      },
+      "ToolRef": {
+        "properties": {
+          "comment": {
+            "default": "",
+            "title": "Comment",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "comment"
+        ],
+        "title": "ToolRef",
         "type": "object"
       },
       "UpdateDatabaseConnectionInput": {
@@ -3515,6 +4108,34 @@
         "title": "ValidationError",
         "type": "object"
       },
+      "WireRef": {
+        "properties": {
+          "from_socket": {
+            "title": "From Socket",
+            "type": "string"
+          },
+          "from_tool": {
+            "title": "From Tool",
+            "type": "string"
+          },
+          "to_socket": {
+            "title": "To Socket",
+            "type": "string"
+          },
+          "to_tool": {
+            "title": "To Tool",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from_tool",
+          "from_socket",
+          "to_tool",
+          "to_socket"
+        ],
+        "title": "WireRef",
+        "type": "object"
+      },
       "WorkflowContentResponse": {
         "description": "Full workflow content response.",
         "properties": {
@@ -3745,6 +4366,27 @@
           }
         },
         "title": "WorkflowRollbackRequest",
+        "type": "object"
+      },
+      "WorkflowStructuredDiffResponse": {
+        "description": "What changed between two revisions, in workflow terms.",
+        "properties": {
+          "diff": {
+            "$ref": "#/components/schemas/StructuralDiff"
+          },
+          "from_revision": {
+            "$ref": "#/components/schemas/WorkflowRevisionResponse"
+          },
+          "to_revision": {
+            "$ref": "#/components/schemas/WorkflowRevisionResponse"
+          }
+        },
+        "required": [
+          "from_revision",
+          "to_revision",
+          "diff"
+        ],
+        "title": "WorkflowStructuredDiffResponse",
         "type": "object"
       },
       "WorkflowUpdateMetadataRequest": {
@@ -5515,6 +6157,65 @@
           }
         },
         "summary": "Trigger Execution",
+        "tags": [
+          "executions",
+          "executions"
+        ]
+      }
+    },
+    "/api/v1/executions/compare": {
+      "get": {
+        "description": "Compare two runs: status, duration, rows per output, steps and errors.\n\nAccessible when the caller may read both runs (auditor+, or the user\nwho triggered each one).",
+        "operationId": "compare_executions_api_v1_executions_compare_get",
+        "parameters": [
+          {
+            "description": "The run to compare from",
+            "in": "query",
+            "name": "a",
+            "required": true,
+            "schema": {
+              "description": "The run to compare from",
+              "format": "uuid",
+              "title": "A",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The run to compare with",
+            "in": "query",
+            "name": "b",
+            "required": true,
+            "schema": {
+              "description": "The run to compare with",
+              "format": "uuid",
+              "title": "B",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionComparisonResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Compare Executions",
         "tags": [
           "executions",
           "executions"
@@ -8773,6 +9474,70 @@
           }
         },
         "summary": "Rollback Workflow Revision",
+        "tags": [
+          "workflows"
+        ]
+      }
+    },
+    "/api/v1/workflows/{workflow_id}/structured-diff": {
+      "get": {
+        "description": "Compare two revisions of a workflow tool by tool.\n\nLists tools added, removed and modified (with each changed setting),\nconnections added and removed, container changes and edited metadata.\n\nAccess: Owner of the workflow OR auditor role or higher.",
+        "operationId": "structured_diff_workflow_revisions_api_v1_workflows__workflow_id__structured_diff_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workflow_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workflow Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "From",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "To",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowStructuredDiffResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Structured Diff Workflow Revisions",
         "tags": [
           "workflows"
         ]

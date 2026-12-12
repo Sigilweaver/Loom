@@ -15,6 +15,7 @@ vi.mock("@api", async (importOriginal) => ({
   cancelExecution: vi.fn(),
   triggerExecution: vi.fn(),
   getExecutionLogs: vi.fn(),
+  compareExecutions: vi.fn(),
 }));
 
 vi.mock("@utils/download", () => ({ saveBlob: vi.fn() }));
@@ -144,6 +145,35 @@ describe("ExecutionsPage", () => {
     await userEvent.type(within(dialog).getByRole("searchbox", { name: "Search the log" }), "queued");
     expect(within(log).queryByText("T2 WARNING slow source")).not.toBeInTheDocument();
     expect(within(log).getAllByRole("listitem")).toHaveLength(1);
+  });
+
+  it("compares a run with the run before it", async () => {
+    const older = execution("1", { queued_at: "2026-01-01T00:00:00Z" });
+    const newer = execution("2", { queued_at: "2026-01-02T00:00:00Z", status: "failed", success: false });
+    vi.mocked(api.listExecutions).mockResolvedValue({ executions: [newer, older], total: 2 });
+    vi.mocked(api.compareExecutions).mockResolvedValue({
+      a: older,
+      b: newer,
+      comparison: {
+        same_workflow: true,
+        status_changed: true,
+        duration_delta_seconds: 0,
+        rows: [],
+        steps: [],
+        errors: { a: null, b: null, a_failed_tool_id: null, b_failed_tool_id: null, same: true },
+        a_warnings: 0,
+        b_warnings: 0,
+      },
+    });
+    renderWithProviders(<ExecutionsPage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "View error" }));
+    const details = await screen.findByRole("dialog");
+    expect(await within(details).findByRole("combobox", { name: "Compare with" })).toHaveValue("1");
+    await userEvent.click(within(details).getByRole("button", { name: "Compare" }));
+
+    expect(await screen.findByRole("dialog", { name: /Compare runs/ })).toBeInTheDocument();
+    expect(api.compareExecutions).toHaveBeenCalledWith("1", "2");
   });
 
   it("exports every matching execution as CSV", async () => {

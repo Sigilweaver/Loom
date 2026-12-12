@@ -11,6 +11,7 @@ import { ArrowLeft, Download, GitCompare, History, RotateCcw } from "lucide-reac
 import {
   downloadWorkflowRevision,
   getWorkflowDiff,
+  getWorkflowStructuredDiff,
   listWorkflowRevisions,
   rollbackWorkflow,
   type WorkflowMetadata,
@@ -28,10 +29,13 @@ import {
   ErrorState,
   LoadingState,
   Modal,
+  SegmentedControl,
+  Select,
   useConfirm,
   useToast,
 } from "@components/ui";
 import { parseUnifiedDiff, summarizeDiff, type DiffLineKind } from "./diff";
+import { StructuredDiffView } from "./StructuredDiffView";
 
 interface HistoryDialogProps {
   workflow: WorkflowMetadata;
@@ -55,9 +59,15 @@ const LINE_STYLES: Record<DiffLineKind, string> = {
 
 function DiffView({ workflowId, comparison, onBack }: { workflowId: string; comparison: Comparison; onBack: () => void }) {
   const { from, to } = comparison;
+  const [mode, setMode] = useState<"summary" | "text">("summary");
+  const structured = useQuery({
+    queryKey: ["workflow-structured-diff", workflowId, from.id, to.id],
+    queryFn: () => getWorkflowStructuredDiff(workflowId, from.id, to.id),
+  });
   const diff = useQuery({
     queryKey: ["workflow-diff", workflowId, from.id, to.id],
     queryFn: () => getWorkflowDiff(workflowId, from.id, to.id),
+    enabled: mode === "text",
   });
 
   const lines = diff.data ? parseUnifiedDiff(diff.data) : [];
@@ -68,10 +78,21 @@ function DiffView({ workflowId, comparison, onBack }: { workflowId: string; comp
       <Button variant="ghost" size="sm" icon={<ArrowLeft className="h-4 w-4" />} onClick={onBack} className="-ml-2">
         Back to history
       </Button>
-      <h3 className="mt-2 text-base font-semibold text-ink">
-        Changes from version {from.revision_number} to version {to.revision_number}
-      </h3>
-      {diff.isSuccess && lines.length > 0 && (
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-base font-semibold text-ink">
+          Changes from version {from.revision_number} to version {to.revision_number}
+        </h3>
+        <SegmentedControl
+          label="How to show the changes"
+          value={mode}
+          onChange={setMode}
+          options={[
+            { value: "summary", label: "Tools and settings" },
+            { value: "text", label: "File text" },
+          ]}
+        />
+      </div>
+      {mode === "text" && diff.isSuccess && lines.length > 0 && (
         <p className="mt-1 text-sm text-ink-subtle">
           <span className="text-success-ink">{summary.added} added</span>,{" "}
           <span className="text-danger-ink">{summary.removed} removed</span>
@@ -79,7 +100,19 @@ function DiffView({ workflowId, comparison, onBack }: { workflowId: string; comp
       )}
 
       <div className="mt-3">
-        {diff.isPending ? (
+        {mode === "summary" ? (
+          structured.isPending ? (
+            <LoadingState label="Loading changes..." />
+          ) : structured.isError ? (
+            <ErrorState
+              title="Could not compare the versions"
+              message={errorMessage(structured.error)}
+              onRetry={() => void structured.refetch()}
+            />
+          ) : (
+            <StructuredDiffView diff={structured.data.diff} />
+          )
+        ) : diff.isPending ? (
           <LoadingState label="Loading changes..." />
         ) : diff.isError ? (
           <ErrorState title="Could not load the changes" message={errorMessage(diff.error)} onRetry={() => void diff.refetch()} />
@@ -100,6 +133,48 @@ function DiffView({ workflowId, comparison, onBack }: { workflowId: string; comp
         )}
       </div>
     </div>
+  );
+}
+
+function ComparePicker({ revisions, onCompare }: { revisions: WorkflowRevision[]; onCompare: (c: Comparison) => void }) {
+  const [fromId, setFromId] = useState(revisions[1]?.id ?? "");
+  const [toId, setToId] = useState(revisions[0]?.id ?? "");
+  const from = revisions.find((r) => r.id === fromId);
+  const to = revisions.find((r) => r.id === toId);
+  const same = fromId === toId;
+  return (
+    <form
+      className="mb-4 flex flex-wrap items-end gap-2 rounded-lg bg-surface-sunken p-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (from && to && !same) onCompare({ from, to });
+      }}
+    >
+      <label className="text-xs text-ink-subtle">
+        Compare version
+        <Select className="mt-1 block" value={fromId} onChange={(e) => setFromId(e.target.value)}>
+          {revisions.map((r) => (
+            <option key={r.id} value={r.id}>
+              Version {r.revision_number}
+            </option>
+          ))}
+        </Select>
+      </label>
+      <label className="text-xs text-ink-subtle">
+        with version
+        <Select className="mt-1 block" value={toId} onChange={(e) => setToId(e.target.value)}>
+          {revisions.map((r) => (
+            <option key={r.id} value={r.id}>
+              Version {r.revision_number}
+            </option>
+          ))}
+        </Select>
+      </label>
+      <Button type="submit" icon={<GitCompare className="h-4 w-4" />} disabled={same || !from || !to}>
+        Compare
+      </Button>
+      {same && <p className="w-full text-xs text-ink-subtle">Pick two different versions.</p>}
+    </form>
   );
 }
 
@@ -177,6 +252,8 @@ export function HistoryDialog({ workflow, onClose, onRestored }: HistoryDialogPr
           description="Each time a new version of this workflow is uploaded, it is recorded here."
         />
       ) : (
+        <>
+        {list.length > 1 && <ComparePicker revisions={list} onCompare={setComparison} />}
         <ol className="divide-y divide-line rounded-lg border border-line">
           {list.map((revision, index) => {
             const previous = list[index + 1];
@@ -237,6 +314,7 @@ export function HistoryDialog({ workflow, onClose, onRestored }: HistoryDialogPr
             );
           })}
         </ol>
+        </>
       )}
     </Modal>
   );

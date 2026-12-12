@@ -40,6 +40,7 @@ from app.domain.executions import (
     WorkflowNotFoundError,
 )
 from app.domain.executions.broker import GLOBAL_TOPIC, execution_broker
+from app.domain.executions.compare import RunComparison, RunFacts, compare_runs
 from app.domain.executions.run_log import failed_tool_id, list_steps
 from app.domain.executions.schemas import (
     ExecutionLogEntryResponse,
@@ -122,6 +123,14 @@ class ExecutionListResponse(BaseModel):
 
     executions: list[ExecutionResponse]
     total: int
+
+
+class ExecutionComparisonResponse(BaseModel):
+    """Two runs side by side and how the second differs from the first."""
+
+    a: ExecutionResponse
+    b: ExecutionResponse
+    comparison: RunComparison
 
 
 class ArtifactResponse(BaseModel):
@@ -436,6 +445,42 @@ async def trigger_execution(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(e),
         )
+
+
+@router.get("/compare", response_model=ExecutionComparisonResponse)
+async def compare_executions(
+    user: CurrentUser,
+    a: UUID = Query(..., description="The run to compare from"),
+    b: UUID = Query(..., description="The run to compare with"),
+    db: AsyncSession = Depends(get_db),
+) -> ExecutionComparisonResponse:
+    """Compare two runs: status, duration, rows per output, steps and errors.
+
+    Accessible when the caller may read both runs (auditor+, or the user
+    who triggered each one).
+    """
+    if a == b:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Pick two different runs to compare",
+        )
+    first = await _require_execution_access(a, user, db)
+    second = await _require_execution_access(b, user, db)
+    artifacts = ArtifactService(db)
+
+    async def facts(info: ExecutionInfo) -> RunFacts:
+        stored = await artifacts.list_artifacts(info.id)
+        return RunFacts(
+            info=info,
+            steps=await list_steps(db, info.id),
+            artifacts=[(artifact.name, artifact.row_count) for artifact in stored],
+        )
+
+    return ExecutionComparisonResponse(
+        a=_info_to_response(first),
+        b=_info_to_response(second),
+        comparison=compare_runs(await facts(first), await facts(second)),
+    )
 
 
 @router.get("/{execution_id}", response_model=ExecutionResponse)

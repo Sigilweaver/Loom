@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
+import type { WorkflowContent } from "@api";
 import { NODE_HEIGHT, NODE_WIDTH, anchor, buildGraph, configSummary, toolRunInfo } from "./graph";
+
+/** Files from users can hold anything; the parser must cope. */
+const untyped = (items: unknown[]) => items as WorkflowContent["tools"];
 
 const tools = [
   { id: "in", type: "Input", x: 0, y: 0, config: { path: "sales.csv" } },
@@ -23,7 +27,7 @@ describe("buildGraph", () => {
   it("counts wires to missing tools instead of drawing them", () => {
     const graph = buildGraph({
       tools,
-      wires: [...wires, { from: { tool: "gone", socket: "o" }, to: { tool: "f", socket: "i" } }, "junk"],
+      wires: untyped([...wires, { from: { tool: "gone", socket: "o" }, to: { tool: "f", socket: "i" } }, "junk"]),
       meta: {},
     });
     expect(graph.edges).toHaveLength(2);
@@ -32,7 +36,7 @@ describe("buildGraph", () => {
 
   it("skips malformed and duplicate tools and grids unplaced ones", () => {
     const graph = buildGraph({
-      tools: [...tools, { id: "f", type: "Again" }, null, { type: "NoId" }, { id: "loose", type: "Sort" }],
+      tools: untyped([...tools, { id: "f", type: "Again" }, null, { type: "NoId" }, { id: "loose", type: "Sort" }]),
       wires: [],
       meta: {},
     });

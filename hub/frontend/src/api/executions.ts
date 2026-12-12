@@ -62,6 +62,13 @@ export async function getExecutionLogs(id: string): Promise<ExecutionLogs | null
   }
 }
 
+export type ExecutionComparison = Schemas["ExecutionComparisonResponse"];
+
+/** Two runs side by side: status, duration, rows per output, steps and errors. */
+export function compareExecutions(a: string, b: string): Promise<ExecutionComparison> {
+  return request("/executions/compare", { query: { a, b } });
+}
+
 export function triggerExecution(data: Schemas["ExecutionTrigger"]): Promise<ExecutionResponse> {
   return request("/executions", { method: "POST", json: data });
 }

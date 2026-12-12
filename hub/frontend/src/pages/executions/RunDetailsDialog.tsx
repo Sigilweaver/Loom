@@ -5,22 +5,74 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Copy, Download, FileText, RotateCcw, Search } from "lucide-react";
-import { getExecutionLogs, type ExecutionResponse } from "@api";
+import { Copy, Download, FileText, GitCompare, RotateCcw, Search } from "lucide-react";
+import { getExecutionLogs, listExecutions, type ExecutionResponse } from "@api";
 import { errorMessage } from "@utils/errors";
 import { formatDateTime, formatDuration } from "@utils/format";
 import { buildRunLog, searchLines } from "@utils/runLog";
 import { saveBlob } from "@utils/download";
 import { ExecutionStatusBadge, TriggerBadge } from "@components/ExecutionStatus";
 import { DurationBadge } from "@components/DurationBadge";
-import { Button, Input, Modal, useToast } from "@components/ui";
+import { Button, Input, Modal, Select, useToast } from "@components/ui";
 
 export interface RunDetailsDialogProps {
   execution: ExecutionResponse;
   typical?: { median: number; count: number };
   /** Shown when the viewer may start runs; resolves once the new run is queued. */
   onRerun?: (execution: ExecutionResponse) => Promise<void>;
+  /** Shown when given: compare this run with another run of the workflow. */
+  onCompare?: (first: ExecutionResponse, second: ExecutionResponse) => void;
   onClose: () => void;
+}
+
+function ComparePicker({
+  execution,
+  onCompare,
+}: {
+  execution: ExecutionResponse;
+  onCompare: (first: ExecutionResponse, second: ExecutionResponse) => void;
+}) {
+  const others = useQuery({
+    queryKey: ["executions", { workflow_id: execution.workflow_id, compare: true }],
+    queryFn: () => listExecutions({ workflow_id: execution.workflow_id, limit: 20, sort: "queued_at", order: "desc" }),
+  });
+  const candidates = (others.data?.executions ?? []).filter((run) => run.id !== execution.id);
+  // Default to the run just before this one, else the newest other run.
+  const previous = candidates.find((run) => run.queued_at < execution.queued_at) ?? candidates[0];
+  const [chosen, setChosen] = useState<string | null>(null);
+  const otherId = chosen ?? previous?.id ?? "";
+  const other = candidates.find((run) => run.id === otherId);
+
+  if (others.isError) {
+    return <p className="text-xs text-danger-ink">Other runs could not be loaded: {errorMessage(others.error)}</p>;
+  }
+  if (others.isPending || candidates.length === 0) return null;
+  return (
+    <div className="flex flex-wrap items-end gap-2">
+      <label className="text-xs text-ink-subtle">
+        Compare with
+        <Select className="mt-1 block" value={otherId} onChange={(e) => setChosen(e.target.value)}>
+          {candidates.map((run) => (
+            <option key={run.id} value={run.id}>
+              {formatDateTime(run.started_at ?? run.queued_at)} ({run.status})
+            </option>
+          ))}
+        </Select>
+      </label>
+      <Button
+        icon={<GitCompare className="h-4 w-4" />}
+        disabled={!other}
+        onClick={() => {
+          if (!other) return;
+          // Older run first, so the changes read forward in time.
+          if (other.queued_at <= execution.queued_at) onCompare(other, execution);
+          else onCompare(execution, other);
+        }}
+      >
+        Compare
+      </Button>
+    </div>
+  );
 }
 
 function Highlight({ text, query }: { text: string; query: string }) {
@@ -45,7 +97,7 @@ function Highlight({ text, query }: { text: string; query: string }) {
   return <>{parts}</>;
 }
 
-export function RunDetailsDialog({ execution, typical, onRerun, onClose }: RunDetailsDialogProps) {
+export function RunDetailsDialog({ execution, typical, onRerun, onCompare, onClose }: RunDetailsDialogProps) {
   const toast = useToast();
   const [query, setQuery] = useState("");
   const [rerunning, setRerunning] = useState(false);
@@ -125,6 +177,11 @@ export function RunDetailsDialog({ execution, typical, onRerun, onClose }: RunDe
         <Detail label="Finished" value={formatDateTime(execution.completed_at)} />
         <Detail label="Duration" value={formatDuration(execution.duration_seconds)} />
       </dl>
+      {onCompare && (
+        <div className="mb-4">
+          <ComparePicker execution={execution} onCompare={onCompare} />
+        </div>
+      )}
 
       {execution.error_message && (
         <>
