@@ -33,8 +33,11 @@ export const CUSTOM_THEME_TOOL_CATEGORIES: CustomThemeToolCategory[] = [
 /** Version tag written into exported theme files. */
 export const CUSTOM_THEME_FILE_FORMAT = 'loom-custom-themes';
 export const CUSTOM_THEME_FILE_VERSION = 1;
+export const MAX_CUSTOM_THEME_IMPORT_BYTES = 512 * 1024;
+export const MAX_CUSTOM_THEMES = 50;
 
 const HEX_RE = /^#[0-9a-f]{6}$/i;
+const CUSTOM_THEME_ID_RE = /^custom-[a-zA-Z0-9_-]{1,80}$/;
 
 type ScaleIdx = 50 | 100 | 200 | 300 | 400 | 500 | 600 | 700 | 800 | 900;
 type Scale = Record<ScaleIdx, string>;
@@ -330,6 +333,9 @@ export function importCustomThemes(
   json: string,
   isKnownBaseTheme: (id: string) => boolean,
 ): CustomThemeImportResult {
+  if (json.length > MAX_CUSTOM_THEME_IMPORT_BYTES) {
+    throw new Error('The theme file is too large (maximum 512 KB)');
+  }
   let data: unknown;
   try {
     data = JSON.parse(json);
@@ -354,7 +360,11 @@ export function importCustomThemes(
 
   const themes: CustomThemeDefinition[] = [];
   const skipped: string[] = [];
-  entries.forEach((entry, i) => {
+  const capped = entries.slice(0, MAX_CUSTOM_THEMES);
+  if (entries.length > MAX_CUSTOM_THEMES) {
+    skipped.push(`Only the first ${MAX_CUSTOM_THEMES} themes were processed`);
+  }
+  capped.forEach((entry, i) => {
     if (typeof entry !== 'object' || entry === null) {
       skipped.push(`Entry ${i + 1} is not a theme`);
       return;
@@ -392,15 +402,19 @@ export function sanitizeCustomThemeList(value: unknown): CustomThemeDefinition[]
   const seen = new Set<string>();
   const out: CustomThemeDefinition[] = [];
   for (const item of value) {
+    if (out.length >= MAX_CUSTOM_THEMES) break;
     if (typeof item !== 'object' || item === null) continue;
     const d = item as Partial<CustomThemeDefinition>;
-    if (typeof d.id !== 'string' || !isCustomThemeId(d.id) || seen.has(d.id)) continue;
+    if (typeof d.id !== 'string' || !CUSTOM_THEME_ID_RE.test(d.id) || seen.has(d.id)) continue;
     if (typeof d.name !== 'string' || typeof d.baseThemeId !== 'string') continue;
+    const name = d.name.trim().slice(0, 80);
+    const baseThemeId = d.baseThemeId.trim();
+    if (!name || !baseThemeId) continue;
     seen.add(d.id);
     out.push({
       id: d.id,
-      name: d.name,
-      baseThemeId: d.baseThemeId,
+      name,
+      baseThemeId,
       overrides: sanitizeOverrides(d.overrides),
       createdAt: typeof d.createdAt === 'string' ? d.createdAt : '',
       updatedAt: typeof d.updatedAt === 'string' ? d.updatedAt : '',

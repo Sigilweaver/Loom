@@ -360,15 +360,27 @@ export const CanvasShell = forwardRef<CanvasRef>((_props, ref) => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
       if (e.key !== "k" && e.key !== "K") return;
-      // The code editor uses Ctrl+K chords of its own.
       const target = e.target as HTMLElement | null;
+      // The code editor uses Ctrl+K chords of its own.
       if (target?.closest?.(".monaco-editor")) return;
+      if (!paletteOpen) {
+        const tag = target?.tagName;
+        if (
+          tag === "INPUT" ||
+          tag === "TEXTAREA" ||
+          tag === "SELECT" ||
+          target?.isContentEditable ||
+          target?.closest?.('[role="dialog"]')
+        ) {
+          return;
+        }
+      }
       e.preventDefault();
       setPaletteOpen((open) => !open);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [paletteOpen]);
   const jumpToContainer = useCallback(
     (id: string) => {
       const c = (useWorkflowStore.getState().workflowMeta.containers ?? []).find((x) => x.id === id);

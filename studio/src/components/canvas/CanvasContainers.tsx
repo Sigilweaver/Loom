@@ -112,18 +112,40 @@ function CanvasContainers({ actions, getNodes, setNodes, snap, renameRequest, on
           }),
         );
       };
-      const onUp = () => {
+      const restoreOrigin = () => {
+        if (origin.size === 0) return;
+        setNodes((ns) =>
+          ns.map((n) => {
+            const o = origin.get(n.id);
+            return o ? { ...n, position: { x: o.x, y: o.y } } : n;
+          }),
+        );
+      };
+      const cleanup = () => {
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', onUp);
-        window.removeEventListener('pointercancel', onUp);
+        window.removeEventListener('pointercancel', onCancel);
         setGesture(null);
+      };
+      const onCancel = () => {
+        cleanup();
+        if (moved) restoreOrigin();
+      };
+      const onUp = () => {
+        cleanup();
         if (!moved) return;
         const snapped = snap(c.x + last.dx, c.y + last.dy);
-        actions.moveContainer(c.id, Math.round(snapped.x), Math.round(snapped.y));
+        const targetX = Math.round(snapped.x);
+        const targetY = Math.round(snapped.y);
+        if (targetX === c.x && targetY === c.y) {
+          restoreOrigin();
+          return;
+        }
+        actions.moveContainer(c.id, targetX, targetY);
       };
       window.addEventListener('pointermove', onMove);
       window.addEventListener('pointerup', onUp);
-      window.addEventListener('pointercancel', onUp);
+      window.addEventListener('pointercancel', onCancel);
     },
     [actions, getNodes, setNodes, snap],
   );
@@ -136,19 +158,28 @@ function CanvasContainers({ actions, getNodes, setNodes, snap, renameRequest, on
       (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
       const startX = e.clientX;
       const startY = e.clientY;
+      let resized = false;
       let size = { width: c.width, height: c.height };
       const onMove = (ev: PointerEvent) => {
+        resized = true;
         size = {
           width: Math.max(CONTAINER_MIN_WIDTH, c.width + (ev.clientX - startX) / zoomRef.current),
           height: Math.max(CONTAINER_MIN_HEIGHT, c.height + (ev.clientY - startY) / zoomRef.current),
         };
         setGesture({ kind: 'resize', id: c.id, ...size });
       };
-      const onUp = () => {
+      const cleanup = () => {
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', onUp);
-        window.removeEventListener('pointercancel', onUp);
+        window.removeEventListener('pointercancel', onCancel);
         setGesture(null);
+      };
+      const onCancel = () => {
+        cleanup();
+      };
+      const onUp = () => {
+        cleanup();
+        if (!resized) return;
         const corner = snap(c.x + size.width, c.y + size.height);
         actions.resizeContainer(
           c.id,
@@ -158,7 +189,7 @@ function CanvasContainers({ actions, getNodes, setNodes, snap, renameRequest, on
       };
       window.addEventListener('pointermove', onMove);
       window.addEventListener('pointerup', onUp);
-      window.addEventListener('pointercancel', onUp);
+      window.addEventListener('pointercancel', onCancel);
     },
     [actions, snap],
   );

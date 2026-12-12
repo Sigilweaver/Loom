@@ -26,8 +26,8 @@ export function useContainers(): ToolContainer[] {
 export function toolNodeRects(nodes: readonly Node[], ids?: ReadonlySet<string>): NodeRect[] {
   return selectedNodeRects(
     nodes
-      .filter((n) => n.type === "workflow" && (!ids || ids.has(n.id)))
-      .map((n) => ({ ...n, selected: true, hidden: false })),
+      .filter((n) => n.type === "workflow" && !n.hidden && (!ids || ids.has(n.id)))
+      .map((n) => ({ ...n, selected: true })),
   );
 }
 

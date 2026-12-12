@@ -129,7 +129,8 @@ export const resolveTheme = (
   if (custom) {
     try {
       return buildCustomTheme(custom, getThemeById(custom.baseThemeId));
-    } catch {
+    } catch (error) {
+      console.warn('[Themes] Failed to build custom theme, falling back to base theme:', custom.id, error);
       return getThemeById(custom.baseThemeId);
     }
   }

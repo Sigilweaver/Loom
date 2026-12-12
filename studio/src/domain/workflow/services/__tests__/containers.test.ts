@@ -166,8 +166,26 @@ describe('validation and serialization', () => {
 
   it('round-trips containers through the workflow file', () => {
     const containers = [box({ toolIds: ['a'], collapsed: true })];
-    const json = WorkflowSerializer.toJSON([], [], meta(containers));
+    const tools = [{ id: 'a', type: 'Select', x: 10, y: 10, config: {}, sockets: [] }];
+    const json = WorkflowSerializer.toJSON(tools, [], meta(containers));
     expect(WorkflowSerializer.fromJSON(json).meta.containers).toEqual(containers);
+  });
+
+  it('prunes dangling toolIds and deduplicates container ids on load', () => {
+    const containers = [
+      box({ id: 'c1', toolIds: ['a', 'missing'] }),
+      box({ id: 'c1', title: 'Duplicate id', toolIds: ['b'] }),
+      box({ id: 'c2', toolIds: ['a', 'b'] }),
+    ];
+    const tools = [
+      { id: 'a', type: 'Select', x: 10, y: 10, config: {}, sockets: [] },
+      { id: 'b', type: 'Select', x: 100, y: 10, config: {}, sockets: [] },
+    ];
+    const json = WorkflowSerializer.toJSON(tools, [], meta(containers));
+    const loaded = WorkflowSerializer.fromJSON(json).meta.containers;
+    expect(loaded).toHaveLength(2);
+    expect(loaded![0]).toMatchObject({ id: 'c1', toolIds: ['a'] });
+    expect(loaded![1]).toMatchObject({ id: 'c2', toolIds: ['b'] });
   });
 
   it('omits an empty container list and loads files without containers unchanged', () => {

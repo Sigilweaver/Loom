@@ -183,12 +183,30 @@ describe('definitions, import and export', () => {
     expect(() => importCustomThemes('{"format": "other", "themes": []}', isBuiltInThemeId)).toThrow(/not a Loom theme file/);
   });
 
+  it('rejects oversized theme files and caps imported theme count', () => {
+    const huge = ' '.repeat(600 * 1024);
+    expect(() => importCustomThemes(huge, isBuiltInThemeId)).toThrow(/too large/);
+    const many = Array.from({ length: 60 }, (_, i) => ({
+      name: `Theme ${i}`,
+      baseThemeId: 'dark',
+      overrides: {},
+    }));
+    const { themes, skipped } = importCustomThemes(
+      JSON.stringify({ format: 'loom-custom-themes', version: 1, themes: many }),
+      isBuiltInThemeId,
+    );
+    expect(themes).toHaveLength(50);
+    expect(skipped).toHaveLength(1);
+  });
+
   it('cleans stored theme lists', () => {
     const good = createCustomThemeDefinition(dark, 'Good');
     const list = sanitizeCustomThemeList([
       good,
       good, // duplicate id
       { id: 'dark', name: 'Shadow', baseThemeId: 'dark', overrides: {} }, // not a custom id
+      { id: 'custom-bad id!', name: 'Bad ID', baseThemeId: 'dark', overrides: {} },
+      { id: 'custom-empty-name', name: '   ', baseThemeId: 'dark', overrides: {} },
       { id: 'custom-x' }, // missing fields
       'junk',
     ]);

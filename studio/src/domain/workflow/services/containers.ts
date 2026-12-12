@@ -271,10 +271,25 @@ export function validateContainers(value: unknown): string[] {
  */
 export function normalizeContainers(value: unknown): ToolContainer[] | undefined {
   if (!Array.isArray(value)) return undefined;
-  if (validateContainers(value).length > 0) {
-    return value.filter((c) => validateContainers([c]).length === 0).map(normalizeOne);
+  const rawList =
+    validateContainers(value).length > 0
+      ? value.filter((c) => validateContainers([c]).length === 0)
+      : value;
+  const seenIds = new Set<string>();
+  const claimedTools = new Set<string>();
+  const out: ToolContainer[] = [];
+  for (const raw of rawList) {
+    const normalized = normalizeOne(raw);
+    if (seenIds.has(normalized.id)) continue;
+    seenIds.add(normalized.id);
+    const ownedTools = normalized.toolIds.filter((id) => {
+      if (claimedTools.has(id)) return false;
+      claimedTools.add(id);
+      return true;
+    });
+    out.push({ ...normalized, toolIds: ownedTools });
   }
-  return value.map(normalizeOne);
+  return out;
 }
 
 function normalizeOne(raw: unknown): ToolContainer {

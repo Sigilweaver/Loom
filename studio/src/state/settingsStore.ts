@@ -10,7 +10,8 @@ import { platform } from '@platform';
 import type { AppSettings } from '../types/settings';
 import { DEFAULT_SETTINGS } from '../types/settings';
 import type { CustomThemeDefinition } from '../types/theme';
-import { sanitizeCustomThemeList } from '../themes/customTheme';
+import { MAX_CUSTOM_THEMES, sanitizeCustomThemeList } from '../themes/customTheme';
+import { isBuiltInThemeId } from '../themes';
 
 interface SettingsState extends AppSettings {
   loaded: boolean;
@@ -167,14 +168,16 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
     const target = state.customThemes.find((t) => t.id === themeId);
     if (!target) return;
     const customThemes = state.customThemes.filter((t) => t.id !== themeId);
-    const theme = state.theme.id === themeId ? { id: target.baseThemeId } : state.theme;
+    const fallbackId = isBuiltInThemeId(target.baseThemeId) ? target.baseThemeId : 'sigilweaver';
+    const theme = state.theme.id === themeId ? { id: fallbackId } : state.theme;
     set({ customThemes, theme });
     await saveToStorage(buildSettings(get()));
   },
 
   addCustomThemes: async (themes) => {
     if (themes.length === 0) return;
-    set({ customThemes: [...get().customThemes, ...themes] });
+    const combined = [...get().customThemes, ...themes].slice(0, MAX_CUSTOM_THEMES);
+    set({ customThemes: combined });
     await saveToStorage(buildSettings(get()));
   },
 

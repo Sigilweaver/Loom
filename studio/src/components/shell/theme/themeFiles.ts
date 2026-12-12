@@ -37,7 +37,7 @@ export async function openThemeFile(): Promise<string | null> {
     if (!filePath) return null;
     return platform.files.readFile(filePath);
   }
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = '.json,application/json';
@@ -49,7 +49,7 @@ export async function openThemeFile(): Promise<string | null> {
       }
       const reader = new FileReader();
       reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
-      reader.onerror = () => resolve(null);
+      reader.onerror = () => reject(new Error('Could not read the theme file'));
       reader.readAsText(file);
     };
     input.click();

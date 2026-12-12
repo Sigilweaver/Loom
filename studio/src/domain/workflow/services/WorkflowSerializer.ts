@@ -10,7 +10,7 @@
 import { DEFAULT_ENGINE, Tool, ToolConfig, Wire, WorkflowMeta } from "@domain/workflow/entities/workflow";
 import { getToolDefaultConfig } from "@domain/workflow/constants/toolDefaults";
 import { configValuesEqual, emitMapForLoadedConfig } from "@domain/workflow/services/emission";
-import { normalizeContainers } from "@domain/workflow/services/containers";
+import { normalizeContainers, pruneContainers } from "@domain/workflow/services/containers";
 
 /**
  * Engine-specific configuration block.
@@ -206,11 +206,12 @@ export class WorkflowSerializer {
    * Keep valid tool containers from a loaded file and drop malformed ones,
    * so a hand-edited layout block never stops a workflow from opening.
    */
-  private static withLoadedContainers(meta: WorkflowMeta): WorkflowMeta {
+  private static withLoadedContainers(meta: WorkflowMeta, toolIds: ReadonlySet<string>): WorkflowMeta {
     if (meta.containers === undefined) return meta;
     const { containers, ...rest } = meta;
     const normalized = normalizeContainers(containers);
-    return normalized && normalized.length > 0 ? { ...rest, containers: normalized } : rest;
+    const pruned = normalized ? pruneContainers(normalized, toolIds) : undefined;
+    return pruned && pruned.length > 0 ? { ...rest, containers: [...pruned] } : rest;
   }
 
   /**
@@ -241,15 +242,17 @@ export class WorkflowSerializer {
         );
       }
 
+      const loadedTools = data.tools.map((tool) => this.withLoadedEmitMap(tool));
+      const toolIds = new Set(loadedTools.map((tool) => tool.id));
       const result: {
         tools: Tool[];
         wires: Wire[];
         meta: WorkflowMeta;
         engines?: Record<string, EngineConfig>;
       } = {
-        tools: data.tools.map((tool) => this.withLoadedEmitMap(tool)),
+        tools: loadedTools,
         wires: data.wires,
-        meta: this.withLoadedContainers(data.meta),
+        meta: this.withLoadedContainers(data.meta, toolIds),
       };
 
       if (data.engines) {

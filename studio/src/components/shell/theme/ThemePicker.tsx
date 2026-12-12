@@ -83,7 +83,8 @@ export const ThemePicker: React.FC = () => {
     try {
       const saved = await saveThemeFile(themeFileName(name), exportCustomThemes(defs));
       if (saved) showNotification(defs.length === 1 ? `Exported "${name}"` : `Exported ${defs.length} themes`, 'success');
-    } catch {
+    } catch (error) {
+      console.warn('[ThemePicker] Could not export theme file:', error);
       showNotification('Could not export the theme file', 'error');
     }
   };
