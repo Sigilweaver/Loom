@@ -13,6 +13,11 @@ from app.config import settings as default_settings
 
 logger = logging.getLogger(__name__)
 
+#: The external agent bridge's agent routes. The Loom MCP server never holds
+#: Studio's session token; those routes check their own bridge token instead
+#: (see app/api/routes/agent_bridge.py), so session auth skips them.
+AGENT_BRIDGE_AGENT_PREFIX = "/api/agent-bridge/agent/"
+
 
 class AuthSettings(Protocol):
     """Protocol defining required auth settings."""
@@ -84,6 +89,10 @@ class AuthMiddleware(BaseHTTPMiddleware):
 
         # Skip authentication for configured paths
         if request.url.path in self.skip_paths:
+            return await call_next(request)
+
+        # Agent bridge routes authenticate with the bridge token instead
+        if request.url.path.startswith(AGENT_BRIDGE_AGENT_PREFIX):
             return await call_next(request)
 
         # Validate Authorization header

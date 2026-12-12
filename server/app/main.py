@@ -156,6 +156,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     if heartbeat_manager:
         await heartbeat_manager.stop()
 
+    # Shutdown: forget shared workflows and remove the agent connection file
+    from app.domain.agent_bridge.live import get_bridge
+
+    if get_bridge().enabled:
+        get_bridge().disable()
+
 
 # Create FastAPI application
 # Note: named 'application' so the module-level 'app' name stays free for the
