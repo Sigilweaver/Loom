@@ -161,7 +161,13 @@ def build_server(backend: Backend, *, read_only: bool = False) -> MCPServer:
                 continue
             except (BackendError, editing.EditError) as exc:
                 raise _error(exc) from exc
-            validation = await backend.validate(workflow)
+            try:
+                validation = await backend.validate(workflow)
+            except BackendError as exc:
+                validation = {
+                    "available": False,
+                    "error": f"Changes were saved, but validation could not run: {exc}",
+                }
             return {
                 "workflow": {**_handle_info(handle), "revision": revision},
                 "result": result,

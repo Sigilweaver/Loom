@@ -313,3 +313,17 @@ async def test_live_mode_rejects_a_stale_token(live_bridge: LiveBridge, sample_c
     live_bridge.connection_file.write_text(json.dumps(data))
     async with Client(build_server(live_backend(live_bridge))) as client:
         assert "token" in (await call_error(client, "get_workflow")).lower()
+
+
+async def test_file_mode_list_workflows_skips_external_symlinks(tmp_path: Path):
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    outside = tmp_path / "outside.swwf"
+    outside.write_text(json.dumps(editing.new_workflow("Secret")))
+    (allowed / "escape.swwf").symlink_to(outside)
+    inside = allowed / "ok.swwf"
+    inside.write_text(json.dumps(editing.new_workflow("Allowed")))
+
+    backend = FileBackend([allowed])
+    listed = await backend.list_workflows()
+    assert [item["id"] for item in listed] == ["ok.swwf"]

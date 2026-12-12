@@ -182,63 +182,77 @@ function applyAgentWorkflow(agent: WorkflowJSON): void {
 interface BridgeState {
   on: boolean;
   serverEnabled: boolean;
+  serverEnableSent: boolean;
   allowRun: boolean;
   docId: string | null;
   revision: number;
   publishedKey: string | null;
   publishTimer: ReturnType<typeof setTimeout> | null;
   pollTimer: ReturnType<typeof setInterval> | null;
-  busy: Promise<void>;
+  pollQueued: boolean;
 }
 
 function freshState(): BridgeState {
   return {
     on: false,
     serverEnabled: false,
+    serverEnableSent: false,
     allowRun: false,
     docId: null,
     revision: 0,
     publishedKey: null,
     publishTimer: null,
     pollTimer: null,
-    busy: Promise.resolve(),
+    pollQueued: false,
   };
 }
 
 let state = freshState();
+let generation = 0;
+let queue: Promise<void> = Promise.resolve();
 
-/** Run bridge work one step at a time, so a poll never races a publish. */
-function serial(task: () => Promise<void>): Promise<void> {
-  state.busy = state.busy.then(task).catch((error: unknown) => {
-    const message = error instanceof Error ? error.message : String(error);
-    logger.warn('External agent bridge:', message);
-    if (error instanceof BridgeHttpError && error.status === 403) {
-      // The Server forgot the bridge (restarted, or turned off elsewhere).
-      state.serverEnabled = false;
-      state.publishedKey = null;
-    }
-    setStatus({ connected: false, error: message });
-  });
-  return state.busy;
+/** Run bridge work one step at a time, so a poll never races a publish or turn-off. */
+function serial(task: () => Promise<void>, taskGen?: number): Promise<void> {
+  queue = queue
+    .then(async () => {
+      if (taskGen !== undefined && taskGen !== generation) return;
+      await task();
+    })
+    .catch((error: unknown) => {
+      if (taskGen !== undefined && taskGen !== generation) return;
+      const message = error instanceof Error ? error.message : String(error);
+      logger.warn('External agent bridge:', message);
+      if (error instanceof BridgeHttpError && error.status === 403) {
+        // The Server forgot the bridge (restarted, or turned off elsewhere).
+        state.serverEnabled = false;
+        state.publishedKey = null;
+      }
+      setStatus({ connected: false, error: message });
+    });
+  return queue;
 }
 
-async function ensureServerEnabled(): Promise<void> {
-  if (state.serverEnabled) return;
+async function ensureServerEnabled(gen: number): Promise<boolean> {
+  if (gen !== generation || !state.on) return false;
+  if (state.serverEnabled) return true;
+  state.serverEnableSent = true;
   const status = await bridgeRequest<ServerStatus>('/state', {
     method: 'PUT',
     body: JSON.stringify({ enabled: true, allowRun: state.allowRun }),
   });
+  if (gen !== generation || !state.on) return false;
   if (!status.available) {
     throw new Error(status.reason ?? 'External agent access is not available on this Server');
   }
   state.serverEnabled = true;
   state.publishedKey = null;
   setStatus({ connectionFile: status.connectionFile, error: null });
+  return true;
 }
 
-async function publish(): Promise<void> {
-  if (!state.on) return;
-  await ensureServerEnabled();
+async function publish(gen: number): Promise<void> {
+  if (gen !== generation || !state.on) return;
+  if (!(await ensureServerEnabled(gen))) return;
   const tabId = useTabStore.getState().activeTabId;
   if (!tabId) return;
   const workflow = currentWorkflowJSON();
@@ -246,6 +260,7 @@ async function publish(): Promise<void> {
   if (tabId !== state.docId) {
     if (state.docId) {
       await bridgeRequest<void>(`/documents/${encodeURIComponent(state.docId)}`, { method: 'DELETE' });
+      if (gen !== generation || !state.on) return;
     }
     state.docId = tabId;
     state.publishedKey = null;
@@ -255,66 +270,85 @@ async function publish(): Promise<void> {
     method: 'PUT',
     body: JSON.stringify({ name: workflow.meta.name, workflow, active: true }),
   });
+  if (gen !== generation || !state.on) return;
   state.revision = result.revision;
   state.publishedKey = key;
   setStatus({ connected: true, error: null });
 }
 
-async function poll(): Promise<void> {
-  if (!state.on) return;
+async function poll(gen: number): Promise<void> {
+  if (gen !== generation || !state.on) return;
   if (!state.serverEnabled || !state.docId || state.docId !== useTabStore.getState().activeTabId) {
-    await publish();
+    await publish(gen);
     return;
   }
+  const polledDocId = state.docId;
   const changes = await bridgeRequest<ChangesResponse>(
-    `/documents/${encodeURIComponent(state.docId)}/changes?since=${state.revision}`,
+    `/documents/${encodeURIComponent(polledDocId)}/changes?since=${state.revision}`,
   );
+  if (gen !== generation || !state.on) return;
+  if (polledDocId !== state.docId || polledDocId !== useTabStore.getState().activeTabId) return;
   if (changes.changed && changes.workflow && typeof changes.revision === 'number') {
     const pendingLocal = stableStringify(currentWorkflowJSON()) !== state.publishedKey;
     if (pendingLocal) {
       // The canvas changed meanwhile: Studio wins, the agent rereads.
       logger.info('Canvas changed while an agent edit arrived; keeping the canvas');
       state.revision = changes.revision;
-      await publish();
+      await publish(gen);
     } else {
       applyAgentWorkflow(changes.workflow);
       state.revision = changes.revision;
       state.publishedKey = stableStringify(changes.workflow);
       setStatus({ lastAgentEdit: { at: Date.now(), note: changes.note ?? null } });
       // Publish Studio's own reading of the edit if it differs.
-      await publish();
+      await publish(gen);
     }
   }
+  if (gen !== generation || !state.on) return;
   const status = await bridgeRequest<ServerStatus>('/status');
+  if (gen !== generation || !state.on) return;
   setStatus({ agentLastSeen: status.agentLastSeen ? status.agentLastSeen * 1000 : null });
 }
 
 function schedulePublish(): void {
   if (!state.on) return;
+  const gen = generation;
   if (state.publishTimer) clearTimeout(state.publishTimer);
   state.publishTimer = setTimeout(() => {
     state.publishTimer = null;
-    void serial(publish);
+    if (gen === generation && state.on) void serial(() => publish(gen), gen);
   }, PUBLISH_DEBOUNCE_MS);
 }
 
 function turnOn(allowRun: boolean): void {
   if (state.on) return;
+  const gen = ++generation;
   state.on = true;
   state.allowRun = allowRun;
-  void serial(publish);
-  state.pollTimer = setInterval(() => void serial(poll), POLL_INTERVAL_MS);
+  void serial(() => publish(gen), gen);
+  state.pollTimer = setInterval(() => {
+    if (gen !== generation || !state.on || state.pollQueued) return;
+    state.pollQueued = true;
+    void serial(async () => {
+      try {
+        await poll(gen);
+      } finally {
+        if (gen === generation) state.pollQueued = false;
+      }
+    }, gen);
+  }, POLL_INTERVAL_MS);
 }
 
-async function turnOff(): Promise<void> {
-  const wasEnabled = state.serverEnabled;
+function turnOff(): Promise<void> {
+  const needsDisable = state.serverEnabled || state.serverEnableSent;
+  const gen = ++generation;
   if (state.publishTimer) clearTimeout(state.publishTimer);
   if (state.pollTimer) clearInterval(state.pollTimer);
-  const pending = state.busy;
   state = freshState();
   useAgentBridgeStatus.setState({ ...INITIAL_STATUS });
-  await pending;
-  if (wasEnabled) {
+  if (!needsDisable) return queue;
+  return serial(async () => {
+    if (gen !== generation || state.on) return;
     try {
       await bridgeRequest<ServerStatus>('/state', {
         method: 'PUT',
@@ -323,14 +357,15 @@ async function turnOff(): Promise<void> {
     } catch (error) {
       logger.warn('Could not turn the external agent bridge off:', error);
     }
-  }
+  }, gen);
 }
 
 function setAllowRun(allowRun: boolean): void {
   if (!state.on || state.allowRun === allowRun) return;
+  const gen = generation;
   state.allowRun = allowRun;
   state.serverEnabled = false; // re-send the state with the new setting
-  void serial(publish);
+  void serial(() => publish(gen), gen);
 }
 
 /**
@@ -367,5 +402,5 @@ export function startExternalAgentBridge(): () => void {
 
 /** For tests: wait until queued bridge work has finished. */
 export function flushExternalAgentBridge(): Promise<void> {
-  return state.busy;
+  return queue;
 }

@@ -387,3 +387,34 @@ def test_session_auth_still_guards_studio_routes_but_not_agent_routes():
     assert client.put("/api/agent-bridge/state", headers=authed).status_code == 200
     # A look-alike path outside the agent prefix stays protected.
     assert client.get("/api/agent-bridge/agentx").status_code == 401
+    # Dot-segment traversal under the agent prefix must not bypass session auth.
+    assert client.put("/api/agent-bridge/agent/../state").status_code == 401
+    assert client.get("/api/agent-bridge/agent/../status").status_code == 401
+
+
+def test_partial_summarize_update_preserves_sibling_fields():
+    wf = editing.new_workflow()
+    agg = editing.add_tool(
+        wf,
+        "Summarize",
+        {
+            "groupByColumns": ["dept"],
+            "aggregations": [{"column": "salary", "operation": "Sum", "outputName": "total"}],
+        },
+    )
+    editing.update_tool_config(
+        wf,
+        agg["id"],
+        {"aggregations": [{"column": "salary", "operation": "Avg", "outputName": "avg_salary"}]},
+    )
+    actions = agg["config"]["actions"]
+    assert [g["column"] for g in agg["config"]["groupByColumns"]] == ["dept"]
+    assert any(a.get("action") == "GroupBy" and a.get("column") == "dept" for a in actions)
+    assert any(a.get("action") == "Avg" and a.get("column") == "salary" for a in actions)
+
+    editing.update_tool_config(wf, agg["id"], {"groupByColumns": ["dept", "team"]})
+    assert [g["column"] for g in agg["config"]["groupByColumns"]] == ["dept", "team"]
+    assert [
+        (a["column"], a["operation"], a["outputName"]) for a in agg["config"]["aggregations"]
+    ] == [("salary", "Avg", "avg_salary")]
+    assert any(a.get("action") == "Avg" for a in agg["config"]["actions"])

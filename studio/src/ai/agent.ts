@@ -402,7 +402,11 @@ export async function sendAgentMessage(userPrompt?: string, options: AgentTurnOp
     // Run post-turn audit only when the agent completed its work naturally
     // (not when it was stopped at the iteration limit, failed, or was aborted)
     if (userPrompt && !abortController.signal.aborted && !stoppedEarly && !failedMidTurn) {
-      await runAudit(options.context ? `${userPrompt}\n\n${options.context.text}` : userPrompt, assistantMsg);
+      await runAudit(
+        options.context ? `${userPrompt}\n\n${options.context.text}` : userPrompt,
+        assistantMsg,
+        abortController.signal,
+      );
     }
 
   } catch (err) {

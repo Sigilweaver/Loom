@@ -141,6 +141,11 @@ def _enrich(tool_type: str, patch: dict[str, Any], current: dict[str, Any]) -> d
                 patch["combinator"] = current["combinator"]
         elif "expression" in patch and "mode" not in patch:
             patch["mode"] = "Custom"
+    elif tool_type == "Summarize" and ("aggregations" in patch or "groupByColumns" in patch):
+        if "groupByColumns" not in patch and "groupByColumns" in current:
+            patch["groupByColumns"] = copy.deepcopy(current["groupByColumns"])
+        if "aggregations" not in patch and "aggregations" in current:
+            patch["aggregations"] = copy.deepcopy(current["aggregations"])
     try:
         return enrich.enrich_tool_config(tool_type, patch)
     except enrich.EnrichError as exc:

@@ -12,6 +12,7 @@ can read the token.
 """
 
 import json
+import logging
 import os
 import secrets
 import threading
@@ -19,6 +20,8 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
+
+logger = logging.getLogger(__name__)
 
 CONNECTION_FILE_NAME = "agent-bridge.json"
 CONNECTION_FILE_VERSION = 1
@@ -61,15 +64,21 @@ def _write_private(path: Path, text: str) -> None:
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     try:
         os.chmod(path.parent, 0o700)
-    except OSError:
-        pass
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    except OSError as exc:
+        logger.warning("Could not restrict permissions on %s: %s", path.parent, exc)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.{secrets.token_hex(6)}.tmp")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(tmp, flags, 0o600)
     try:
-        os.write(fd, text.encode("utf-8"))
-    finally:
-        os.close(fd)
-    os.replace(tmp, path)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError as exc:
+            logger.warning("Could not remove temporary connection file %s: %s", tmp, exc)
+        raise
 
 
 def read_connection_file(path: Path | None = None) -> dict[str, Any]:
@@ -120,12 +129,23 @@ class LiveBridge:
 
     def enable(self, server_url: str, *, allow_run: bool = False) -> None:
         with self._lock:
+            prev_enabled = self.enabled
+            prev_allow_run = self.allow_run
+            prev_token = self.token
+            prev_server_url = self.server_url
             if not self.enabled or not self.token:
                 self.token = secrets.token_urlsafe(32)
             self.enabled = True
             self.allow_run = allow_run
             self.server_url = server_url
-            self._write_connection_file()
+            try:
+                self._write_connection_file()
+            except OSError:
+                self.enabled = prev_enabled
+                self.allow_run = prev_allow_run
+                self.token = prev_token
+                self.server_url = prev_server_url
+                raise
 
     def disable(self) -> None:
         with self._lock:
@@ -152,14 +172,19 @@ class LiveBridge:
         path = self._connection_path()
         try:
             data = read_connection_file(path)
-        except (OSError, ValueError):
+        except FileNotFoundError:
+            return
+        except (OSError, ValueError) as exc:
+            logger.warning("Could not read connection file %s during cleanup: %s", path, exc)
             return
         # Leave a file another Server process wrote alone.
         if data.get("pid") == os.getpid():
             try:
                 path.unlink()
-            except OSError:
-                pass
+            except FileNotFoundError:
+                return
+            except OSError as exc:
+                logger.warning("Could not remove connection file %s: %s", path, exc)
 
     def check_token(self, provided: str | None) -> bool:
         with self._lock:

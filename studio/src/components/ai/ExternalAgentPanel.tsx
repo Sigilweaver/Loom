@@ -47,10 +47,15 @@ const CopyButton: React.FC<{ text: string; label: string }> = ({ text, label }) 
       className="p-1 rounded text-theme-text-tertiary hover:text-theme-text-primary hover:bg-theme-surface-hover"
       aria-label={`Copy ${label} setup`}
       onClick={() => {
-        void navigator.clipboard?.writeText(text).then(() => {
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1500);
-        });
+        void navigator.clipboard?.writeText(text).then(
+          () => {
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1500);
+          },
+          (error: unknown) => {
+            console.warn('[ExternalAgentPanel] Failed to copy setup snippet:', error);
+          },
+        );
       }}
     >
       {copied ? <Check size={12} /> : <Copy size={12} />}

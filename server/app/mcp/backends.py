@@ -15,6 +15,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
+from urllib.parse import quote
 
 import httpx
 
@@ -149,7 +150,8 @@ class LiveBackend:
         return docs
 
     async def get_workflow(self, workflow_id: str | None) -> WorkflowHandle:
-        data = await self._request("GET", f"/documents/{workflow_id or 'active'}")
+        doc_id = quote(workflow_id, safe="") if workflow_id else "active"
+        data = await self._request("GET", f"/documents/{doc_id}")
         return WorkflowHandle(
             id=str(data["id"]),
             name=str(data.get("name", "")),
@@ -160,9 +162,10 @@ class LiveBackend:
     async def save_workflow(
         self, handle: WorkflowHandle, workflow: dict[str, Any], note: str | None
     ) -> int:
+        doc_id = quote(handle.id, safe="")
         data = await self._request(
             "PUT",
-            f"/documents/{handle.id}",
+            f"/documents/{doc_id}",
             json={"workflow": workflow, "baseRevision": handle.revision, "note": note},
         )
         return int(data["revision"])
@@ -176,10 +179,12 @@ class LiveBackend:
         body: dict[str, Any] = {"toolId": tool_id, "limit": limit}
         if socket_id:
             body["socketId"] = socket_id
-        return await self._request("POST", f"/documents/{handle.id}/preview", json=body)
+        doc_id = quote(handle.id, safe="")
+        return await self._request("POST", f"/documents/{doc_id}/preview", json=body)
 
     async def run(self, handle: WorkflowHandle) -> dict[str, Any]:
-        return await self._request("POST", f"/documents/{handle.id}/run")
+        doc_id = quote(handle.id, safe="")
+        return await self._request("POST", f"/documents/{doc_id}/run")
 
     def can_run(self) -> bool:
         return self._allow_run
@@ -251,9 +256,12 @@ class FileBackend:
             for path in sorted(root.rglob(f"*{WORKFLOW_SUFFIX}")):
                 if any(part.startswith(".") for part in path.relative_to(root).parts):
                     continue
-                entry: dict[str, Any] = {"id": self._display_id(path.resolve())}
+                resolved = path.resolve()
+                if not any(resolved.is_relative_to(r) for r in self.roots):
+                    continue
+                entry: dict[str, Any] = {"id": self._display_id(resolved)}
                 try:
-                    data = json.loads(path.read_text(encoding="utf-8"))
+                    data = json.loads(resolved.read_text(encoding="utf-8"))
                     entry["name"] = data.get("meta", {}).get("name")
                     entry["toolCount"] = len(data.get("tools", []))
                 except (OSError, ValueError) as exc:
