@@ -5,6 +5,7 @@ Requires auditor role or higher for access.
 """
 
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
@@ -58,6 +59,15 @@ async def list_audit_events(
     to_date: datetime | None = Query(None, description="Filter events before this time"),
     page: int = Query(1, ge=1, description="Page number"),
     page_size: int = Query(50, ge=1, le=200, description="Results per page"),
+    search: str | None = Query(
+        None,
+        max_length=200,
+        description="Text matched against event type, actor and client IP",
+    ),
+    sort: Literal["timestamp", "event_type", "actor_identity"] = Query(
+        "timestamp", description="Sort key"
+    ),
+    order: Literal["asc", "desc"] = Query("desc", description="Sort direction"),
 ) -> AuditEventListResponse:
     """List audit events with filtering. Requires auditor role or higher.
 
@@ -70,6 +80,8 @@ async def list_audit_events(
     - to_date: Filter events before this time (ISO format)
     - page: Page number (default 1)
     - page_size: Results per page (default 50, max 200)
+    - search: Case-insensitive match on event type, actor or client IP
+    - sort / order: Sort key and direction (default newest first)
     """
     service = AuditService(db)
     offset = (page - 1) * page_size
@@ -83,6 +95,9 @@ async def list_audit_events(
         to_date=to_date,
         limit=page_size,
         offset=offset,
+        search=search,
+        sort=sort,
+        order=order,
     )
 
     return AuditEventListResponse(

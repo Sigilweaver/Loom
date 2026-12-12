@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import desc, select, text
+from sqlalchemy import asc, desc, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import AuditEvent
@@ -309,6 +309,9 @@ class AuditService:
         to_date: datetime | None = None,
         limit: int = 50,
         offset: int = 0,
+        search: str | None = None,
+        sort: str = "timestamp",
+        order: str = "desc",
     ) -> tuple[list[AuditEvent], int]:
         """List audit events with filtering.
 
@@ -321,6 +324,10 @@ class AuditService:
             to_date: Filter events before this time.
             limit: Maximum results.
             offset: Pagination offset.
+            search: Case-insensitive text matched against the event type,
+                actor identity and client IP.
+            sort: "timestamp", "event_type" or "actor_identity".
+            order: "asc" or "desc".
 
         Returns:
             Tuple of (events, total_count).
@@ -339,17 +346,38 @@ class AuditService:
             query = query.where(AuditEvent.timestamp >= from_date)
         if to_date:
             query = query.where(AuditEvent.timestamp <= to_date)
+        term = (search or "").strip()
+        if term:
+            escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            pattern = f"%{escaped}%"
+            query = query.where(
+                or_(
+                    AuditEvent.event_type.ilike(pattern, escape="\\"),
+                    AuditEvent.actor_identity.ilike(pattern, escape="\\"),
+                    AuditEvent.client_ip.ilike(pattern, escape="\\"),
+                )
+            )
 
         # Count total
-        from sqlalchemy import func
-
         count_query = select(func.count()).select_from(query.subquery())
         total_result = await self.db.execute(count_query)
         total = total_result.scalar() or 0
 
         # Apply pagination and ordering
+        direction = asc if order == "asc" else desc
+        if sort == "event_type":
+            primary = [direction(AuditEvent.event_type)]
+        elif sort == "actor_identity":
+            primary = [direction(func.lower(AuditEvent.actor_identity))]
+        else:
+            primary = []
+        timestamp_direction = asc if order == "asc" and not primary else desc
         query = (
-            query.order_by(desc(AuditEvent.timestamp), desc(AuditEvent.id))
+            query.order_by(
+                *primary,
+                timestamp_direction(AuditEvent.timestamp),
+                timestamp_direction(AuditEvent.id),
+            )
             .offset(offset)
             .limit(limit)
         )

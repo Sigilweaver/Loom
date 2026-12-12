@@ -44,6 +44,8 @@ export interface paths {
          *     - to_date: Filter events before this time (ISO format)
          *     - page: Page number (default 1)
          *     - page_size: Results per page (default 50, max 200)
+         *     - search: Case-insensitive match on event type, actor or client IP
+         *     - sort / order: Sort key and direction (default newest first)
          */
         get: operations["list_audit_events_api_v1_audit_events_get"];
         put?: never;
@@ -555,6 +557,9 @@ export interface paths {
          *     - triggered_by: Filter by triggering username (auditor+ only)
          *     - limit: Maximum results (default 50, max 200)
          *     - offset: Pagination offset
+         *     - since / until: Bounds on the time the execution was queued
+         *     - search: Case-insensitive match on workflow, server or triggered-by name
+         *     - sort / order: Sort key and direction (default newest first)
          */
         get: operations["list_executions_api_v1_executions_get"];
         put?: never;
@@ -3511,6 +3516,12 @@ export interface operations {
                 page?: number;
                 /** @description Results per page */
                 page_size?: number;
+                /** @description Text matched against event type, actor and client IP */
+                search?: string | null;
+                /** @description Sort key */
+                sort?: "timestamp" | "event_type" | "actor_identity";
+                /** @description Sort direction */
+                order?: "asc" | "desc";
             };
             header?: never;
             path?: never;
@@ -4256,6 +4267,16 @@ export interface operations {
                 triggered_by?: string | null;
                 limit?: number;
                 offset?: number;
+                /** @description Queued at or after this time */
+                since?: string | null;
+                /** @description Queued at or before this time */
+                until?: string | null;
+                /** @description Text matched against workflow, server and triggered-by names */
+                search?: string | null;
+                /** @description Sort key */
+                sort?: "queued_at" | "started_at" | "workflow_name" | "status" | "duration";
+                /** @description Sort direction */
+                order?: "asc" | "desc";
             };
             header?: never;
             path?: never;
