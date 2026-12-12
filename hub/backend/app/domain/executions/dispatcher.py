@@ -36,6 +36,7 @@ from sqlalchemy.sql.elements import ColumnElement
 from app.config import settings
 from app.db.models import Execution, Server
 from app.domain.executions.models import ExecutionStatus
+from app.domain.executions.run_log import LogStep, add_steps, write_steps
 from app.domain.executions.service import (
     ACTIVE_STATUSES,
     ExecutionService,
@@ -264,12 +265,23 @@ class ExecutionDispatcher:
         )
         async with self.sessions() as db:
             rows = (await db.execute(stmt)).all()
+            claims = []
+            for execution_id, token, attempt in rows:
+                if token is None:  # the UPDATE above always sets one
+                    raise RuntimeError(f"Claimed execution {execution_id} has no claim token")
+                claims.append(Claim(execution_id, token, attempt))
+                add_steps(
+                    db,
+                    execution_id,
+                    [
+                        LogStep(
+                            "claimed",
+                            f"Picked up by Hub {self.instance_id} (attempt {attempt})",
+                            details={"instance": self.instance_id, "attempt": attempt},
+                        )
+                    ],
+                )
             await db.commit()
-        claims = []
-        for execution_id, token, attempt in rows:
-            if token is None:  # the UPDATE above always sets one
-                raise RuntimeError(f"Claimed execution {execution_id} has no claim token")
-            claims.append(Claim(execution_id, token, attempt))
         for c in claims:
             logger.info(
                 "Claimed execution %s (attempt %d) on %s",
@@ -375,6 +387,24 @@ class ExecutionDispatcher:
                     .execution_options(synchronize_session=False)
                 )
             ).scalars().all()
+            for execution_id in interrupted:
+                add_steps(
+                    db,
+                    execution_id,
+                    [LogStep("interrupted", INTERRUPTED_MESSAGE, level="error")],
+                )
+            for execution_id in exhausted:
+                add_steps(
+                    db,
+                    execution_id,
+                    [
+                        LogStep(
+                            "not_started",
+                            not_started_message(settings.execution_max_attempts),
+                            level="error",
+                        )
+                    ],
+                )
             await db.commit()
             failed = [*interrupted, *exhausted]
             if failed:
@@ -385,6 +415,8 @@ class ExecutionDispatcher:
                     ", ".join(str(i) for i in failed),
                 )
                 await publish_executions(db, failed)
+        if failed:
+            notify_failed(failed)
         return len(failed)
 
     # ----------------------------------------------------------------- running
@@ -403,7 +435,11 @@ class ExecutionDispatcher:
             raise
         except Exception as e:
             logger.exception("Error running execution %s", active.claim.execution_id)
-            await self._finish(active.claim, _failed_values(str(e)))
+            await self._finish(
+                active.claim,
+                _failed_values(str(e)),
+                [LogStep("failed", f"Hub error while running: {e}", level="error")],
+            )
         finally:
             heartbeat.cancel()
             await asyncio.gather(heartbeat, return_exceptions=True)
@@ -449,8 +485,17 @@ class ExecutionDispatcher:
             .execution_options(synchronize_session=False)
         )
 
-    async def _finish(self, claim: Claim, values: dict[str, Any]) -> bool:
-        """Write a terminal state if the claim still holds. Publishes the event."""
+    async def _finish(
+        self,
+        claim: Claim,
+        values: dict[str, Any],
+        steps: list[LogStep] | None = None,
+    ) -> bool:
+        """Write a terminal state if the claim still holds. Publishes the event.
+
+        ``steps`` are logged in the same transaction, and only if the state
+        was written. A failed run sends the failure notifications.
+        """
         async with self.sessions() as db:
             row = (
                 await db.execute(
@@ -459,6 +504,8 @@ class ExecutionDispatcher:
                     .returning(Execution.id)
                 )
             ).first()
+            if row is not None and steps:
+                add_steps(db, claim.execution_id, steps)
             await db.commit()
             if row is None:
                 logger.info(
@@ -467,6 +514,8 @@ class ExecutionDispatcher:
                 )
                 return False
             await publish_executions(db, [claim.execution_id])
+        if values.get("status") == _FAILED:
+            notify_failed([claim.execution_id])
         return True
 
     async def _abandon(self, claim: Claim) -> None:
@@ -495,12 +544,33 @@ class ExecutionDispatcher:
                         .returning(Execution.id)
                     )
                 ).first()
+                if released:
+                    add_steps(
+                        db,
+                        claim.execution_id,
+                        [
+                            LogStep(
+                                "released",
+                                f"Hub {self.instance_id} stopped before sending the run; "
+                                "released for another Hub",
+                                level="warning",
+                            )
+                        ],
+                    )
+                if interrupted:
+                    add_steps(
+                        db,
+                        claim.execution_id,
+                        [LogStep("interrupted", INTERRUPTED_MESSAGE, level="error")],
+                    )
                 await db.commit()
                 if released:
                     logger.info("Released execution %s for another Hub", claim.execution_id)
                 if interrupted:
                     logger.warning("Execution %s interrupted by shutdown", claim.execution_id)
                     await publish_executions(db, [claim.execution_id])
+            if interrupted:
+                notify_failed([claim.execution_id])
         except Exception:
             # The sweep on a surviving process recovers the row once the lease
             # expires.
@@ -524,31 +594,31 @@ class ExecutionDispatcher:
             logger.info("Execution %s is no longer held by this runner", execution_id)
             return
         if server is None:
-            await self._finish(claim, _failed_values("The target Server no longer exists."))
+            await self._fail(claim, "The target Server no longer exists.")
             return
 
         try:
             workflow_content = self.file_store.load(execution.workflow_id)
         except Exception as e:
-            await self._finish(claim, _failed_values(f"Failed to load workflow: {e}"))
+            await self._fail(claim, f"Failed to load workflow: {e}")
             return
 
         # Fail fast on a corrupt workflow file before contacting the Server.
         try:
-            json.loads(workflow_content.decode("utf-8"))
+            workflow_doc = json.loads(workflow_content.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as e:
-            await self._finish(claim, _failed_values(f"Invalid workflow JSON: {e}"))
+            await self._fail(claim, f"Invalid workflow JSON: {e}")
             return
+        tools = workflow_doc.get("tools") if isinstance(workflow_doc, dict) else None
+        tool_count = len(tools) if isinstance(tools, list) else 0
 
         # Manual runs execute as the triggering user, scheduled runs as the
         # schedule creator, so the Server's /internal/authorize check applies
         # that user's grants.
         if run_as is None:
-            await self._finish(
+            await self._fail(
                 claim,
-                _failed_values(
-                    "Cannot start execution: the user it runs as no longer exists or is disabled."
-                ),
+                "Cannot start execution: the user it runs as no longer exists or is disabled.",
             )
             return
 
@@ -562,12 +632,10 @@ class ExecutionDispatcher:
                 execution_id,
                 server.name,
             )
-            await self._finish(
+            await self._fail(
                 claim,
-                _failed_values(
-                    f"Could not issue an authorization token for server "
-                    f"'{server.name}'; the execution was not sent to the server."
-                ),
+                f"Could not issue an authorization token for server "
+                f"'{server.name}'; the execution was not sent to the server.",
             )
             return
 
@@ -580,6 +648,25 @@ class ExecutionDispatcher:
                     .returning(Execution.id)
                 )
             ).first()
+            if started is not None:
+                add_steps(
+                    db,
+                    execution_id,
+                    [
+                        LogStep(
+                            "sent",
+                            f"Sent workflow ({tool_count} tool"
+                            f"{'' if tool_count == 1 else 's'}, {len(workflow_content)} bytes) "
+                            f"to Server {server.name}",
+                            details={
+                                "server_id": str(server.id),
+                                "server_name": server.name,
+                                "tool_count": tool_count,
+                                "workflow_bytes": len(workflow_content),
+                            },
+                        )
+                    ],
+                )
             await db.commit()
             if started is None:
                 logger.info(
@@ -605,11 +692,23 @@ class ExecutionDispatcher:
                 "Stopped waiting for execution %s: it was cancelled or recovered",
                 execution_id,
             )
+            await write_steps(
+                self.sessions,
+                execution_id,
+                [
+                    LogStep(
+                        "abandoned",
+                        "Stopped waiting for the Server: the run was cancelled or "
+                        "taken over by recovery",
+                        level="warning",
+                    )
+                ],
+            )
             return
         result = send.result()
 
         if isinstance(result, ServerError):
-            await self._finish(claim, _failed_values(result.message))
+            await self._finish(claim, _failed_values(result.message), [_server_failure(result)])
             return
 
         values: dict[str, Any] = {"status": _COMPLETED, "success": True}
@@ -620,7 +719,7 @@ class ExecutionDispatcher:
             values["duration_seconds"] = func.extract(
                 "epoch", func.now() - Execution.started_at
             )
-        if not await self._finish(claim, values):
+        if not await self._finish(claim, values, _completion_steps(result)):
             return
         logger.info("Execution %s completed", execution_id)
 
@@ -631,13 +730,123 @@ class ExecutionDispatcher:
                 from app.domain.artifacts import ArtifactService
 
                 async with self.sessions() as db:
-                    await ArtifactService(db).store_execution_outputs(execution_id, result)
-            except Exception:
+                    stored = await ArtifactService(db).store_execution_outputs(
+                        execution_id, result
+                    )
+            except Exception as e:
                 logger.exception("Failed to store artifacts for execution %s", execution_id)
+                await write_steps(
+                    self.sessions,
+                    execution_id,
+                    [
+                        LogStep(
+                            "outputs_failed",
+                            f"The run succeeded but its outputs could not be stored: {e}",
+                            level="warning",
+                        )
+                    ],
+                )
+            else:
+                if stored:
+                    await write_steps(
+                        self.sessions,
+                        execution_id,
+                        [
+                            LogStep(
+                                "outputs_stored",
+                                f"Stored {len(stored)} output file"
+                                f"{'' if len(stored) == 1 else 's'}",
+                                details={
+                                    "artifacts": [
+                                        {"name": a.name, "rows": a.row_count, "bytes": a.size_bytes}
+                                        for a in stored
+                                    ]
+                                },
+                            )
+                        ],
+                    )
+
+    async def _fail(self, claim: Claim, message: str) -> bool:
+        """Fail a run the Hub could not send, logging why."""
+        return await self._finish(
+            claim, _failed_values(message), [LogStep("failed", message, level="error")]
+        )
 
 
 def _failed_values(message: str) -> dict[str, Any]:
     return {"status": _FAILED, "success": False, "error_message": message}
+
+
+def _server_failure(error: ServerError) -> LogStep:
+    """The log entry for a run the Server answered with an error."""
+    details: dict[str, Any] = {}
+    if error.status_code is not None:
+        details["http_status"] = error.status_code
+    if error.error_type:
+        details["error_type"] = error.error_type
+    if error.error_id:
+        details["error_id"] = error.error_id
+    message = error.message
+    if error.tool_id:
+        message = f"{message} (tool {error.tool_id})"
+    return LogStep("failed", message, level="error", tool_id=error.tool_id, details=details)
+
+
+def output_summary(result: dict[str, Any]) -> dict[str, int]:
+    """Rows returned per output socket of a successful run."""
+    outputs = result.get("outputs")
+    summary: dict[str, int] = {}
+    if not isinstance(outputs, dict):
+        return summary
+    for socket_id, payload in outputs.items():
+        if not isinstance(payload, dict):
+            continue
+        rows = payload.get("row_count")
+        if not isinstance(rows, int):
+            data = payload.get("data")
+            rows = len(data) if isinstance(data, list) else 0
+        summary[str(socket_id)] = rows
+    return summary
+
+
+def _completion_steps(result: object) -> list[LogStep]:
+    """Log entries for a run the Server finished."""
+    if not isinstance(result, dict):
+        return [LogStep("completed", "Server finished the run")]
+    steps: list[LogStep] = []
+    warnings = result.get("config_warnings")
+    if isinstance(warnings, list):
+        for warning in warnings:
+            steps.append(LogStep("config_warning", str(warning), level="warning"))
+    tool_id = result.get("tool_id")
+    summary = output_summary(result)
+    total_rows = sum(summary.values())
+    parts = ["Server finished the run"]
+    if summary:
+        parts.append(
+            f"{len(summary)} output{'' if len(summary) == 1 else 's'}, "
+            f"{total_rows} row{'' if total_rows == 1 else 's'}"
+        )
+    duration = result.get("duration")
+    details: dict[str, Any] = {"outputs": summary, "row_count": total_rows}
+    if isinstance(duration, (int, float)):
+        details["duration_seconds"] = float(duration)
+    steps.append(
+        LogStep(
+            "completed",
+            ": ".join(parts),
+            tool_id=str(tool_id) if isinstance(tool_id, str) and tool_id else None,
+            details=details,
+        )
+    )
+    return steps
+
+
+def notify_failed(execution_ids: list[UUID]) -> None:
+    """Send failure notifications for these runs, in the background."""
+    from app.domain.notifications.dispatch import schedule_failure_notifications
+
+    schedule_failure_notifications(execution_ids)
 
 
 _dispatcher: ExecutionDispatcher | None = None

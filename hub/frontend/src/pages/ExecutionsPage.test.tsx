@@ -123,16 +123,26 @@ describe("ExecutionsPage", () => {
       executions: [execution("1", { status: "failed", success: false, error_message: "Column amount missing" })],
       total: 1,
     });
-    vi.mocked(api.getExecutionLogs).mockResolvedValue(["reading input", { level: "warn", message: "slow source" }]);
+    vi.mocked(api.getExecutionLogs).mockResolvedValue({
+      source: "hub",
+      failed_tool_id: "t2",
+      logs: [
+        { id: 1, timestamp: "T1", level: "info", step: "queued", message: "Queued by ada", tool_id: null, details: {} },
+        { id: 2, timestamp: "T2", level: "warning", step: "config_warning", message: "slow source", tool_id: null, details: {} },
+        { id: 3, timestamp: "T3", level: "error", step: "failed", message: "Column amount missing", tool_id: "t2", details: {} },
+      ],
+    });
     renderWithProviders(<ExecutionsPage />);
 
     await userEvent.click(await screen.findByRole("button", { name: "View error" }));
     const dialog = await screen.findByRole("dialog");
     const log = await within(dialog).findByRole("region", { name: "Run log" });
-    expect(await within(log).findByText("WARN slow source")).toBeInTheDocument();
+    expect(await within(log).findByText("T2 WARNING slow source")).toBeInTheDocument();
+    expect(within(log).getByText("T3 ERROR [t2] Column amount missing")).toBeInTheDocument();
+    expect(within(dialog).queryByText(/No step log was kept/)).not.toBeInTheDocument();
 
-    await userEvent.type(within(dialog).getByRole("searchbox", { name: "Search the log" }), "reading");
-    expect(within(log).queryByText("WARN slow source")).not.toBeInTheDocument();
+    await userEvent.type(within(dialog).getByRole("searchbox", { name: "Search the log" }), "queued");
+    expect(within(log).queryByText("T2 WARNING slow source")).not.toBeInTheDocument();
     expect(within(log).getAllByRole("listitem")).toHaveLength(1);
   });
 

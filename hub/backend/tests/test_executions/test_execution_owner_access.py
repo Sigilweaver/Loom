@@ -77,9 +77,12 @@ class TestExecutionOwnerAccess:
             "code": ("generated_code", "df = pl.DataFrame()"),
             "plans": ("plans", {"tool-1": "SELECT"}),
             "connections": ("connections", [{"op": "read"}]),
-            "logs": ("logs", ["started", "finished"]),
+            "logs": ("source", "record"),
         }[route]
         assert body[expected[0]] == expected[1]
+        if route == "logs":
+            # An older record's log lines come back in the step-log shape.
+            assert [e["message"] for e in body["logs"]] == ["started", "finished"]
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("route", ["", *[f"/{r}" for r in DETAIL_ROUTES]])
@@ -125,7 +128,7 @@ class TestExecutionOwnerAccess:
     async def test_owner_without_record_gets_404(
         self, setup_database, temp_storage, user_headers
     ):
-        """A run that has no record yet is 404 for its owner, not 403."""
+        """A run with no step log and no record is 404 for its owner, not 403."""
         store = WorkflowFileStore(settings.workflow_storage_path)
         workflow = await db_helpers.make_workflow(store, uploaded_by="testuser")
         server = await db_helpers.make_server()
@@ -138,7 +141,7 @@ class TestExecutionOwnerAccess:
             )
 
         assert response.status_code == 404
-        assert response.json()["detail"] == "Execution record not found"
+        assert response.json()["detail"] == "No log was recorded for this execution"
 
     @pytest.mark.asyncio
     async def test_unauthenticated_is_rejected(self, owned_execution):

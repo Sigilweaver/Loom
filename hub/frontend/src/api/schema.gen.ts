@@ -745,7 +745,12 @@ export interface paths {
         };
         /**
          * Get Execution Logs
-         * @description Get logs for an execution.
+         * @description Get the step log for an execution, oldest entry first.
+         *
+         *     The Hub records each step of a run (queued, picked up, sent to the
+         *     Server, finished or failed, outputs stored). Executions from before step
+         *     logging fall back to an older execution record's log, if one exists; with
+         *     neither, the answer is 404.
          *
          *     Accessible to auditor+ or the user who triggered the execution.
          */
@@ -2296,6 +2301,62 @@ export interface components {
             executions: components["schemas"]["app__api__v1__routes__executions__ExecutionResponse"][];
             /** Total */
             total: number;
+        };
+        /**
+         * ExecutionLogEntryResponse
+         * @description One step of a run as the Hub recorded it.
+         */
+        ExecutionLogEntryResponse: {
+            /** Details */
+            details: {
+                [key: string]: unknown;
+            };
+            /**
+             * Id
+             * @description Order of the entry within the run
+             */
+            id: number;
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "info" | "warning" | "error";
+            /** Message */
+            message: string;
+            /**
+             * Step
+             * @description Step name, e.g. queued, sent, completed, failed
+             */
+            step: string;
+            /**
+             * Timestamp
+             * Format: date-time
+             */
+            timestamp: string;
+            /**
+             * Tool Id
+             * @description Tool the step is about, if any
+             */
+            tool_id?: string | null;
+        };
+        /**
+         * ExecutionLogsResponse
+         * @description An execution's step log.
+         */
+        ExecutionLogsResponse: {
+            /**
+             * Failed Tool Id
+             * @description The tool the Server blamed for a failure, if it named one
+             */
+            failed_tool_id?: string | null;
+            /** Logs */
+            logs: components["schemas"]["ExecutionLogEntryResponse"][];
+            /**
+             * Source
+             * @description hub: steps the Hub recorded; record: an older execution record
+             * @enum {string}
+             */
+            source: "hub" | "record";
         };
         /**
          * ExecutionRecordResponse
@@ -4565,9 +4626,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ExecutionLogsResponse"];
                 };
             };
             /** @description Validation Error */

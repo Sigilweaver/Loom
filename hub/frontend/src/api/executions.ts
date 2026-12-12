@@ -46,14 +46,16 @@ export function listExecutions(params?: ExecutionListParams): Promise<ExecutionL
   });
 }
 
+export type ExecutionLogEntry = Schemas["ExecutionLogEntryResponse"];
+export type ExecutionLogs = Schemas["ExecutionLogsResponse"];
+
 /**
- * Log lines the Server reported for a run, or null when the Hub holds no
- * detailed record for it (older runs, and runs that never reached a Server).
+ * The persisted step log for a run, or null when the Hub holds none for it
+ * (runs from before the Hub kept step logs).
  */
-export async function getExecutionLogs(id: string): Promise<unknown[] | null> {
+export async function getExecutionLogs(id: string): Promise<ExecutionLogs | null> {
   try {
-    const body = await request<{ logs?: unknown }>(`/executions/${id}/logs`);
-    return Array.isArray(body.logs) ? body.logs : [];
+    return await request<ExecutionLogs>(`/executions/${id}/logs`);
   } catch (error) {
     if (isApiError(error) && error.isNotFound) return null;
     throw error;

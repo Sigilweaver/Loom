@@ -1,7 +1,7 @@
 """Pydantic schemas for execution records and audit events."""
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -68,6 +68,35 @@ class ExecutionRecordListResponse(BaseModel):
 
     records: list[ExecutionRecordSummary]
     total: int
+
+
+# =============================================================================
+# Execution Step Log Schemas
+# =============================================================================
+
+
+class ExecutionLogEntryResponse(BaseModel):
+    """One step of a run as the Hub recorded it."""
+
+    id: int = Field(..., description="Order of the entry within the run")
+    timestamp: datetime
+    level: Literal["info", "warning", "error"]
+    step: str = Field(..., description="Step name, e.g. queued, sent, completed, failed")
+    message: str
+    tool_id: str | None = Field(None, description="Tool the step is about, if any")
+    details: dict[str, Any]
+
+
+class ExecutionLogsResponse(BaseModel):
+    """An execution's step log."""
+
+    logs: list[ExecutionLogEntryResponse]
+    source: Literal["hub", "record"] = Field(
+        ..., description="hub: steps the Hub recorded; record: an older execution record"
+    )
+    failed_tool_id: str | None = Field(
+        None, description="The tool the Server blamed for a failure, if it named one"
+    )
 
 
 # =============================================================================

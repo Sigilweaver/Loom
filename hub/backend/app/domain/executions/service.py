@@ -21,6 +21,7 @@ from app.domain.executions.models import (
     TriggerExecutionInput,
     TriggerType,
 )
+from app.domain.executions.run_log import LogStep, add_steps
 from app.domain.servers.access import (
     can_use_server,
     usable_by_condition,
@@ -453,6 +454,27 @@ class ExecutionService:
             status=ExecutionStatus.QUEUED.value,
         )
         self.db.add(execution)
+        await self.db.flush()
+        who = (
+            "the schedule" if trigger_type == TriggerType.SCHEDULED else triggered_by
+        )
+        add_steps(
+            self.db,
+            execution.id,
+            [
+                LogStep(
+                    "queued",
+                    f"Queued by {who} ({trigger_type.value}) for Server {server.name}",
+                    details={
+                        "trigger_type": trigger_type.value,
+                        "server_id": str(server.id),
+                        "server_name": server.name,
+                        "workflow_name": workflow.name,
+                        **({"schedule_id": str(schedule_id)} if schedule_id else {}),
+                    },
+                )
+            ],
+        )
         await self.db.commit()
         await self.db.refresh(execution)
 
@@ -539,8 +561,22 @@ class ExecutionService:
             )
 
         # Mark as cancelled
+        previous = execution.status
         execution.status = ExecutionStatus.CANCELLED.value
         execution.completed_at = datetime.now(UTC)
+        add_steps(
+            self.db,
+            execution.id,
+            [
+                LogStep(
+                    "cancelled",
+                    "Cancelled while queued"
+                    if previous == ExecutionStatus.QUEUED.value
+                    else "Cancelled while running; the Server may still finish its work",
+                    level="warning",
+                )
+            ],
+        )
         await self.db.commit()
         await self.db.refresh(execution)
 

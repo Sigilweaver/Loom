@@ -154,11 +154,11 @@ export function RunDetailsDialog({ execution, typical, onRerun, onClose }: RunDe
       </div>
       {logs.isError ? (
         <p className="mb-2 text-xs text-danger-ink">
-          The Server log could not be loaded: {errorMessage(logs.error)}
+          The run log could not be loaded: {errorMessage(logs.error)}
         </p>
       ) : logs.data === null ? (
         <p className="mb-2 text-xs text-ink-subtle">
-          The Server sent no detailed log for this run, so this shows the Hub's own record of it.
+          No step log was kept for this run, so this shows the Hub's summary of it.
         </p>
       ) : null}
       <p className="sr-only" aria-live="polite">

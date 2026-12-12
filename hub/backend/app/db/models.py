@@ -832,6 +832,43 @@ class ExecutionRecord(Base):
     execution: Mapped["Execution"] = relationship("Execution")
 
 
+class ExecutionLogEntry(Base):
+    """One step in an execution's life, as the Hub saw it.
+
+    The dispatcher appends a row at each step (queued, claimed, sent to the
+    Server, finished, outputs stored) so the run log survives restarts and
+    can be read back after the run. Rows are ordered by ``id``. ``tool_id``
+    names the tool a step is about, when the Server named one (a failing
+    tool, or the tool whose output was returned).
+    """
+
+    __tablename__ = "execution_log_entries"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    execution_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("executions.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    timestamp: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+    # "info" | "warning" | "error"
+    level: Mapped[str] = mapped_column(String(10), nullable=False)
+    # Machine-readable step name, e.g. "queued", "sent", "failed".
+    step: Mapped[str] = mapped_column(String(50), nullable=False)
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    tool_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    details: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+
+    __table_args__ = (
+        CheckConstraint(
+            "level IN ('info', 'warning', 'error')", name="ck_execution_log_entries_level"
+        ),
+        Index("idx_execution_log_entries_execution", "execution_id", "id"),
+    )
+
+
 class ExecutionArtifact(Base):
     """Pointer to a content-addressed execution output blob.
 
