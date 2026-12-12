@@ -141,6 +141,7 @@ and documentation checked against the code.
 - **Studio** marked a workflow modified just by selecting a Read or Write tool; desktop menu actions used stale workflow state; expression editors hung when the code editor could not load offline
 - **Hub Docker image** build failed (`npm ci` without a lockfile; now uses Bun)
 - **File search** rescanned symlink cycles; browse and execute now share one allowlist rule
+- **Keyboard access to the add-tool menu and side panel** - The menu that adds a tool from the canvas (right-click, or a wire dropped on empty canvas) worked only with a mouse; it now uses the shared menu, so arrow keys, Enter, Escape and typing a letter work, and its keys no longer also move or deselect tools on the canvas. The Tools, Workflow, Settings and AI buttons in the left pane are now a real tab list with arrow keys. The favorites star shows when a tool has keyboard focus and on touch screens, and the AI helpers' close buttons and the model list refresh buttons have names for screen readers
 
 ### Security
 

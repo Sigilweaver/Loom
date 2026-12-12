@@ -61,6 +61,23 @@ In the browser build, `Ctrl+T`, `Ctrl+W` and `Ctrl+Tab` are taken by the browser
 | Arrow keys            | Move the selection one grid step (20 px) |
 | `Shift` + arrow keys  | Move five grid steps (100 px)    |
 
+## Menus and panels
+
+The add-tool menu (right-click empty canvas, or drop a wire on empty canvas) works from the keyboard:
+
+| Shortcut                 | Action                                  |
+| ------------------------ | --------------------------------------- |
+| Up and down arrows       | Move between categories or tools        |
+| Right arrow, `Enter`     | Open a category                         |
+| Left arrow               | Go back to the categories               |
+| `Enter`                  | Add the tool                            |
+| A letter                 | Jump to the next item that starts with it |
+| `Escape`                 | Close the menu                          |
+
+While a menu is open, these keys act only on the menu, not on the tools on the canvas.
+
+The Tools, Workflow, Settings and AI tabs at the top of the left pane are a tab list: when one has focus, the left and right arrows move between them, and `Home` and `End` go to the first and last.
+
 ## Canvas
 
 | Gesture                      | Action                       |

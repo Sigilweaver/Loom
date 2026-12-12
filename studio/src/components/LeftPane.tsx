@@ -20,12 +20,29 @@ import SettingsPane from "./shell/SettingsPane";
 import WorkflowConfiguration from "./workflow/WorkflowConfiguration";
 import WorkflowViewer from "./workflow/WorkflowViewer";
 import AIChatPanel from "./ai/AIChatPanel";
+import * as Tabs from "@radix-ui/react-tabs";
 import { Settings, LayoutGrid, Sliders, Sparkles } from "lucide-react";
 import { getToolConfigEntry } from "@data/toolConfigComponents";
-import { useUIStore } from "@state/uiStore";
+import { useUIStore, type LeftPaneTab } from "@state/uiStore";
 import { useAIStore } from "@state/aiStore";
 
 const logger = createLogger('LeftPane');
+
+// The side panel's tabs, in order. The AI tab shows only when AI is turned on.
+const LEFT_PANE_TABS: { value: LeftPaneTab; label: string; Icon: typeof Settings }[] = [
+  { value: "tools", label: "Tools", Icon: LayoutGrid },
+  { value: "workflow", label: "Workflow", Icon: Settings },
+  { value: "settings", label: "Settings", Icon: Sliders },
+  { value: "ai", label: "AI", Icon: Sparkles },
+];
+
+const LEFT_PANE_TAB_CLASS =
+  "flex-1 px-3 py-1.5 text-sm font-medium rounded-md flex items-center justify-center gap-2 transition-colors " +
+  "text-theme-text-secondary hover:text-theme-text-primary " +
+  "data-[state=active]:bg-theme-surface-elevated data-[state=active]:text-theme-interactive-accent " +
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-border-focus";
+
+const LEFT_PANE_PANEL_CLASS = "flex-1 flex flex-col overflow-hidden focus-visible:outline-none";
 
 export default function LeftPane() {
   // Access stores directly
@@ -109,100 +126,74 @@ export default function LeftPane() {
         maxWidth={800}
         className="h-full flex flex-col border-r bg-theme-surface-panel border-theme-border-primary"
       >
-        {/* Tab Selector */}
-        <div className="bg-theme-surface-elevated border-b border-theme-border-primary p-2">
-          <div className="w-full bg-theme-surface-panel rounded-lg p-1 gap-1 flex">
-            <button
-              onClick={() => setLeftPaneTab("tools")}
-              className={`flex-1 px-3 py-1.5 text-sm font-medium rounded-md flex items-center justify-center gap-2 transition-colors ${leftPaneTab === "tools"
-                ? "bg-theme-surface-elevated text-theme-interactive-accent"
-                : "text-theme-text-secondary hover:text-theme-text-primary"
-                }`}
+        <Tabs.Root
+          value={leftPaneTab}
+          onValueChange={(value) => setLeftPaneTab(value as LeftPaneTab)}
+          className="flex-1 flex flex-col overflow-hidden"
+        >
+          {/* Tab Selector */}
+          <div className="bg-theme-surface-elevated border-b border-theme-border-primary p-2">
+            <Tabs.List
+              aria-label="Side panel"
+              className="w-full bg-theme-surface-panel rounded-lg p-1 gap-1 flex"
             >
-              <LayoutGrid className="w-4 h-4" />
-              <span>Tools</span>
-            </button>
-            <button
-              onClick={() => setLeftPaneTab("workflow")}
-              className={`flex-1 px-3 py-1.5 text-sm font-medium rounded-md flex items-center justify-center gap-2 transition-colors ${leftPaneTab === "workflow"
-                ? "bg-theme-surface-elevated text-theme-interactive-accent"
-                : "text-theme-text-secondary hover:text-theme-text-primary"
-                }`}
-            >
-              <Settings className="w-4 h-4" />
-              <span>Workflow</span>
-            </button>
-            <button
-              onClick={() => setLeftPaneTab("settings")}
-              className={`flex-1 px-3 py-1.5 text-sm font-medium rounded-md flex items-center justify-center gap-2 transition-colors ${leftPaneTab === "settings"
-                ? "bg-theme-surface-elevated text-theme-interactive-accent"
-                : "text-theme-text-secondary hover:text-theme-text-primary"
-                }`}
-            >
-              <Sliders className="w-4 h-4" />
-              <span>Settings</span>
-            </button>
-            {aiEnabled && (
-              <button
-                onClick={() => setLeftPaneTab("ai")}
-                className={`flex-1 px-3 py-1.5 text-sm font-medium rounded-md flex items-center justify-center gap-2 transition-colors ${leftPaneTab === "ai"
-                  ? "bg-theme-surface-elevated text-theme-interactive-accent"
-                  : "text-theme-text-secondary hover:text-theme-text-primary"
-                  }`}
-              >
-                <Sparkles className="w-4 h-4" />
-                <span>AI</span>
-              </button>
-            )}
+              {LEFT_PANE_TABS.filter((tab) => tab.value !== "ai" || aiEnabled).map(({ value, label, Icon }) => (
+                <Tabs.Trigger
+                  key={value}
+                  value={value}
+                  className={LEFT_PANE_TAB_CLASS}
+                >
+                  <Icon className="w-4 h-4" aria-hidden />
+                  <span>{label}</span>
+                </Tabs.Trigger>
+              ))}
+            </Tabs.List>
           </div>
-        </div>
 
-        {/* Tab Content */}
-        {leftPaneTab === "tools" ? (
-          <div className="flex-1 flex flex-col overflow-hidden">
+          {/* Tab Content */}
+          <Tabs.Content value="tools" className={LEFT_PANE_PANEL_CLASS}>
             <ToolPalette />
-          </div>
-        ) : leftPaneTab === "settings" ? (
-          <div className="flex-1 flex flex-col overflow-hidden">
+          </Tabs.Content>
+          <Tabs.Content value="settings" className={LEFT_PANE_PANEL_CLASS}>
             <SettingsPane />
-          </div>
-        ) : leftPaneTab === "ai" ? (
-          <div className="flex-1 flex flex-col overflow-hidden">
-            <AIChatPanel onClose={() => setLeftPaneTab('tools')} embedded />
-          </div>
-        ) : (
-          <div className="flex-1 flex flex-col overflow-hidden overflow-y-auto">
-            {/* Workflow Configuration Header */}
-            <div className="p-4 border-b bg-theme-surface-elevated border-theme-border-primary">
-              <div className="flex items-center space-x-3">
-                <Settings className="w-6 h-6 text-theme-text-primary" />
-                <div>
-                  <h2 className="text-lg font-semibold text-theme-text-primary">
-                    Workflow Configuration
-                  </h2>
-                  <p className="text-sm text-theme-text-tertiary">
-                    General workflow settings
-                  </p>
+          </Tabs.Content>
+          {aiEnabled && (
+            <Tabs.Content value="ai" className={LEFT_PANE_PANEL_CLASS}>
+              <AIChatPanel onClose={() => setLeftPaneTab('tools')} embedded />
+            </Tabs.Content>
+          )}
+          <Tabs.Content value="workflow" className={`${LEFT_PANE_PANEL_CLASS} overflow-y-auto`}>
+              {/* Workflow Configuration Header */}
+              <div className="p-4 border-b bg-theme-surface-elevated border-theme-border-primary">
+                <div className="flex items-center space-x-3">
+                  <Settings className="w-6 h-6 text-theme-text-primary" />
+                  <div>
+                    <h2 className="text-lg font-semibold text-theme-text-primary">
+                      Workflow Configuration
+                    </h2>
+                    <p className="text-sm text-theme-text-tertiary">
+                      General workflow settings
+                    </p>
+                  </div>
                 </div>
               </div>
-            </div>
 
-            {/* Workflow Configuration Content */}
-            <div className="p-4">
-              <WorkflowConfiguration
-                workflowMeta={workflowMeta}
-                toolCount={toolCount}
-                wireCount={wireCount}
-                onWorkflowMetaChange={handleWorkflowMetaChange}
-              />
-            </div>
+              {/* Workflow Configuration Content */}
+              <div className="p-4">
+                <WorkflowConfiguration
+                  workflowMeta={workflowMeta}
+                  toolCount={toolCount}
+                  wireCount={wireCount}
+                  onWorkflowMetaChange={handleWorkflowMetaChange}
+                />
+              </div>
 
-            {/* Code Viewer */}
-            <div className="flex-1 min-h-[200px] border-t border-theme-border-primary">
-              <WorkflowViewer />
-            </div>
-          </div>
-        )}
+              {/* Code Viewer */}
+              <div className="flex-1 min-h-[200px] border-t border-theme-border-primary">
+                <WorkflowViewer />
+              </div>
+          </Tabs.Content>
+        </Tabs.Root>
       </ResizablePanel>
     );
   }

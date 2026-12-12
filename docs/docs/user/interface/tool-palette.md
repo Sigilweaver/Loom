@@ -23,7 +23,7 @@ The palette uses the tool's short name. Each tool's type name (for example `Inpu
 
 ## Favorites
 
-Hover over a tool and click the star to add or remove it from **Favorites**. New installs start with Read, Write, Filter, Schema, Sort, Calculate, Concatenate, Join and Aggregate starred.
+Hover over a tool and click the star to add or remove it from **Favorites**. From the keyboard, press `Tab` to reach the star and `Enter` to toggle it. On touch screens the star is always shown. New installs start with Read, Write, Filter, Schema, Sort, Calculate, Concatenate, Join and Aggregate starred.
 
 ## Adding a tool
 

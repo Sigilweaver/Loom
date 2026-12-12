@@ -83,10 +83,13 @@ const FilterAssist: React.FC<FilterAssistProps> = ({
           AI Filter Helper
         </div>
         <button
+          type="button"
           onClick={() => setIsOpen(false)}
+          aria-label="Close the AI filter helper"
+          title="Close the AI filter helper"
           className="p-0.5 rounded hover:bg-theme-surface-hover transition-colors"
         >
-          <X className="w-3.5 h-3.5 text-theme-text-tertiary" />
+          <X aria-hidden className="w-3.5 h-3.5 text-theme-text-tertiary" />
         </button>
       </div>
 
