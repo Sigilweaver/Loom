@@ -9,7 +9,7 @@ const base =
   "inline-flex shrink-0 items-center justify-center gap-2 rounded-lg font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50";
 
 const variants: Record<ButtonVariant, string> = {
-  primary: "bg-brand-600 text-white hover:bg-brand-700",
+  primary: "bg-brand-600 text-on-brand hover:bg-brand-700",
   secondary:
     "border border-line-strong bg-surface text-ink-muted hover:bg-surface-hover hover:text-ink",
   ghost: "text-ink-muted hover:bg-surface-hover hover:text-ink",

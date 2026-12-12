@@ -11,6 +11,7 @@ import { EditProfileDialog } from "./EditProfileDialog";
 import { SessionsDialog } from "./SessionsDialog";
 import { ApiTokensDialog } from "./ApiTokensDialog";
 import { UserMenu } from "./UserMenu";
+import { AppearanceDialog } from "./AppearanceDialog";
 import { navigationFor, type NavSection } from "./navigation";
 
 function Brand({ collapsed = false }: { collapsed?: boolean }) {
@@ -84,6 +85,7 @@ export function AppLayout() {
   const [editingProfile, setEditingProfile] = useState(false);
   const [showingSessions, setShowingSessions] = useState(false);
   const [showingApiTokens, setShowingApiTokens] = useState(false);
+  const [showingAppearance, setShowingAppearance] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
   const sections = navigationFor(user?.role);
@@ -119,6 +121,7 @@ export function AppLayout() {
         onEditProfile={() => setEditingProfile(true)}
         onShowSessions={() => setShowingSessions(true)}
         onShowApiTokens={() => setShowingApiTokens(true)}
+        onShowAppearance={() => setShowingAppearance(true)}
         onSignOut={handleSignOut}
       />
     </div>
@@ -128,7 +131,7 @@ export function AppLayout() {
     <div className="flex h-dvh flex-col bg-surface-sunken md:flex-row">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[80] focus:rounded-lg focus:bg-brand-600 focus:px-3 focus:py-2 focus:text-sm focus:text-white"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[80] focus:rounded-lg focus:bg-brand-600 focus:px-3 focus:py-2 focus:text-sm focus:text-on-brand"
       >
         Skip to content
       </a>
@@ -232,6 +235,7 @@ export function AppLayout() {
       )}
       {showingSessions && <SessionsDialog onClose={() => setShowingSessions(false)} />}
       {showingApiTokens && <ApiTokensDialog onClose={() => setShowingApiTokens(false)} />}
+      {showingAppearance && <AppearanceDialog onClose={() => setShowingAppearance(false)} />}
     </div>
   );
 }

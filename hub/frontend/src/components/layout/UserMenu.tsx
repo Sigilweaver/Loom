@@ -1,16 +1,14 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import clsx from "clsx";
-import { Check, ChevronDown, KeyRound, LogOut, MonitorSmartphone, Moon, Sparkles, Sun, UserCog } from "lucide-react";
-import type { ComponentType } from "react";
+import { Check, ChevronDown, KeyRound, LogOut, MonitorSmartphone, Palette, UserCog } from "lucide-react";
 import { useThemeStore, type Theme } from "@state/themeStore";
+import { THEMES } from "../../themes/registry";
 import { ROLE_LABELS } from "./navigation";
+import { ThemeSwatch } from "./ThemeSwatch";
 import type { AuthUser } from "@state/authStore";
 
-const THEMES: { value: Theme; label: string; icon: ComponentType<{ className?: string }> }[] = [
-  { value: "sigilweaver", label: "Sigilweaver", icon: Sparkles },
-  { value: "dark", label: "Dark", icon: Moon },
-  { value: "light", label: "Light", icon: Sun },
-];
+const swatchItemClass =
+  "relative flex cursor-pointer flex-col gap-1 rounded-md border border-transparent p-1.5 text-left outline-none data-[highlighted]:border-line-strong data-[highlighted]:bg-surface-hover data-[state=checked]:border-brand-500";
 
 const itemClass =
   "flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-sm text-ink-muted outline-none data-[highlighted]:bg-surface-hover data-[highlighted]:text-ink data-[disabled]:opacity-50";
@@ -22,10 +20,11 @@ interface UserMenuProps {
   onEditProfile: () => void;
   onShowSessions: () => void;
   onShowApiTokens: () => void;
+  onShowAppearance: () => void;
   onSignOut: () => void;
 }
 
-/** Account menu at the foot of the sidebar: theme, profile, sessions, API tokens and sign out. */
+/** Account menu at the foot of the sidebar: theme swatches, appearance, profile, sessions, API tokens and sign out. */
 export function UserMenu({
   user,
   collapsed = false,
@@ -33,9 +32,10 @@ export function UserMenu({
   onEditProfile,
   onShowSessions,
   onShowApiTokens,
+  onShowAppearance,
   onSignOut,
 }: UserMenuProps) {
-  const { theme, setTheme } = useThemeStore();
+  const { theme, accent, setTheme } = useThemeStore();
   const name = user?.username ?? "Unknown";
   const role = user?.role ? ROLE_LABELS[user.role] : "";
 
@@ -70,22 +70,40 @@ export function UserMenu({
           side="top"
           align="start"
           sideOffset={8}
-          className="z-[70] w-56 rounded-lg border border-line bg-surface-raised p-1 shadow-lg"
+          className="z-[70] w-72 rounded-lg border border-line bg-surface-raised p-1 shadow-lg"
         >
           <DropdownMenu.Label className="px-3 pt-2 pb-1 text-xs font-medium text-ink-subtle">
             Theme
           </DropdownMenu.Label>
-          <DropdownMenu.RadioGroup value={theme} onValueChange={(value) => setTheme(value as Theme)}>
-            {THEMES.map(({ value, label, icon: Icon }) => (
-              <DropdownMenu.RadioItem key={value} value={value} className={itemClass}>
-                <Icon className="h-4 w-4" />
-                <span className="flex-1">{label}</span>
-                <DropdownMenu.ItemIndicator>
-                  <Check className="h-4 w-4 text-accent-ink" />
-                </DropdownMenu.ItemIndicator>
+          <DropdownMenu.RadioGroup
+            value={theme}
+            onValueChange={(value) => setTheme(value as Theme)}
+            className="grid grid-cols-3 gap-1 px-1 pb-1"
+          >
+            {THEMES.map((option) => (
+              <DropdownMenu.RadioItem
+                key={option.id}
+                value={option.id}
+                className={swatchItemClass}
+                aria-label={option.label}
+                title={option.description}
+                // Keep the menu open so themes can be compared one after another.
+                onSelect={(event) => event.preventDefault()}
+              >
+                <ThemeSwatch theme={option} accent={option.id === theme ? accent : null} />
+                <span className="flex items-center gap-1 text-[11px] leading-tight text-ink-muted">
+                  <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                  <DropdownMenu.ItemIndicator>
+                    <Check className="h-3 w-3 text-accent-ink" />
+                  </DropdownMenu.ItemIndicator>
+                </span>
               </DropdownMenu.RadioItem>
             ))}
           </DropdownMenu.RadioGroup>
+          <DropdownMenu.Item className={itemClass} onSelect={onShowAppearance}>
+            <Palette className="h-4 w-4" />
+            Appearance and accent...
+          </DropdownMenu.Item>
           <DropdownMenu.Separator className="my-1 h-px bg-line" />
           <DropdownMenu.Item className={itemClass} onSelect={onEditProfile}>
             <UserCog className="h-4 w-4" />

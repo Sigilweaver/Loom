@@ -13,7 +13,8 @@ import { createQueryClient } from "./queryClient";
 // Apply the persisted theme before the first paint to avoid a flash of the
 // default appearance. The persist middleware rehydrates synchronously from
 // localStorage, so getState().theme already reflects the stored choice.
-applyTheme(useThemeStore.getState().theme);
+const { theme, accent } = useThemeStore.getState();
+applyTheme(theme, accent);
 
 const queryClient = createQueryClient();
 
