@@ -356,13 +356,8 @@ export function SourceConfigurationPanel({
   if (entry) return entry.render(config, onChange);
 
   return (
-    <div className="p-4 text-center text-theme-text-tertiary">
-      <div className="text-sm">
-        Configuration for {String(config.type)} {operation} is not implemented
-      </div>
-      <div className="mt-2 text-xs text-theme-text-disabled">
-        Coming soon...
-      </div>
+    <div className="p-4 text-center text-sm text-theme-text-tertiary">
+      This version of Studio cannot edit {String(config.type)} {operation} settings.
     </div>
   );
 }

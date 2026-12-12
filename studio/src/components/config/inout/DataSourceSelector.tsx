@@ -248,10 +248,10 @@ export const DataSourceSelector: React.FC<DataSourceSelectorProps> = ({
           }
         `}
       >
-        {/* Coming Soon Badge */}
+        {/* Badge for a source Loom cannot read or write yet */}
         {!dataSource.enabled && (
           <div className="absolute px-2 py-1 text-xs font-medium border rounded-md top-2 right-2 bg-theme-surface-elevated text-theme-text-tertiary border-theme-border-primary">
-            Coming Soon
+            Not supported yet
           </div>
         )}
 
