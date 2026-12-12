@@ -4,6 +4,7 @@
 from app.domain.tools.implementations import (
     CleanseTool,
     FilterTool,
+    FindReplaceTool,
     FormulaTool,
     InputTool,
     JoinTool,
@@ -44,4 +45,5 @@ __all__ = [
     "CleanseTool",
     "TextInputTool",
     "TopNTool",
+    "FindReplaceTool",
 ]

@@ -88,6 +88,23 @@ describe('validateWorkflow', () => {
     expect(messages(forTool(issues, 'join'))).toEqual(['The right input is not connected.']);
   });
 
+  it('names the data and lookup inputs on a find replace', () => {
+    const sockets: Socket[] = [
+      { id: 'input', direction: 'input', type: 'D' },
+      { id: 'input-lookup', direction: 'input', type: 'L' },
+      output,
+    ];
+    const config = { column: 'a', findColumn: 'f', replaceColumn: 'r' };
+    const fr = makeTool('fr', 'FindReplace', config, sockets);
+    const lookupOnly = validateWorkflow(
+      [reader(), fr, writer()],
+      [wire('in', 'fr', 'output', 'input-lookup'), wire('fr', 'out')]
+    );
+    expect(messages(forTool(lookupOnly, 'fr'))).toEqual(['The data input is not connected.']);
+    const dataOnly = validateWorkflow([reader(), fr, writer()], [wire('in', 'fr'), wire('fr', 'out')]);
+    expect(messages(forTool(dataOnly, 'fr'))).toEqual(['The lookup input is not connected.']);
+  });
+
   it('flags a loop on every tool taking part in it', () => {
     const tools = [reader(), makeTool('a', 'Filter'), makeTool('b', 'Filter'), writer()];
     const wires = [wire('in', 'a'), wire('a', 'b'), wire('b', 'a'), wire('b', 'out')];
@@ -243,6 +260,43 @@ describe('validateWorkflow', () => {
         expect(cleanMessages({ columns: ['n'], trim: 'none', nulls_to_zero: true })).toEqual([]);
         expect(cleanMessages({ all_text_columns: true, trim: 'none', nulls_to_zero: true })).toEqual([
           'All text columns chooses only text columns, so Nulls to zero has nothing to change.',
+        ]);
+      });
+    });
+
+    describe('Find Replace', () => {
+      const findReplace = (config: ToolConfig) => messages(run(makeTool('t', 'FindReplace', config)));
+      const complete = { column: 'state', findColumn: 'code', replaceColumn: 'name' };
+
+      it('asks for the columns with the Studio default', () => {
+        expect(findReplace({ ...TOOL_DEFAULT_CONFIGS.FindReplace })).toEqual([
+          'Choose the data column to change.',
+          'Choose the find and replace columns of the lookup table.',
+        ]);
+        expect(findReplace({})).toHaveLength(2);
+      });
+
+      it('accepts a complete config', () => {
+        expect(findReplace(complete)).toEqual([]);
+        expect(
+          findReplace({ ...complete, outputColumn: 'name', caseSensitive: false, unmatched: 'null' })
+        ).toEqual([]);
+        expect(findReplace({ ...TOOL_DEFAULT_CONFIGS.FindReplace, ...complete })).toEqual([]);
+      });
+
+      it('needs both lookup columns', () => {
+        expect(findReplace({ ...complete, replaceColumn: ' ' })).toEqual([
+          'Choose the find and replace columns of the lookup table.',
+        ]);
+      });
+
+      it('refuses a blank new column name and bad options', () => {
+        expect(findReplace({ ...complete, outputColumn: '  ' })).toEqual([
+          'The new column name is only spaces. Type a name, or leave it empty to change the column in place.',
+        ]);
+        expect(findReplace({ ...complete, caseSensitive: 'yes' })).toEqual(['Match case must be true or false.']);
+        expect(findReplace({ ...complete, unmatched: 'drop' })).toEqual([
+          'Values with no match must be keep or null.',
         ]);
       });
     });

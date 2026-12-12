@@ -73,6 +73,7 @@ def test_registry_bug_surfaces_as_500(monkeypatch: pytest.MonkeyPatch) -> None:
         ("SplitText", "column"),
         ("Window", "operations"),
         ("TopN", "order_by"),
+        ("FindReplace", "findColumn"),
         ("Cleanse", "columns"),
         ("TextInput", "rows"),
         ("Input", "type"),

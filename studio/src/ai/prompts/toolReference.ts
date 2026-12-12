@@ -141,6 +141,15 @@ export const TOOL_CONFIG_EXAMPLES: ToolConfigExample[] = [
     listEnums: ['joinType'],
   },
   {
+    type: 'FindReplace',
+    examples: [
+      { column: 'state', findColumn: 'code', replaceColumn: 'name' },
+      { column: 'status', findColumn: 'raw', replaceColumn: 'clean', outputColumn: 'status_clean', caseSensitive: false, unmatched: 'null' },
+    ],
+    notes: 'Wire the data to "input" and the lookup table to "input-lookup". Values of column equal to a findColumn value become the replaceColumn value; the first lookup row wins for repeated finds, nulls never match. Row count and order are unchanged and no lookup column is added. Empty outputColumn overwrites column; different key types are compared as text, and with unmatched keep a replace column of another type makes the result String.',
+    listEnums: ['unmatched'],
+  },
+  {
     type: 'Summarize',
     examples: [{ groupByColumns: ['region'], aggregations: [{ column: 'amount', operation: 'Sum', outputName: 'total_amount' }, { column: 'order_id', operation: 'CountDistinct', outputName: 'orders' }] }],
     notes: 'Output has only the group-by columns and the aggregations.',

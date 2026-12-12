@@ -66,6 +66,14 @@ export const TOOL_DEFAULT_CONFIGS = {
     leftKeys: [],
     rightKeys: [],
   },
+  FindReplace: {
+    column: "",
+    findColumn: "",
+    replaceColumn: "",
+    outputColumn: "",
+    caseSensitive: true,
+    unmatched: "keep",
+  },
   Summarize: {
     groupByColumns: [],
     aggregations: [

@@ -85,6 +85,48 @@
       "title": "FilterToolConfig",
       "type": "object"
     },
+    "FindReplace": {
+      "additionalProperties": true,
+      "description": "Typed config for Find Replace. Defaults match Studio's defaultConfig.",
+      "properties": {
+        "caseSensitive": {
+          "default": true,
+          "title": "Casesensitive",
+          "type": "boolean"
+        },
+        "column": {
+          "default": "",
+          "title": "Column",
+          "type": "string"
+        },
+        "findColumn": {
+          "default": "",
+          "title": "Findcolumn",
+          "type": "string"
+        },
+        "outputColumn": {
+          "default": "",
+          "title": "Outputcolumn",
+          "type": "string"
+        },
+        "replaceColumn": {
+          "default": "",
+          "title": "Replacecolumn",
+          "type": "string"
+        },
+        "unmatched": {
+          "default": "keep",
+          "enum": [
+            "keep",
+            "null"
+          ],
+          "title": "Unmatched",
+          "type": "string"
+        }
+      },
+      "title": "FindReplaceToolConfig",
+      "type": "object"
+    },
     "Formula": {
       "$defs": {
         "FormulaOperationConfig": {
@@ -938,6 +980,7 @@
       "conditions",
       "mode"
     ],
+    "FindReplace": [],
     "Formula": [],
     "Input": [],
     "Join": [],
@@ -1068,6 +1111,7 @@
   "forwardsExtraConfig": {
     "Cleanse": false,
     "Filter": false,
+    "FindReplace": false,
     "Formula": false,
     "Input": true,
     "Join": false,
@@ -1088,6 +1132,7 @@
   "toolTypes": [
     "Cleanse",
     "Filter",
+    "FindReplace",
     "Formula",
     "Input",
     "Join",

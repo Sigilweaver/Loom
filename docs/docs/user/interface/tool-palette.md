@@ -17,7 +17,7 @@ Tools are grouped into collapsible categories. Click a category header to collap
 | **Connect**   | Read, Write, Text Input                        | Load and save data                   |
 | **Compute**   | Filter, Schema, Sort, Calculate, Sample, Top N, Unique, Split Text, Window, Cleanse | Clean and transform rows and columns |
 | **Reshape**   | Aggregate, Pivot, Unpivot                      | Summarize and change table shape     |
-| **Combine**   | Concatenate, Join                              | Merge datasets                       |
+| **Combine**   | Concatenate, Join, Find Replace                | Merge datasets                       |
 
 The palette uses the tool's short name. Each tool's type name (for example `Input` for Read) is on its [reference page](../tools/index.md).
 

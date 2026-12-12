@@ -34,6 +34,8 @@ export function generateComment(toolType: string, config: ToolConfig): string {
       return generateSampleComment(config);
     case "TopN":
       return generateTopNComment(config);
+    case "FindReplace":
+      return generateFindReplaceComment(config);
     case "Unique":
       return generateUniqueComment(config);
     case "SplitText":
@@ -254,6 +256,22 @@ function generateTopNComment(config: ToolConfig): string {
   const per = groups.length > 0 ? ` per ${groups.join(", ")}` : "";
   const ties = config.ties === "include" ? " with ties" : "";
   return `${word} ${n} by ${column}${more}${per}${ties}`;
+}
+
+function generateFindReplaceComment(config: ToolConfig): string {
+  const column = safeString(config.column);
+  const find = safeString(config.findColumn);
+  const replace = safeString(config.replaceColumn);
+  if (!column || !find || !replace) return "";
+
+  const output = safeString(config.outputColumn);
+  const into = output ? ` into ${output}` : "";
+  const extras = [
+    config.caseSensitive === false ? "ignoring case" : "",
+    config.unmatched === "null" ? "others null" : "",
+  ].filter(Boolean);
+  const tail = extras.length > 0 ? ` (${extras.join(", ")})` : "";
+  return `Replace ${column} by ${find} -> ${replace}${into}${tail}`;
 }
 
 function generateUniqueComment(config: ToolConfig): string {

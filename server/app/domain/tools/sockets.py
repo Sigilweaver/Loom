@@ -43,3 +43,11 @@ class UniqueSockets:
     INPUT = "input"
     OUTPUT_UNIQUE = "output-unique"
     OUTPUT_DUPLICATE = "output-duplicate"
+
+
+class FindReplaceSockets:
+    """Find Replace tool socket IDs."""
+
+    INPUT = "input"  # the data whose column is changed
+    INPUT_LOOKUP = "input-lookup"  # the table of find and replace values
+    OUTPUT = "output"

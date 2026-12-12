@@ -23,7 +23,7 @@ Changes apply immediately and there is no Save button in the pane. The tab shows
 | ---------------------------- | ------------------------------------------- |
 | File path with **Browse**    | Read and Write tools                        |
 | **Remote** file browser      | Read and Write tools in External and Hub modes. It browses files on the Server. |
-| Column pickers               | Filter, Schema, Sort, Aggregate, Join, Pivot, Unpivot, Unique, Split Text, Window, Cleanse, Top N |
+| Column pickers               | Filter, Schema, Sort, Aggregate, Join, Pivot, Unpivot, Unique, Split Text, Window, Cleanse, Top N, Find Replace |
 | Basic / Custom switch        | Filter and Calculate                        |
 | Expression editor            | Custom mode. It offers autocomplete for column names and Polars methods. |
 
