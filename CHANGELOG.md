@@ -60,6 +60,7 @@ and documentation checked against the code.
 - **Node toolchain** - Node 22 is pinned in `.nvmrc` and `.node-version`, the `engines` minimum is 20.19 in every JavaScript package, and CI installs the pinned version before running the Studio and Hub frontend suites (#70)
 - **Hub backend dependencies** - pydantic 2.14.2 (fixes GHSA-qpmf-fgh3-ff25 and GHSA-3r8g-cqwr-jr29), pydantic-settings 2.16.2, pytest 9.2, ruff 0.17.3, mypy 2.4.1; the Hub image builds on Python 3.11.18
 - **Hub backend Polars 2** - The Hub backend requires Polars 2, matching the Server
+- **Hub on SQLAlchemy 2.1** - The Hub backend's lockfile moves to SQLAlchemy 2.1.10. The execution dispatcher now checks that each claimed run has its claim token, which 2.1's typing made visible, and a migration test no longer uses the deprecated `Result.tuples()`
 - **Releases are drafts** - `release.yml` creates a draft for human review, marks tags containing `-` as pre-releases, requires a semver tag on `main` with a passing CI run, and pre-releases never update the stable download index or the `latest` Docker tag
 - **Hub server selection** - Automatic selection picks the least-loaded online server (ties broken at random) instead of always the first (#71)
 - **Hub-triggered runs** - Manual runs execute as the triggering user and scheduled runs as the schedule creator

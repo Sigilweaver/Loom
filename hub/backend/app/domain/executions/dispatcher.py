@@ -265,7 +265,11 @@ class ExecutionDispatcher:
         async with self.sessions() as db:
             rows = (await db.execute(stmt)).all()
             await db.commit()
-        claims = [Claim(row[0], row[1], row[2]) for row in rows]
+        claims = []
+        for execution_id, token, attempt in rows:
+            if token is None:  # the UPDATE above always sets one
+                raise RuntimeError(f"Claimed execution {execution_id} has no claim token")
+            claims.append(Claim(execution_id, token, attempt))
         for c in claims:
             logger.info(
                 "Claimed execution %s (attempt %d) on %s",
