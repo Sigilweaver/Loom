@@ -96,6 +96,7 @@ class WorkflowParser:
                 author=meta.get("author", ""),
                 workflow_id=meta.get("workflowId", ""),
                 created=meta.get("created", ""),
+                containers=_containers(meta.get("containers")),
             )
             return ParsedWorkflow(
                 version=data["version"],
@@ -147,3 +148,14 @@ class WorkflowParser:
             return data
         except json.JSONDecodeError as e:
             raise ParseError(f"File content is not valid JSON: {e}")
+
+
+def _containers(value: object) -> list[dict[str, Any]]:
+    """The container objects in ``meta.containers``; anything else is ignored.
+
+    Containers are optional decoration, so a malformed list never rejects the
+    file: entries that are not objects are dropped.
+    """
+    if not isinstance(value, list):
+        return []
+    return [item for item in value if isinstance(item, dict)]
