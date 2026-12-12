@@ -19,6 +19,7 @@ Load and save data.
 | [Read](./input-output/input.md)                     | `Input`   | Load data from files or databases         |
 | [Write](./input-output/output.md)                   | `Output`  | Save data to files                        |
 | [Text Input](./input-output/text-input.md)          | `TextInput` | Type a small table into the workflow, with no file |
+| [Generate Rows](./input-output/generate-rows.md)    | `GenerateRows` | Make a column of evenly spaced numbers, dates or times |
 
 ## Compute
 
@@ -66,6 +67,7 @@ Merge datasets.
 | Query a database                    | [Read](./input-output/input.md) with a database source      |
 | Save results                        | [Write](./input-output/output.md)                           |
 | Type a small table by hand          | [Text Input](./input-output/text-input.md)                  |
+| Make a list of numbers or dates     | [Generate Rows](./input-output/generate-rows.md)            |
 | Keep only certain rows              | [Filter](./preparation/filter.md)                           |
 | Remove, rename or retype columns    | [Schema](./preparation/select.md)                           |
 | Order my data                       | [Sort](./preparation/sort.md)                               |

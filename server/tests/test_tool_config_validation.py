@@ -209,6 +209,10 @@ class TestUnknownConfigKeys:
                 "TextInput",
                 {"columns": [{"name": "Column1", "type": "String"}], "rows": [[""]]},
             ),
+            (
+                "GenerateRows",
+                {"kind": "number", "start": 1, "end": 10, "step": 1, "columnName": "Value"},
+            ),
         ],
     )
     def test_studio_default_configs_report_nothing(self, tool_type, config):

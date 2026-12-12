@@ -5,6 +5,7 @@ from app.domain.tools.implementations.cleanse import CleanseTool
 from app.domain.tools.implementations.filter import FilterTool
 from app.domain.tools.implementations.find_replace import FindReplaceTool
 from app.domain.tools.implementations.formula import FormulaTool
+from app.domain.tools.implementations.generate_rows import GenerateRowsTool
 from app.domain.tools.implementations.input import InputTool
 from app.domain.tools.implementations.join import JoinTool
 from app.domain.tools.implementations.output import OutputTool
@@ -42,4 +43,5 @@ __all__ = [
     "TopNTool",
     "FindReplaceTool",
     "BinTool",
+    "GenerateRowsTool",
 ]

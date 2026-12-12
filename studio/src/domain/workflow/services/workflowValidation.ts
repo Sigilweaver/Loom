@@ -10,6 +10,7 @@
 import type { Tool, Wire, ToolConfig } from '@domain/workflow/entities/workflow';
 import { textInputProblems } from './textInput';
 import { binConfigProblems } from './bin';
+import { checkGenerateRows } from './generateRows';
 import { wouldCreateCycle } from '@domain/workflow/services/loopDetection';
 
 export type IssueSeverity = 'error' | 'warning';
@@ -87,7 +88,7 @@ const CLEANSE_DEFAULT_TRIM = 'both';
 const CLEANSE_DEFAULT_CASE = 'none';
 
 /** Tools that start a workflow's data. */
-const DATA_SOURCE_TYPES = new Set(['Input', 'TextInput']);
+const DATA_SOURCE_TYPES = new Set(['Input', 'TextInput', 'GenerateRows']);
 
 const isWholeAtLeastOne = (value: unknown): boolean =>
   typeof value === 'number' && Number.isInteger(value) && value >= 1;
@@ -132,6 +133,12 @@ const CONFIG_RULES: Record<string, ConfigRule> = {
     const more = problems.length - 1;
     const text = `${first!.charAt(0).toUpperCase()}${first!.slice(1)}.`;
     return [error(more > 0 ? `${text} ${more} more ${more === 1 ? 'problem' : 'problems'} in this table.` : text)];
+  },
+
+  // The Server refuses the same configs, with the same words.
+  GenerateRows: (config) => {
+    const { problem } = checkGenerateRows(config);
+    return problem === null ? [] : [error(`${problem}.`)];
   },
 
   Filter: (config) => {
@@ -409,7 +416,7 @@ export function validateWorkflow(
 
   // Workflow-level structure
   if (!tools.some((tool) => DATA_SOURCE_TYPES.has(tool.type))) {
-    add('warning', 'There is no Read or Text Input tool, so the workflow has no data source.');
+    add('warning', 'There is no Read, Text Input or Generate Rows tool, so the workflow has no data source.');
   }
   if (!tools.some((tool) => tool.type === 'Output')) {
     add('error', 'Add a Write tool to run this workflow. Previews work without one.');

@@ -14,6 +14,26 @@ describe("commentGenerator", () => {
     });
   });
 
+  describe("Generate Rows tool", () => {
+    it("shows the range with the default step", () => {
+      expect(generateComment("GenerateRows", {})).toBe("1 to 10");
+      expect(generateComment("GenerateRows", { kind: "date", start: "2024-01-01", end: "2024-12-31" })).toBe(
+        "2024-01-01 to 2024-12-31"
+      );
+    });
+
+    it("adds any other step", () => {
+      expect(generateComment("GenerateRows", { start: 10, end: 0, step: -2.5 })).toBe("10 to 0 every -2.5");
+      const config: ToolConfig = { kind: "datetime", start: "2024-01-01T09:00", end: "2024-01-01T17:00", step: "15m" };
+      expect(generateComment("GenerateRows", config)).toBe("2024-01-01T09:00 to 2024-01-01T17:00 every 15m");
+    });
+
+    it("says nothing without a start or an end", () => {
+      expect(generateComment("GenerateRows", { kind: "date", end: "2024-01-01" })).toBe("");
+      expect(generateComment("GenerateRows", { start: null })).toBe("");
+    });
+  });
+
   describe("Input tool", () => {
     it("should return filename from source path", () => {
       const config: ToolConfig = { source: "/data/sales.csv" };
