@@ -124,6 +124,8 @@ export default function LeftPane() {
         defaultWidth={450}
         minWidth={320}
         maxWidth={800}
+        widthKey="left-pane"
+        handleLabel="Resize side panel"
         className="h-full flex flex-col border-r bg-theme-surface-panel border-theme-border-primary"
       >
         <Tabs.Root
@@ -204,6 +206,8 @@ export default function LeftPane() {
       defaultWidth={450}
       minWidth={320}
       maxWidth={800}
+      widthKey="left-pane"
+      handleLabel="Resize side panel"
       className="h-full flex flex-col border-r bg-theme-surface-panel border-theme-border-primary"
     >
       <ToolHeader tool={selectedTool} />

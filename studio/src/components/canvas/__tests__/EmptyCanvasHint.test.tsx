@@ -13,6 +13,7 @@ describe("EmptyCanvasHint", () => {
     const hint = screen.getByTestId("empty-canvas-hint");
     expect(hint).toHaveTextContent(/Drag a tool from the palette/);
     expect(hint).toHaveTextContent("Ctrl+O");
+    expect(hint).toHaveTextContent("Ctrl+K");
     expect(hint.className).toContain("pointer-events-none");
     expect(screen.queryByRole("button")).toBeNull();
   });
