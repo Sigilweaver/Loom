@@ -76,6 +76,7 @@ and documentation checked against the code.
 - **Scheduled occurrences run once** - A unique `(schedule_id, scheduled_for)` index allows one execution per cron occurrence across Hub processes; an occurrence that cannot start yet (no Server online) stays due and is logged once instead of every second (#69)
 
 ### Fixed
+- **Stop pressed as a step finishes** - When Stop was pressed while a step's query was finishing, the run could carry on to the next tool as if nothing had been pressed. The run now stops. A file being written is still finished whole first
 - **No more "Coming soon" in Studio** - The source picker marked MariaDB and Oracle "Coming Soon" and two fallback messages said "Coming soon...", promising work nobody has planned. The badge now says **Not supported yet**, the fallbacks say that this version of Studio cannot edit those settings, and new Input and Output tools no longer carry a hidden "Configuration coming soon..." setting
 
 - **Server and Hub error messages** - Studio showed "[object Object]" for errors whose detail is not plain text: run timeouts, unexpected Server errors and rejected requests. It now shows the message, with the error id the Server logged when there is one, and lists which request fields were rejected

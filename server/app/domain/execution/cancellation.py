@@ -218,7 +218,10 @@ async def collect_cancellable(lf: pl.LazyFrame, *, interruptible: bool = True) -
                 raise
             if df is not None:
                 delivered = True
-                if stop_requested:
+                # A stop that came while the query was finishing still stops
+                # the run: the result is complete (a sink's file is whole), but
+                # the caller asked to stop and must not go on to the next tool.
+                if stop_requested or (token is not None and token.cancelled):
                     raise RunCancelledError()
                 return df
             if not stop_requested and token is not None and token.cancelled:
