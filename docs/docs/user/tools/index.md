@@ -31,6 +31,7 @@ Clean and transform rows and columns.
 | [Sort](./preparation/sort.md)                       | `Sort`    | Order rows by column values                                    |
 | [Calculate](./preparation/formula.md)               | `Formula` | Create or replace columns (50+ built-in operations)            |
 | [Sample](./preparation/sample.md)                   | `Sample`  | Take a subset of rows (first N, random and more)               |
+| [Top N](./preparation/top-n.md)                     | `TopN`    | Keep the N highest or lowest rows, for the table or per group  |
 | [Unique](./preparation/unique.md)                   | `Unique`  | Split unique rows from duplicates                              |
 | [Split Text](./preparation/split-text.md)           | `SplitText` | Split a text column into columns or rows on a delimiter      |
 | [Window](./preparation/window.md)                   | `Window`  | Running totals, previous and next values, ranks and moving averages per group |
@@ -68,6 +69,7 @@ Merge datasets.
 | Order my data                       | [Sort](./preparation/sort.md)                               |
 | Calculate a new column              | [Calculate](./preparation/formula.md)                       |
 | Take a sample                       | [Sample](./preparation/sample.md)                           |
+| Keep the top 3 rows of each group   | [Top N](./preparation/top-n.md)                             |
 | Find or remove duplicates           | [Unique](./preparation/unique.md)                           |
 | Split text into columns or rows     | [Split Text](./preparation/split-text.md)                   |
 | Running total, rank or moving average | [Window](./preparation/window.md)                         |
@@ -86,7 +88,7 @@ Every tool has sockets. Inputs are on the left and outputs are on the right. Som
 
 ### Blocking tools
 
-Sort, Join, Aggregate, Pivot, Unique and Window show a warning triangle in Studio. Unpivot, Split Text and Cleanse stream their input. Blocking operations must read all their input before they produce output. The Server caches these results. See [Performance and Caching](../interface/caching.md).
+Sort, Top N, Join, Aggregate, Pivot, Unique and Window show a warning triangle in Studio. Unpivot, Split Text and Cleanse stream their input. Blocking operations must read all their input before they produce output. The Server caches these results. See [Performance and Caching](../interface/caching.md).
 
 ### Configuration
 

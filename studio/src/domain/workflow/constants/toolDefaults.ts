@@ -50,6 +50,12 @@ export const TOOL_DEFAULT_CONFIGS = {
     offset: 0,
     seed: null,
   },
+  TopN: {
+    n: 5,
+    order_by: [],
+    group_by: [],
+    ties: "exact",
+  },
   Unique: {
     columns: [],
     mode: "First",

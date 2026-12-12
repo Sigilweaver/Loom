@@ -6,6 +6,7 @@ import {
   validateWorkflow,
   type ValidationIssue,
 } from '../workflowValidation';
+import { TOOL_DEFAULT_CONFIGS } from '@domain/workflow/constants/toolDefaults';
 
 const input: Socket = { id: 'input', direction: 'input' };
 const output: Socket = { id: 'output', direction: 'output' };
@@ -243,6 +244,44 @@ describe('validateWorkflow', () => {
         expect(cleanMessages({ all_text_columns: true, trim: 'none', nulls_to_zero: true })).toEqual([
           'All text columns chooses only text columns, so Nulls to zero has nothing to change.',
         ]);
+      });
+    });
+
+    describe('Top N', () => {
+      const topN = (config: ToolConfig) => messages(run(makeTool('t', 'TopN', config)));
+      const sales = [{ column: 'sales', descending: true }];
+
+      it('asks for an order column with the Studio default', () => {
+        expect(topN({ ...TOOL_DEFAULT_CONFIGS.TopN })).toEqual(['Choose at least one column to order by.']);
+        expect(topN({})).toEqual(['Choose at least one column to order by.']);
+      });
+
+      it('accepts a complete config', () => {
+        expect(topN({ n: 3, order_by: sales, group_by: ['store'], ties: 'include' })).toEqual([]);
+        expect(topN({ order_by: sales })).toEqual([]);
+      });
+
+      it.each([0, -1, 2.5, null, '3'])('refuses N = %s', (n) => {
+        expect(topN({ n, order_by: sales } as ToolConfig)).toEqual([
+          'Rows to keep (N) must be a whole number of 1 or more.',
+        ]);
+      });
+
+      it('requires a column in each order entry', () => {
+        expect(topN({ order_by: [{ column: '', descending: true }] })).toEqual([
+          'Choose a column for each order entry.',
+        ]);
+      });
+
+      it('refuses a column used to group and to order', () => {
+        expect(topN({ order_by: sales, group_by: ['sales'] })).toEqual([
+          'Use a column either to group by or to order by, not both: sales.',
+        ]);
+      });
+
+      it('checks the ties option', () => {
+        expect(topN({ order_by: sales, ties: 'all' })).toEqual(['Ties must be exact or include.']);
+        expect(topN({ order_by: sales, ties: 'exact' })).toEqual([]);
       });
     });
 

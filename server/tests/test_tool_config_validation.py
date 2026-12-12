@@ -165,6 +165,7 @@ class TestUnknownConfigKeys:
                 },
             ),
             ("Window", {"group_by": [], "order_by": [], "operations": []}),
+            ("TopN", {"n": 5, "order_by": [], "group_by": [], "ties": "exact"}),
             (
                 "Cleanse",
                 {

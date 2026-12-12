@@ -309,6 +309,41 @@ const SAMPLE_SCHEMA: ToolConfigSchema = {
   },
 };
 
+const TOP_N_SCHEMA: ToolConfigSchema = {
+  type: 'TopN',
+  description:
+    'Keep the n rows with the highest (or lowest) values, for the whole table or per group. Output rows are sorted by the group columns, then best first.',
+  fields: {
+    n: {
+      description: 'Rows to keep per group, 1 or more',
+      type: 'number',
+      default: 5,
+    },
+    order_by: {
+      description: 'What "top" means; at least one. descending: true keeps the highest values. Nulls always sort last, so a null is never top',
+      type: 'array',
+      items: {
+        column: { description: 'Column name', type: 'string', required: true },
+        descending: { description: 'Largest first (true keeps the highest values)', type: 'boolean', default: false },
+      },
+      default: [],
+      required: true,
+    },
+    group_by: {
+      description: 'Columns that form the groups; empty means the whole table. Must not repeat an order_by column',
+      type: 'array',
+      items: { description: 'Column name', type: 'string' },
+      default: [],
+    },
+    ties: {
+      description: 'exact keeps exactly n rows per group (ties in input order); include also keeps every row tied with the nth row, so a group can return more than n',
+      type: 'enum',
+      enum: ['exact', 'include'] as const,
+      default: 'exact',
+    },
+  },
+};
+
 const UNIQUE_SCHEMA: ToolConfigSchema = {
   type: 'Unique',
   description: 'Deduplicate rows. Has two outputs: unique rows and duplicate rows.',
@@ -634,6 +669,7 @@ const SCHEMAS: ToolConfigSchema[] = [
   SORT_SCHEMA,
   FORMULA_SCHEMA,
   SAMPLE_SCHEMA,
+  TOP_N_SCHEMA,
   UNIQUE_SCHEMA,
   SPLIT_TEXT_SCHEMA,
   WINDOW_SCHEMA,

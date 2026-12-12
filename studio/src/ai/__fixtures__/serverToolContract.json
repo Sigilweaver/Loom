@@ -675,6 +675,65 @@
       "title": "TextInputToolConfig",
       "type": "object"
     },
+    "TopN": {
+      "$defs": {
+        "TopNOrderConfig": {
+          "additionalProperties": false,
+          "description": "One order-by key, the same shape as Window's. Unknown keys are rejected.",
+          "properties": {
+            "column": {
+              "minLength": 1,
+              "title": "Column",
+              "type": "string"
+            },
+            "descending": {
+              "default": false,
+              "title": "Descending",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "column"
+          ],
+          "title": "TopNOrderConfig",
+          "type": "object"
+        }
+      },
+      "additionalProperties": true,
+      "description": "Typed config for Top N. Defaults match Studio's defaultConfig.",
+      "properties": {
+        "group_by": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Group By",
+          "type": "array"
+        },
+        "n": {
+          "default": 5,
+          "title": "N",
+          "type": "integer"
+        },
+        "order_by": {
+          "items": {
+            "$ref": "#/$defs/TopNOrderConfig"
+          },
+          "title": "Order By",
+          "type": "array"
+        },
+        "ties": {
+          "default": "exact",
+          "enum": [
+            "exact",
+            "include"
+          ],
+          "title": "Ties",
+          "type": "string"
+        }
+      },
+      "title": "TopNToolConfig",
+      "type": "object"
+    },
     "Union": {
       "additionalProperties": true,
       "description": "Typed config for Union.",
@@ -892,6 +951,7 @@
       "actions"
     ],
     "TextInput": [],
+    "TopN": [],
     "Union": [],
     "Unique": [],
     "Unpivot": [],
@@ -1019,6 +1079,7 @@
     "SplitText": false,
     "Summarize": false,
     "TextInput": false,
+    "TopN": false,
     "Union": false,
     "Unique": false,
     "Unpivot": false,
@@ -1038,6 +1099,7 @@
     "SplitText",
     "Summarize",
     "TextInput",
+    "TopN",
     "Union",
     "Unique",
     "Unpivot",

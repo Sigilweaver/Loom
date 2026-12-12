@@ -13,6 +13,7 @@ from app.domain.tools.implementations.sort import SortTool
 from app.domain.tools.implementations.split_text import SplitTextTool
 from app.domain.tools.implementations.summarize import SummarizeTool
 from app.domain.tools.implementations.text_input import TextInputTool
+from app.domain.tools.implementations.top_n import TopNTool
 from app.domain.tools.implementations.union import UnionTool
 from app.domain.tools.implementations.unique import UniqueTool
 from app.domain.tools.implementations.unpivot import UnpivotTool
@@ -36,4 +37,5 @@ __all__ = [
     "WindowTool",
     "CleanseTool",
     "TextInputTool",
+    "TopNTool",
 ]

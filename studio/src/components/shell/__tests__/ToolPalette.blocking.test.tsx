@@ -16,9 +16,9 @@ describe("ToolPalette blocking indicators", () => {
 
     render(<ToolPalette />);
 
-    // 6 blocking tools (Sort, Unique, Window, Join, Aggregate, Pivot); each appears once.
+    // 7 blocking tools (Sort, Top N, Unique, Window, Join, Aggregate, Pivot); each appears once.
     const blockingIcons = screen.getAllByLabelText("Blocking operation");
-    expect(blockingIcons.length).toBe(6);
+    expect(blockingIcons.length).toBe(7);
   });
 
   it("hides blocking indicators when showBlockingIndicators is false", () => {

@@ -15,6 +15,7 @@ from app.domain.tools.implementations import (
     SplitTextTool,
     SummarizeTool,
     TextInputTool,
+    TopNTool,
     UnionTool,
     UniqueTool,
     UnpivotTool,
@@ -42,4 +43,5 @@ __all__ = [
     "WindowTool",
     "CleanseTool",
     "TextInputTool",
+    "TopNTool",
 ]

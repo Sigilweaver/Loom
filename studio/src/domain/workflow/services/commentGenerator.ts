@@ -32,6 +32,8 @@ export function generateComment(toolType: string, config: ToolConfig): string {
       return generateFormulaComment(config);
     case "Sample":
       return generateSampleComment(config);
+    case "TopN":
+      return generateTopNComment(config);
     case "Unique":
       return generateUniqueComment(config);
     case "SplitText":
@@ -237,6 +239,21 @@ function generateSampleComment(config: ToolConfig): string {
     default:
       return n ? `${n} rows` : "";
   }
+}
+
+function generateTopNComment(config: ToolConfig): string {
+  const orderBy = Array.isArray(config.order_by) ? config.order_by : [];
+  const first = orderBy[0] as Record<string, unknown> | undefined;
+  const column = first ? safeString(first.column) : "";
+  if (!column) return "";
+
+  const n = typeof config.n === "number" ? config.n : 5;
+  const word = first?.descending === true ? "Top" : "Bottom";
+  const more = orderBy.length > 1 ? ` +${orderBy.length - 1} more` : "";
+  const groups = Array.isArray(config.group_by) ? config.group_by.map(safeString).filter(Boolean) : [];
+  const per = groups.length > 0 ? ` per ${groups.join(", ")}` : "";
+  const ties = config.ties === "include" ? " with ties" : "";
+  return `${word} ${n} by ${column}${more}${per}${ties}`;
 }
 
 function generateUniqueComment(config: ToolConfig): string {
