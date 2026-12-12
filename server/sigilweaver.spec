@@ -54,10 +54,6 @@ a = Analysis(
         
         # Database/SQL support
         'connectorx',
-        
-        # Other dependencies
-        'multipart',
-        'python_multipart',
     ],
     hookspath=[],
     hooksconfig={},
