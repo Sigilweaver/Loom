@@ -103,6 +103,22 @@ class TestCollectCancellable:
         assert query.cancel_calls == 1
         assert query.polls_left > 0, "the query was interrupted, not run to the end"
 
+    @pytest.mark.parametrize("interruptible", [True, False])
+    async def test_a_stop_while_the_query_finishes_still_stops_the_run(self, interruptible: bool):
+        # The query is done by the next poll, and the stop lands in the sleep
+        # before it: the run must still stop rather than carry on.
+        query = FakeQuery(1, honours_cancel=False)
+        token = CancelToken()
+        with run_scope(token):
+            stopper = asyncio.create_task(_cancel_soon(token, 0))
+            with pytest.raises(RunCancelledError):
+                await collect_cancellable(
+                    FakeLazyFrame(query),  # type: ignore[arg-type]
+                    interruptible=interruptible,
+                )
+            await stopper
+        assert query.polls_left == 0
+
     async def test_a_write_that_cannot_be_interrupted_finishes_first(self):
         query = FakeQuery(30, honours_cancel=False)
         token = CancelToken()
