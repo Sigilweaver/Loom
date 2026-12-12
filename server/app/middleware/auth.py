@@ -1,6 +1,7 @@
 """Authentication middleware for API request validation"""
 
 import logging
+import posixpath
 import secrets
 from typing import Awaitable, Callable, Protocol
 
@@ -12,6 +13,21 @@ from starlette.types import ASGIApp
 from app.config import settings as default_settings
 
 logger = logging.getLogger(__name__)
+
+#: The external agent bridge's agent routes. The Loom MCP server never holds
+#: Studio's session token; those routes check their own bridge token instead
+#: (see app/api/routes/agent_bridge.py), so session auth skips them.
+AGENT_BRIDGE_AGENT_PREFIX = "/api/agent-bridge/agent/"
+
+
+def _is_agent_bridge_agent_path(path: str) -> bool:
+    """True only for normalized paths strictly under AGENT_BRIDGE_AGENT_PREFIX."""
+    segments = path.split("/")
+    if ".." in segments or "." in segments:
+        return False
+    return path.startswith(AGENT_BRIDGE_AGENT_PREFIX) and posixpath.normpath(
+        path
+    ).startswith(AGENT_BRIDGE_AGENT_PREFIX)
 
 
 class AuthSettings(Protocol):
@@ -84,6 +100,10 @@ class AuthMiddleware(BaseHTTPMiddleware):
 
         # Skip authentication for configured paths
         if request.url.path in self.skip_paths:
+            return await call_next(request)
+
+        # Agent bridge routes authenticate with the bridge token instead
+        if _is_agent_bridge_agent_path(request.url.path):
             return await call_next(request)
 
         # Validate Authorization header

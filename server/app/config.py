@@ -74,6 +74,12 @@ class Settings(BaseSettings):
     # Shared secret for registering with Hub (must match Hub's server_registration_secret)
     hub_registration_secret: str = ""
 
+    # External agent access (Studio's "External agent access (MCP)" switch).
+    # Where the Server writes the connection file the Loom MCP server reads.
+    # Empty -> $XDG_RUNTIME_DIR/sigilweaver-loom/agent-bridge.json, else
+    # ~/.sigilweaver/loom/agent-bridge.json. Not used in hub mode.
+    agent_bridge_file: str = ""
+
     # Workflow Archive
     archive_enabled: bool = True
     archive_path: str = "../.working/server/archives"

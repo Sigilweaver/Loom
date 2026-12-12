@@ -16,7 +16,7 @@ Sigilweaver Loom includes multiple layers of automated validation (schema checks
 ## Enabling the AI Assistant
 
 1. Open the **Settings** tab in the left pane and expand **AI**.
-2. Turn on **Enable AI features**.
+2. Turn on **Built-in Studio AI**. With it off, Studio shows no AI controls and sends nothing to any model provider. To use an agent you run yourself instead, see [External Agents](./external-agents.md).
 3. Choose a **Provider**: OpenAI, Anthropic, Google, Mistral or OpenAI-compatible.
 4. Enter your **API Key**. For an OpenAI-compatible provider, also enter its **Base URL**. The key is optional if that server does not need one.
 5. Pick a **Model**. The refresh button next to the field loads the provider's model list. You can also type a model name.
@@ -101,9 +101,27 @@ Click the **AI** tab in the left panel to open the chat interface. Type a messag
 
 When the assistant modifies your workflow it executes **tool calls** - discrete actions like adding a tool, creating a wire, or updating configuration. Each tool call is shown in the chat so you can see exactly what changed.
 
-### Reviewing and Undoing a Turn
+### Suggested Prompts
 
-A turn that changed the canvas shows **Canvas changes** under the reply, listing tools added, removed and changed and connections added or removed. Its **Undo** button reverses the whole turn. It is available while the canvas is still as the turn left it and no turn is running; after you make other edits, use undo (`Ctrl+Z`) instead.
+An empty conversation offers prompts that fit the canvas. On an empty canvas they help you start a workflow. When a validation problem or a failed run is showing, the first suggestion diagnoses it. With a tool selected they are about that tool, and after a successful run they help you check and explain the results.
+
+### Diagnose with AI
+
+Validation problems in the **Problems** tab and failed runs in the run log have a **Diagnose with AI** button. It sends the assistant the failing tool's settings, the columns arriving at its inputs and the error, and asks for a targeted fix. Error text is redacted the same way as other error messages unless **Share sample data** is on. The request is shown, collapsed, above the reply.
+
+Every canvas edit the assistant proposes during a diagnosis stops at **Approve this change?** first, whatever **Ask before destructive edits** is set to. **Decline** leaves the canvas as it was.
+
+### Explain and Document
+
+The **Explain** menu above the chat summarizes the whole workflow or the selected tool together with the tools that feed it. Choose **Explain and document this workflow** or **Explain and document the selection** to have the assistant also suggest short tool comments; they are applied only after you approve them. Plain explanations never change the canvas.
+
+### Conversations
+
+Each workflow tab keeps its own named conversations. Use the conversation picker above the chat to start a new one, switch between them, rename one or delete one. A conversation is named after its first message until you rename it. Conversations are saved for each workflow on this computer (up to 10 conversations of 50 messages each) and come back when you open the workflow again.
+
+### Reviewing and Reverting a Turn
+
+A turn that changed the canvas shows **Canvas changes** under the reply, listing tools added, removed and changed and connections added or removed. **Show before and after** lists each changed setting with its old and new value. **Revert this turn** reverses the whole turn. It is available while the canvas is still as the turn left it and no turn is running; after you make other edits, use undo (`Ctrl+Z`) instead. After reverting, **Redo** (`Ctrl+Shift+Z`) brings the turn back.
 
 With **Ask before destructive edits** on, the assistant stops and shows **Approve this change?** before removing tools or replacing a non-empty canvas, listing what would be removed and which tools would lose their input. **Decline** leaves the canvas unchanged and the assistant is told not to retry.
 
@@ -117,7 +135,7 @@ Complex workflows may require multiple steps. If the assistant reaches its step 
 - You can ask follow-up questions - the assistant remembers the conversation context.
 - **Review generated workflows before running them.** The assistant may make assumptions about your data that are plausible but wrong. A workflow that runs without errors is not necessarily a workflow that produces correct results.
 - Use the **Workflow** tab to inspect the generated JSON or Python code at any time.
-- Use undo (`Ctrl+Z`) to reverse a whole assistant turn.
+- Use **Revert this turn**, or undo (`Ctrl+Z`), to reverse a whole assistant turn.
 - When in doubt, break complex requests into smaller steps and verify each one before moving on. A five-step conversation that you verify as you go is more reliable than a single prompt that builds everything at once.
 
 ## Debug Mode

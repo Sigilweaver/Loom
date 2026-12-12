@@ -11,6 +11,8 @@
  */
 
 import { create } from 'zustand';
+import { v4 as uuidv4 } from 'uuid';
+import { useWorkflowStore } from './workflowStore';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -19,8 +21,25 @@ import { create } from 'zustand';
 export type AIProvider = 'openai' | 'anthropic' | 'google' | 'mistral' | 'openai-compatible';
 
 export interface AISettings {
-  /** AI features enabled (off by default) */
+  /**
+   * Built-in Studio AI (off by default): the in-app chat, expression and
+   * formula assists, and the provider/API key settings below. When off,
+   * Studio shows no AI chrome and makes no LLM requests.
+   */
   enabled: boolean;
+  /**
+   * External agent access (off by default): lets an agent outside Studio
+   * (Claude Code, Codex and the like) inspect, edit and run the open
+   * workflow through the Loom MCP server. Independent of `enabled`; needs
+   * no API key in Studio.
+   */
+  externalAgentAccess: boolean;
+  /**
+   * With external agent access on, also let the agent run whole workflows,
+   * which writes their outputs (files, database tables). Previews never
+   * write and are always allowed. Off by default.
+   */
+  externalAgentAllowRun: boolean;
   /** LLM provider */
   provider: AIProvider;
   /** Model identifier (e.g. "gpt-6.1-sol", "claude-sonnet-5-5", "gemini-3.8-flash") */
@@ -92,6 +111,11 @@ export interface ChatMessage {
   segments?: MessageSegment[];
   /** Token usage for this message (assistant messages only) */
   usage?: { promptTokens: number; completionTokens: number; totalTokens: number };
+  /**
+   * Facts Studio gathered for this request (user messages only), sent to the
+   * model with the message and shown collapsed under it.
+   */
+  context?: { label: string; text: string };
   /** What this agent turn changed on the canvas (assistant messages only) */
   changes?: {
     added: string[];
@@ -99,7 +123,25 @@ export interface ChatMessage {
     changed: string[];
     wiresAdded: number;
     wiresRemoved: number;
+    /** Before/after detail. Absent on messages saved by older versions. */
+    detail?: TurnChangeDetail;
   };
+}
+
+/** One setting that a turn changed on a tool. */
+export interface ConfigFieldChange {
+  key: string;
+  /** Short JSON of the old value; absent when the key was added. */
+  before?: string;
+  /** Short JSON of the new value; absent when the key was removed. */
+  after?: string;
+}
+
+/** Before/after detail of one agent turn's canvas changes. */
+export interface TurnChangeDetail {
+  changedTools: Array<{ label: string; fields: ConfigFieldChange[] }>;
+  wiresAdded: string[];
+  wiresRemoved: string[];
 }
 
 export interface TokenUsage {
@@ -119,6 +161,26 @@ export interface TabAISession {
   stoppedAtLimit: boolean;
   /** Error message from last generation, if any */
   error: string | null;
+  /** Named conversations of this tab; `messages` is the active one's. */
+  threads?: AIThread[];
+  activeThreadId?: string;
+}
+
+/**
+ * One named conversation. A workflow tab can hold several; the active one's
+ * messages live in the store's `messages`, so its entry here can be stale
+ * until {@link AIState.snapshotSession} or a thread switch syncs it.
+ */
+export interface AIThread {
+  id: string;
+  name: string;
+  /** True once the user renamed it, so it is not named from its first message. */
+  named?: boolean;
+  messages: ChatMessage[];
+  sessionUsage: TokenUsage;
+  stoppedAtLimit: boolean;
+  createdAt: number;
+  updatedAt: number;
 }
 
 /**
@@ -160,6 +222,8 @@ export interface PendingQuestion {
 
 export const DEFAULT_AI_SETTINGS: AISettings = {
   enabled: false,
+  externalAgentAccess: false,
+  externalAgentAllowRun: false,
   provider: 'openai',
   model: '',
   apiKey: '',
@@ -178,6 +242,42 @@ export const DEFAULT_AI_SETTINGS: AISettings = {
   auditModel: '',
   auditApiKey: '',
   auditBaseUrl: '',
+};
+
+/**
+ * The four AI modes, from the two independent switches.
+ *
+ * - `manual`: neither. Loom is a plain ETL tool.
+ * - `external`: an outside agent drives Loom through MCP; no API key needed.
+ * - `builtin`: the in-app assistant only.
+ * - `both`: the in-app assistant and an outside agent together.
+ */
+export type AIMode = 'manual' | 'external' | 'builtin' | 'both';
+
+export function getAIMode(settings: Pick<AISettings, 'enabled' | 'externalAgentAccess'>): AIMode {
+  if (settings.enabled && settings.externalAgentAccess) return 'both';
+  if (settings.enabled) return 'builtin';
+  if (settings.externalAgentAccess) return 'external';
+  return 'manual';
+}
+
+export const AI_MODE_INFO: Record<AIMode, { label: string; description: string }> = {
+  manual: {
+    label: 'Manual',
+    description: 'No AI. Studio shows no assistant and makes no LLM requests, and no outside agent can reach your workflows.',
+  },
+  external: {
+    label: 'External agent only',
+    description: 'An agent you run yourself (Claude Code, Codex and the like) can inspect, edit and run the open workflow through the Loom MCP server. Studio needs no API key and makes no LLM requests.',
+  },
+  builtin: {
+    label: 'Built-in AI only',
+    description: 'The in-app assistant and expression helpers use the provider and API key below. No outside agent can reach your workflows.',
+  },
+  both: {
+    label: 'Built-in AI and external agent',
+    description: 'The in-app assistant works alongside an outside agent. Both edit the same canvas, and every change lands in Undo history.',
+  },
 };
 
 const DEFAULT_MODELS: Record<AIProvider, string> = {
@@ -216,6 +316,11 @@ interface AIState extends AISettings {
   /** A destructive edit waiting for approval (null when none) */
   pendingApproval: PendingApproval | null;
 
+  // -- Named conversations of the active tab --
+  /** Every conversation of this tab. The active one's messages are in `messages`. */
+  threads: AIThread[];
+  activeThreadId: string;
+
   // -- Multi-agent / per-tab concurrency --
   /** Tab ID that owns the currently running agent (null when idle) */
   agentTabId: string | null;
@@ -225,6 +330,8 @@ interface AIState extends AISettings {
   // -- Settings actions --
   loadAISettings: () => Promise<void>;
   updateEnabled: (enabled: boolean) => Promise<void>;
+  updateExternalAgentAccess: (externalAgentAccess: boolean) => Promise<void>;
+  updateExternalAgentAllowRun: (externalAgentAllowRun: boolean) => Promise<void>;
   updateProvider: (provider: AIProvider) => Promise<void>;
   updateModel: (model: string) => Promise<void>;
   updateApiKey: (apiKey: string) => Promise<void>;
@@ -282,6 +389,17 @@ interface AIState extends AISettings {
   clearRunQueue: (tabId: string) => void;
   /** Get the queue length for a tab. */
   getQueueLength: (tabId?: string) => number;
+
+  // -- Named conversations --
+  /** Start a new, empty conversation. Refused (false) while a turn runs. */
+  newThread: () => boolean;
+  /** Switch to another conversation of this tab. Refused (false) while a turn runs. */
+  switchThread: (id: string) => boolean;
+  renameThread: (id: string, name: string) => void;
+  /** Delete a conversation. Refused (false) for the active one while a turn runs. */
+  deleteThread: (id: string) => boolean;
+  /** Every conversation with the active one up to date, newest first. */
+  getThreads: () => AIThread[];
 
   // -- Tab session management --
   /** Snapshot the current AI session for saving to a tab. */
@@ -341,6 +459,124 @@ function savePersistedChat(messages: ChatMessage[]): void {
   }
 }
 
+// Named conversations are kept per workflow (by meta.workflowId), so they
+// come back when the same workflow is opened again.
+const AI_THREADS_KEY_PREFIX = 'ai-threads:';
+const AI_THREADS_INDEX_KEY = 'ai-threads-index';
+const MAX_SAVED_THREADS = 10;
+const MAX_SAVED_THREAD_MESSAGES = 50;
+const MAX_SAVED_WORKFLOWS = 20;
+
+interface SavedThreads {
+  threads: AIThread[];
+  activeThreadId: string;
+}
+
+function currentWorkflowId(): string | null {
+  try {
+    return useWorkflowStore.getState().workflowMeta.workflowId || null;
+  } catch {
+    return null;
+  }
+}
+
+export function loadPersistedThreads(workflowId: string | null): SavedThreads | null {
+  if (!workflowId) return null;
+  try {
+    const raw = localStorage.getItem(AI_THREADS_KEY_PREFIX + workflowId);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as SavedThreads;
+    if (!Array.isArray(parsed.threads) || parsed.threads.length === 0) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function readIndex(): string[] {
+  try {
+    const raw = localStorage.getItem(AI_THREADS_INDEX_KEY);
+    const ids = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(ids) ? ids.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The workflow whose conversations the store holds now. */
+let threadsWorkflowId: string | null = null;
+
+function savePersistedThreads(workflowId: string | null, saved: SavedThreads, allowRemove: boolean): void {
+  if (!workflowId) return;
+  threadsWorkflowId = workflowId;
+  // Only conversations with something in them are worth keeping.
+  const threads = saved.threads
+    .filter((t) => t.messages.length > 0)
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .slice(0, MAX_SAVED_THREADS)
+    .map((t) => ({ ...t, messages: t.messages.slice(-MAX_SAVED_THREAD_MESSAGES) }));
+  try {
+    const key = AI_THREADS_KEY_PREFIX + workflowId;
+    let index = readIndex().filter((id) => id !== workflowId);
+    if (threads.length === 0) {
+      // Only an explicit clear or delete removes saved conversations, so a
+      // fresh tab on the same workflow cannot wipe them by accident.
+      if (!allowRemove) return;
+      localStorage.removeItem(key);
+      localStorage.setItem(AI_THREADS_INDEX_KEY, JSON.stringify(index));
+      return;
+    }
+    index = [workflowId, ...index];
+    for (const old of index.slice(MAX_SAVED_WORKFLOWS)) localStorage.removeItem(AI_THREADS_KEY_PREFIX + old);
+    index = index.slice(0, MAX_SAVED_WORKFLOWS);
+    const payload = JSON.stringify({ threads, activeThreadId: saved.activeThreadId });
+    try {
+      localStorage.setItem(key, payload);
+    } catch {
+      // Storage full: drop the oldest saved workflow and try once more.
+      const oldest = index[index.length - 1];
+      if (oldest && oldest !== workflowId) {
+        localStorage.removeItem(AI_THREADS_KEY_PREFIX + oldest);
+        index = index.slice(0, -1);
+      }
+      localStorage.setItem(key, payload);
+    }
+    localStorage.setItem(AI_THREADS_INDEX_KEY, JSON.stringify(index));
+  } catch {
+    // Ignore save errors
+  }
+}
+
+const EMPTY_USAGE: TokenUsage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
+
+export function makeThread(name: string, init: Partial<AIThread> = {}): AIThread {
+  const now = Date.now();
+  return {
+    id: uuidv4(),
+    name,
+    messages: [],
+    sessionUsage: { ...EMPTY_USAGE },
+    stoppedAtLimit: false,
+    createdAt: now,
+    updatedAt: now,
+    ...init,
+  };
+}
+
+/** "Chat 3": the first unused number. */
+function nextThreadName(threads: AIThread[]): string {
+  const used = new Set(threads.map((t) => t.name));
+  for (let n = threads.length + 1; ; n++) {
+    if (!used.has(`Chat ${n}`)) return `Chat ${n}`;
+  }
+}
+
+/** A thread name from the first message: its first line, shortened. */
+export function threadNameFromPrompt(prompt: string): string {
+  const line = prompt.trim().split('\n')[0]!.trim();
+  return line.length > 40 ? `${line.slice(0, 37).trimEnd()}...` : line || 'Chat';
+}
+
 function loadPersistedStoppedAtLimit(): boolean {
   try {
     return localStorage.getItem(AI_STOPPED_AT_LIMIT_KEY) === 'true';
@@ -364,6 +600,8 @@ function savePersistedStoppedAtLimit(stopped: boolean): void {
 function buildAISettings(state: AIState): AISettings {
   return {
     enabled: state.enabled,
+    externalAgentAccess: state.externalAgentAccess,
+    externalAgentAllowRun: state.externalAgentAllowRun,
     provider: state.provider,
     model: state.model,
     apiKey: state.apiKey,
@@ -389,6 +627,21 @@ function buildAISettings(state: AIState): AISettings {
 // Store
 // ---------------------------------------------------------------------------
 
+const INITIAL_THREAD = makeThread('Chat 1');
+
+/** The thread list with the active thread's live state written into it. */
+function syncThreads(s: Pick<AIState, 'threads' | 'activeThreadId' | 'messages' | 'sessionUsage' | 'stoppedAtLimit'>): AIThread[] {
+  return s.threads.map((t) =>
+    t.id === s.activeThreadId
+      ? { ...t, messages: s.messages, sessionUsage: { ...s.sessionUsage }, stoppedAtLimit: s.stoppedAtLimit }
+      : t,
+  );
+}
+
+function persistThreads(s: AIState, allowRemove = false): void {
+  savePersistedThreads(currentWorkflowId(), { threads: syncThreads(s), activeThreadId: s.activeThreadId }, allowRemove);
+}
+
 export const useAIStore = create<AIState>()((set, get) => ({
   ...DEFAULT_AI_SETTINGS,
   messages: [],
@@ -402,6 +655,8 @@ export const useAIStore = create<AIState>()((set, get) => ({
   pendingQuestion: null,
   runningTools: [],
   pendingApproval: null,
+  threads: [INITIAL_THREAD],
+  activeThreadId: INITIAL_THREAD.id,
   agentTabId: null,
   runQueues: {},
 
@@ -409,12 +664,40 @@ export const useAIStore = create<AIState>()((set, get) => ({
     const settings = loadPersistedSettings();
     const messages = loadPersistedChat();
     const stoppedAtLimit = loadPersistedStoppedAtLimit();
-    set({ ...settings, messages, stoppedAtLimit });
+    threadsWorkflowId = currentWorkflowId();
+    const saved = loadPersistedThreads(threadsWorkflowId);
+    const active = saved?.threads.find((t) => t.id === saved.activeThreadId) ?? saved?.threads[0];
+    if (saved && active) {
+      set({
+        ...settings,
+        threads: saved.threads,
+        activeThreadId: active.id,
+        messages: active.messages,
+        stoppedAtLimit: active.stoppedAtLimit,
+        sessionUsage: active.sessionUsage,
+      });
+      return;
+    }
+    const thread = makeThread('Chat 1', { messages, stoppedAtLimit });
+    set({ ...settings, messages, stoppedAtLimit, threads: [thread], activeThreadId: thread.id });
   },
 
   updateEnabled: async (enabled) => {
     set({ enabled });
     savePersistedSettings(buildAISettings({ ...get(), enabled }));
+    // Turning the built-in assistant off stops anything it is doing, so no
+    // LLM request is left running after the switch.
+    if (!enabled) get().cancelGeneration();
+  },
+
+  updateExternalAgentAccess: async (externalAgentAccess) => {
+    set({ externalAgentAccess });
+    savePersistedSettings(buildAISettings({ ...get(), externalAgentAccess }));
+  },
+
+  updateExternalAgentAllowRun: async (externalAgentAllowRun) => {
+    set({ externalAgentAllowRun });
+    savePersistedSettings(buildAISettings({ ...get(), externalAgentAllowRun }));
   },
 
   updateProvider: async (provider) => {
@@ -555,8 +838,16 @@ export const useAIStore = create<AIState>()((set, get) => ({
     set((s) => {
       const messages = [...s.messages, msg];
       savePersistedChat(messages);
-      return { messages };
+      const now = Date.now();
+      const firstUserMessage = msg.role === 'user' && !s.messages.some((m) => m.role === 'user');
+      const threads = s.threads.map((t) =>
+        t.id === s.activeThreadId
+          ? { ...t, updatedAt: now, ...(firstUserMessage && !t.named ? { name: threadNameFromPrompt(msg.content) } : {}) }
+          : t,
+      );
+      return { messages, threads };
     });
+    persistThreads(get());
   },
 
 
@@ -566,11 +857,13 @@ export const useAIStore = create<AIState>()((set, get) => ({
       savePersistedChat(messages);
       return { messages };
     });
+    persistThreads(get());
   },
 
   setMessages: (msgs) => {
     set({ messages: msgs });
     savePersistedChat(msgs);
+    persistThreads(get());
   },
 
   clearChat: () => {
@@ -589,6 +882,7 @@ export const useAIStore = create<AIState>()((set, get) => ({
     });
     savePersistedChat([]);
     savePersistedStoppedAtLimit(false);
+    persistThreads(get(), true);
   },
 
   setIsGenerating: (isGenerating) => set({ isGenerating }),
@@ -701,6 +995,92 @@ export const useAIStore = create<AIState>()((set, get) => ({
     return get().runQueues[id]?.length ?? 0;
   },
 
+  // -- Named conversations --
+
+  newThread: () => {
+    const s = get();
+    if (s.isGenerating) return false;
+    const thread = makeThread(nextThreadName(s.threads));
+    set({
+      threads: [...syncThreads(s), thread],
+      activeThreadId: thread.id,
+      messages: [],
+      sessionUsage: { ...EMPTY_USAGE },
+      stoppedAtLimit: false,
+      error: null,
+      streamingText: '',
+      streamingSegments: [],
+      pendingQuestion: null,
+      pendingApproval: null,
+    });
+    savePersistedChat([]);
+    savePersistedStoppedAtLimit(false);
+    persistThreads(get());
+    return true;
+  },
+
+  switchThread: (id) => {
+    const s = get();
+    if (id === s.activeThreadId) return true;
+    if (s.isGenerating) return false;
+    const threads = syncThreads(s);
+    const target = threads.find((t) => t.id === id);
+    if (!target) return false;
+    set({
+      threads,
+      activeThreadId: target.id,
+      messages: target.messages,
+      sessionUsage: { ...target.sessionUsage },
+      stoppedAtLimit: target.stoppedAtLimit,
+      error: null,
+      streamingText: '',
+      streamingSegments: [],
+      pendingQuestion: null,
+      pendingApproval: null,
+    });
+    savePersistedChat(target.messages);
+    savePersistedStoppedAtLimit(target.stoppedAtLimit);
+    persistThreads(get());
+    return true;
+  },
+
+  renameThread: (id, name) => {
+    const trimmed = name.trim().slice(0, 80);
+    if (!trimmed) return;
+    set((s) => ({ threads: s.threads.map((t) => (t.id === id ? { ...t, name: trimmed, named: true } : t)) }));
+    persistThreads(get());
+  },
+
+  deleteThread: (id) => {
+    const s = get();
+    if (id === s.activeThreadId && s.isGenerating) return false;
+    const remaining = syncThreads(s).filter((t) => t.id !== id);
+    if (id !== s.activeThreadId) {
+      set({ threads: remaining });
+      persistThreads(get(), true);
+      return true;
+    }
+    const next = [...remaining].sort((a, b) => b.updatedAt - a.updatedAt)[0] ?? makeThread('Chat 1');
+    set({
+      threads: remaining.length > 0 ? remaining : [next],
+      activeThreadId: next.id,
+      messages: next.messages,
+      sessionUsage: { ...next.sessionUsage },
+      stoppedAtLimit: next.stoppedAtLimit,
+      error: null,
+      streamingText: '',
+      streamingSegments: [],
+      pendingQuestion: null,
+      pendingApproval: null,
+    });
+    savePersistedChat(next.messages);
+    savePersistedStoppedAtLimit(next.stoppedAtLimit);
+    persistThreads(get(), true);
+    return true;
+  },
+
+  getThreads: () => [...syncThreads(get())].sort((a, b) => b.updatedAt - a.updatedAt),
+
   // -- Tab session management --
 
   snapshotSession: () => {
@@ -710,6 +1090,8 @@ export const useAIStore = create<AIState>()((set, get) => ({
       sessionUsage: { ...s.sessionUsage },
       stoppedAtLimit: s.stoppedAtLimit,
       error: s.error,
+      threads: syncThreads(s),
+      activeThreadId: s.activeThreadId,
     };
   },
 
@@ -723,8 +1105,45 @@ export const useAIStore = create<AIState>()((set, get) => ({
       abortController.abort();
     }
 
-    if (session) {
+    // Conversations: the tab's own, else the ones saved for this workflow,
+    // else one conversation holding the session's messages.
+    // A tab opened afresh on a workflow other than the one shown picks up
+    // that workflow's saved conversations.
+    const workflowId = currentWorkflowId();
+    const saved = session?.threads?.length
+      ? { threads: session.threads, activeThreadId: session.activeThreadId ?? session.threads[0]!.id }
+      : !session && workflowId !== threadsWorkflowId
+        ? loadPersistedThreads(workflowId)
+        : null;
+    const savedActive = saved && !session?.threads?.length
+      ? saved.threads.find((t) => t.id === saved.activeThreadId) ?? saved.threads[0]
+      : undefined;
+    threadsWorkflowId = workflowId;
+
+    if (savedActive && saved) {
+      // A tab opened on a workflow with saved conversations.
       set({
+        threads: saved.threads,
+        activeThreadId: savedActive.id,
+        messages: savedActive.messages,
+        sessionUsage: { ...savedActive.sessionUsage },
+        stoppedAtLimit: savedActive.stoppedAtLimit,
+        error: null,
+        isGenerating: false,
+        abortController: null,
+        agentTabId: null,
+        streamingText: '',
+        streamingSegments: [],
+        pendingQuestion: null,
+        runningTools: [],
+        pendingApproval: null,
+      });
+    } else if (session) {
+      const threads = saved?.threads ?? [makeThread('Chat 1', { messages: session.messages, stoppedAtLimit: session.stoppedAtLimit, sessionUsage: session.sessionUsage })];
+      const activeThreadId = threads.some((t) => t.id === saved?.activeThreadId) ? saved!.activeThreadId : threads[0]!.id;
+      set({
+        threads,
+        activeThreadId,
         messages: session.messages,
         sessionUsage: session.sessionUsage,
         stoppedAtLimit: session.stoppedAtLimit,
@@ -740,7 +1159,10 @@ export const useAIStore = create<AIState>()((set, get) => ({
       });
     } else {
       // No session for this tab - start fresh
+      const thread = makeThread('Chat 1');
       set({
+        threads: [thread],
+        activeThreadId: thread.id,
         messages: [],
         sessionUsage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
         stoppedAtLimit: false,

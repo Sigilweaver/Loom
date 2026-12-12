@@ -3,6 +3,7 @@
 from fastapi import APIRouter
 
 from app.api.routes import (
+    agent_bridge,
     ai,
     archive,
     cache,
@@ -26,3 +27,4 @@ api_router.include_router(polars.router)
 api_router.include_router(connections.router)
 api_router.include_router(files.router)
 api_router.include_router(ai.router)
+api_router.include_router(agent_bridge.router)

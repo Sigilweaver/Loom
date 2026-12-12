@@ -9,7 +9,7 @@
  * desktop and web mode since both run in a browser renderer context.
  */
 
-import type { AIProvider } from '@state/aiStore';
+import { useAIStore, type AIProvider } from '@state/aiStore';
 import type { LanguageModel } from 'ai';
 import { classifyError } from './errors';
 import { getServerUrl } from '../api/serverUrl';
@@ -34,6 +34,26 @@ export function normalizeCompatibleBaseUrl(userBaseUrl: string): string {
   return userBaseUrl.trim().replace(/\/+$/, '').replace(/\/v1$/, '');
 }
 
+/** Thrown when code asks for an LLM while Built-in Studio AI is off. */
+export class BuiltInAIDisabledError extends Error {
+  constructor() {
+    super('Built-in Studio AI is off. Turn it on in Settings -> AI to use the assistant.');
+    this.name = 'BuiltInAIDisabledError';
+  }
+}
+
+/**
+ * Throw unless Built-in Studio AI is on.
+ *
+ * Every path to an LLM provider (chat, assists, audit, model listing,
+ * connection test) passes through this module, so this one check is what
+ * guarantees zero LLM requests while the switch is off, even if a stale
+ * component tries.
+ */
+export function assertBuiltInAIEnabled(): void {
+  if (!useAIStore.getState().enabled) throw new BuiltInAIDisabledError();
+}
+
 /**
  * Dynamically create a language model instance for the given provider config.
  *
@@ -49,6 +69,7 @@ export async function createLanguageModel(
   apiKey: string,
   baseUrl?: string,
 ): Promise<LanguageModel> {
+  assertBuiltInAIEnabled();
 
   switch (provider) {
     case 'openai': {
@@ -142,6 +163,8 @@ export async function fetchProviderModels(
 ): Promise<{ models: Array<{ id: string; name?: string }>; error?: string }> {
   const serverUrl = getServerUrl();
   const fallback = (PROVIDER_MODELS[provider] ?? []).map((id) => ({ id }));
+  // Listing models calls the provider; never do that with the switch off.
+  if (!useAIStore.getState().enabled) return { models: fallback };
 
   try {
     const resp = await fetch(`${serverUrl}/api/ai/models`, {

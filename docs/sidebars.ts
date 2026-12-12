@@ -109,6 +109,11 @@ const sidebars: SidebarsConfig = {
         },
         {
           type: 'doc',
+          id: 'user/interface/external-agents',
+          label: 'External Agents (MCP)',
+        },
+        {
+          type: 'doc',
           id: 'user/interface/hub',
           label: 'Using Hub',
         },

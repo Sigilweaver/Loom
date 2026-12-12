@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useExecutionStore } from "@state/executionStore";
 import { useTabStore } from "@state/tabStore";
+import DiagnoseWithAIButton from "../ai/DiagnoseWithAIButton";
 
 const LogViewer = () => {
   const activeTabId = useTabStore((s) => s.activeTabId);
@@ -64,6 +65,11 @@ const LogViewer = () => {
             <span className="text-theme-text-primary">
               {log.message}
             </span>
+            {log.level === "error" && (log.toolId || log.message.startsWith("Execution failed")) && (
+              <span className="ml-auto font-sans empty:hidden">
+                <DiagnoseWithAIButton source="run" message={log.message} toolId={log.toolId} />
+              </span>
+            )}
           </div>
         ))}
         <div ref={bottomRef} />

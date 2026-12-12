@@ -1,0 +1,2080 @@
+{
+  "version": 1,
+  "note": "Generated from Studio by src/ai/__tests__/mcpCatalog.test.ts. Do not edit by hand.",
+  "tools": [
+    {
+      "type": "Bin",
+      "name": "Bin",
+      "category": "compute",
+      "description": "Add a column with the bin or tile each row's number falls in. Rows, their order and the other columns are unchanged.",
+      "blocking": true,
+      "sockets": [
+        {
+          "id": "input",
+          "direction": "input"
+        },
+        {
+          "id": "output",
+          "direction": "output"
+        }
+      ],
+      "defaultConfig": {
+        "column": "",
+        "method": "equalWidth",
+        "count": 4,
+        "breaks": [],
+        "groupBy": [],
+        "output": "number",
+        "outputColumn": "Bin",
+        "leftClosed": false
+      },
+      "fields": {
+        "column": {
+          "description": "The number column to bin",
+          "type": "string",
+          "required": true
+        },
+        "method": {
+          "description": "equalWidth: count bins of equal width from the smallest to the largest value. quantile: count tiles with about the same number of rows (equal values share a tile, so with many repeats some tiles are empty and numbers skip). breaks: bins between the given break points",
+          "type": "enum",
+          "enum": [
+            "equalWidth",
+            "quantile",
+            "breaks"
+          ],
+          "default": "equalWidth"
+        },
+        "count": {
+          "description": "Bins or tiles for equalWidth and quantile, 1 to 1000",
+          "type": "number",
+          "default": 4
+        },
+        "breaks": {
+          "description": "For breaks: strictly ascending numbers. N breaks make N + 1 bins; values up to the first break are bin 1, values past the last are bin N + 1",
+          "type": "array",
+          "items": {
+            "description": "Break point",
+            "type": "number"
+          },
+          "default": []
+        },
+        "groupBy": {
+          "description": "equalWidth and quantile bins are computed within each group (empty: the whole table). Not used by breaks. Must not include column",
+          "type": "array",
+          "items": {
+            "description": "Column name",
+            "type": "string"
+          },
+          "default": []
+        },
+        "output": {
+          "description": "number: the 1-based bin number. label: the interval as text, such as (0, 10]",
+          "type": "enum",
+          "enum": [
+            "number",
+            "label"
+          ],
+          "default": "number"
+        },
+        "outputColumn": {
+          "description": "Name of the new column; must not already be an input column",
+          "type": "string",
+          "default": "Bin"
+        },
+        "leftClosed": {
+          "description": "Bins include their left edge [a, b) instead of their right edge (a, b]",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "examples": [
+        {
+          "column": "age",
+          "method": "breaks",
+          "breaks": [
+            18,
+            35,
+            65
+          ],
+          "output": "label",
+          "outputColumn": "age_band"
+        },
+        {
+          "column": "sales",
+          "method": "quantile",
+          "count": 4,
+          "groupBy": [
+            "region"
+          ],
+          "outputColumn": "quartile"
+        },
+        {
+          "column": "price",
+          "method": "equalWidth",
+          "count": 10
+        }
+      ],
+      "notes": "Adds one column (outputColumn, default \"Bin\", must be a new name) with the 1-based bin number, or with output: label the interval text such as (18, 35]. column must hold numbers. equalWidth: count equal-width bins from min to max. quantile: count tiles of about equal size; equal values share a tile, so tiles can be empty. breaks: strictly ascending numbers, N breaks make N + 1 bins. Bins are right-closed (a, b] unless leftClosed: true. groupBy applies to equalWidth and quantile only. Nulls and NaN get a null bin.",
+      "docsUrl": "https://sigilweaver.app/loom/docs/user/tools/preparation/bin"
+    },
+    {
+      "type": "Cleanse",
+      "name": "Cleanse",
+      "category": "compute",
+      "description": "Clean many columns at once, in place: trim and collapse whitespace, remove digits or punctuation, change case, and swap blanks and nulls. Column names, order and types do not change.",
+      "blocking": false,
+      "sockets": [
+        {
+          "id": "input",
+          "direction": "input"
+        },
+        {
+          "id": "output",
+          "direction": "output"
+        }
+      ],
+      "defaultConfig": {
+        "columns": [],
+        "all_text_columns": false,
+        "trim": "both",
+        "collapse_whitespace": false,
+        "remove_digits": false,
+        "remove_punctuation": false,
+        "case": "none",
+        "blanks_to_null": false,
+        "nulls_to_blank": false,
+        "nulls_to_zero": false
+      },
+      "fields": {
+        "columns": {
+          "description": "Columns to clean (required unless all_text_columns is true). Text options apply to the String columns among them, nulls_to_zero to the number columns; other types are left as they are",
+          "type": "array",
+          "items": {
+            "description": "Column name",
+            "type": "string"
+          },
+          "default": []
+        },
+        "all_text_columns": {
+          "description": "Clean every String column of the input instead of the columns list",
+          "type": "boolean",
+          "default": false
+        },
+        "trim": {
+          "description": "Strip whitespace from both ends, the start, the end, or not at all",
+          "type": "enum",
+          "enum": [
+            "none",
+            "both",
+            "start",
+            "end"
+          ],
+          "default": "both"
+        },
+        "collapse_whitespace": {
+          "description": "Replace each run of whitespace inside the text with one space",
+          "type": "boolean",
+          "default": false
+        },
+        "remove_digits": {
+          "description": "Remove the digits 0-9 (before trimming)",
+          "type": "boolean",
+          "default": false
+        },
+        "remove_punctuation": {
+          "description": "Remove ASCII punctuation such as . , ! ? - ' \" ( ) (before trimming)",
+          "type": "boolean",
+          "default": false
+        },
+        "case": {
+          "description": "Change the case after trimming and collapsing",
+          "type": "enum",
+          "enum": [
+            "none",
+            "upper",
+            "lower",
+            "title"
+          ],
+          "default": "none"
+        },
+        "blanks_to_null": {
+          "description": "Last step: an empty string becomes null. Not with nulls_to_blank",
+          "type": "boolean",
+          "default": false
+        },
+        "nulls_to_blank": {
+          "description": "Last step: a null text value becomes an empty string. Not with blanks_to_null",
+          "type": "boolean",
+          "default": false
+        },
+        "nulls_to_zero": {
+          "description": "Number columns: a null becomes 0 of the column type",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "examples": [
+        {
+          "columns": [
+            "name",
+            "city",
+            "amount"
+          ],
+          "trim": "both",
+          "collapse_whitespace": true,
+          "case": "title",
+          "blanks_to_null": true,
+          "nulls_to_zero": true
+        },
+        {
+          "all_text_columns": true,
+          "trim": "both",
+          "remove_punctuation": true,
+          "case": "lower"
+        }
+      ],
+      "notes": "Cleans in place: same columns, order and types. Text options change only String columns among those chosen; nulls_to_zero changes only number columns. Order: remove digits/punctuation, trim, collapse, case, then blanks_to_null or nulls_to_blank (not both). trim defaults to \"both\".",
+      "docsUrl": "https://sigilweaver.app/loom/docs/user/tools/preparation/cleanse"
+    },
+    {
+      "type": "Filter",
+      "name": "Filter",
+      "category": "compute",
+      "description": "Filter rows based on conditions. Has two outputs: matching rows (True) and non-matching rows (False).",
+      "blocking": false,
+      "sockets": [
+        {
+          "id": "input",
+          "direction": "input"
+        },
+        {
+          "id": "output-true",
+          "direction": "output",
+          "type": "T"
+        },
+        {
+          "id": "output-false",
+          "direction": "output",
+          "type": "F"
+        }
+      ],
+      "defaultConfig": {
+        "expression": "",
+        "mode": "Basic",
+        "conditions": [],
+        "combinator": "and"
+      },
+      "fields": {
+        "mode": {
+          "description": "Configuration mode. Do not set manually - it is set automatically.",
+          "type": "enum",
+          "enum": [
+            "Basic",
+            "Custom"
+          ],
+          "default": "Basic"
+        },
+        "expression": {
+          "description": "Polars filter expression. Auto-generated from conditions - do not set manually.",
+          "type": "string",
+          "default": ""
+        },
+        "conditions": {
+          "description": "Filter conditions (Basic mode). Set conditions here and the expression will be auto-generated.",
+          "type": "array",
+          "items": {
+            "column": {
+              "description": "Column name to filter on",
+              "type": "string",
+              "required": true
+            },
+            "operator": {
+              "description": "Comparison operator",
+              "type": "enum",
+              "enum": [
+                "eq",
+                "neq",
+                "gt",
+                "lt",
+                "gte",
+                "lte",
+                "contains",
+                "not_contains",
+                "starts_with",
+                "ends_with",
+                "is_null",
+                "is_not_null"
+              ],
+              "required": true
+            },
+            "value": {
+              "description": "Value to compare against (omit for is_null/is_not_null)",
+              "type": "string"
+            }
+          },
+          "default": []
+        },
+        "groups": {
+          "description": "Sub-groups for complex logic. Each group has its own conditions and combinator. Top-level conditions and groups are combined by the top-level combinator. Example: to express (A) AND (B OR C), put A in conditions and B,C in a group with combinator \"or\".",
+          "type": "array",
+          "items": {
+            "conditions": {
+              "description": "Conditions within the group",
+              "type": "array"
+            },
+            "combinator": {
+              "description": "How to combine conditions within the group (and/or)",
+              "type": "enum",
+              "enum": [
+                "and",
+                "or"
+              ]
+            }
+          },
+          "default": []
+        },
+        "combinator": {
+          "description": "How to combine top-level conditions and groups",
+          "type": "enum",
+          "enum": [
+            "and",
+            "or"
+          ],
+          "default": "and"
+        }
+      },
+      "examples": [
+        {
+          "conditions": [
+            {
+              "column": "age",
+              "operator": "gte",
+              "value": "18"
+            }
+          ],
+          "combinator": "and"
+        },
+        {
+          "conditions": [
+            {
+              "column": "status",
+              "operator": "eq",
+              "value": "active"
+            }
+          ],
+          "groups": [
+            {
+              "conditions": [
+                {
+                  "column": "tier",
+                  "operator": "eq",
+                  "value": "gold"
+                },
+                {
+                  "column": "spend",
+                  "operator": "gt",
+                  "value": "1000"
+                }
+              ],
+              "combinator": "or"
+            }
+          ],
+          "combinator": "and"
+        }
+      ],
+      "notes": "The expression is generated from the conditions; do not write it. Values are strings. Rows that fail go to output-false.",
+      "docsUrl": "https://sigilweaver.app/loom/docs/user/tools/preparation/filter"
+    },
+    {
+      "type": "FindReplace",
+      "name": "Find Replace",
+      "category": "combine",
+      "description": "Replace values in one column of the data (input, D) with values from a lookup table (input-lookup, L). Every data row is kept, in order; no lookup column is added.",
+      "blocking": true,
+      "sockets": [
+        {
+          "id": "input",
+          "direction": "input",
+          "type": "D"
+        },
+        {
+          "id": "input-lookup",
+          "direction": "input",
+          "type": "L"
+        },
+        {
+          "id": "output",
+          "direction": "output"
+        }
+      ],
+      "defaultConfig": {
+        "column": "",
+        "findColumn": "",
+        "replaceColumn": "",
+        "outputColumn": "",
+        "caseSensitive": true,
+        "unmatched": "keep"
+      },
+      "fields": {
+        "column": {
+          "description": "Data column whose values are replaced",
+          "type": "string",
+          "default": "",
+          "required": true
+        },
+        "findColumn": {
+          "description": "Lookup column holding the values to find. If a value is listed more than once, the first row wins",
+          "type": "string",
+          "default": "",
+          "required": true
+        },
+        "replaceColumn": {
+          "description": "Lookup column holding the replacement values",
+          "type": "string",
+          "default": "",
+          "required": true
+        },
+        "outputColumn": {
+          "description": "Empty overwrites column in place; a name adds the result as a new column at the end (must not already exist)",
+          "type": "string",
+          "default": ""
+        },
+        "caseSensitive": {
+          "description": "false compares lowercase text",
+          "type": "boolean",
+          "default": true
+        },
+        "unmatched": {
+          "description": "keep leaves values with no match unchanged; null sets them to null",
+          "type": "enum",
+          "enum": [
+            "keep",
+            "null"
+          ],
+          "default": "keep"
+        }
+      },
+      "examples": [
+        {
+          "column": "state",
+          "findColumn": "code",
+          "replaceColumn": "name"
+        },
+        {
+          "column": "status",
+          "findColumn": "raw",
+          "replaceColumn": "clean",
+          "outputColumn": "status_clean",
+          "caseSensitive": false,
+          "unmatched": "null"
+        }
+      ],
+      "notes": "Wire the data to \"input\" and the lookup table to \"input-lookup\". Values of column equal to a findColumn value become the replaceColumn value; the first lookup row wins for repeated finds, nulls never match. Row count and order are unchanged and no lookup column is added. Empty outputColumn overwrites column; different key types are compared as text, and with unmatched keep a replace column of another type makes the result String.",
+      "docsUrl": "https://sigilweaver.app/loom/docs/user/tools/join/find-replace"
+    },
+    {
+      "type": "Formula",
+      "name": "Calculate",
+      "category": "compute",
+      "description": "Create or transform columns using Polars expressions.",
+      "blocking": false,
+      "sockets": [
+        {
+          "id": "input",
+          "direction": "input"
+        },
+        {
+          "id": "output",
+          "direction": "output"
+        }
+      ],
+      "defaultConfig": {
+        "operations": [],
+        "expression": "",
+        "column_name": ""
+      },
+      "fields": {
+        "operations": {
+          "description": "List of formula operations to apply",
+          "type": "array",
+          "items": {
+            "operationId": {
+              "description": "Structured operation id from the formula catalog (preferred). Studio generates expression and column_name from it.",
+              "type": "string"
+            },
+            "sourceColumn": {
+              "description": "Input column for a structured operation",
+              "type": "string"
+            },
+            "params": {
+              "description": "Parameters for a structured operation, keyed by the catalog parameter name",
+              "type": "object"
+            },
+            "columnName": {
+              "description": "Output column for a structured operation (generated when omitted)",
+              "type": "string"
+            },
+            "expression": {
+              "description": "Polars expression that produces the column value (raw mode)",
+              "type": "string"
+            },
+            "column_name": {
+              "description": "Name of the output column (raw mode; new or existing to overwrite)",
+              "type": "string"
+            }
+          },
+          "default": []
+        },
+        "expression": {
+          "description": "Single expression (legacy, prefer operations array)",
+          "type": "string",
+          "default": ""
+        },
+        "column_name": {
+          "description": "Single column name (legacy, prefer operations array)",
+          "type": "string",
+          "default": ""
+        }
+      },
+      "examples": [
+        {
+          "operations": [
+            {
+              "operationId": "divide",
+              "sourceColumn": "total",
+              "params": {
+                "mode": "column",
+                "operand": "qty"
+              },
+              "columnName": "unit_price"
+            }
+          ]
+        },
+        {
+          "operations": [
+            {
+              "column_name": "margin",
+              "expression": "(pl.col(\"revenue\") - pl.col(\"cost\")) / pl.col(\"revenue\")"
+            }
+          ]
+        }
+      ],
+      "notes": "Prefer structured operations (operationId from the catalog below); use a raw Polars expression only when no operation fits. Reusing an existing column name overwrites it.",
+      "docsUrl": "https://sigilweaver.app/loom/docs/user/tools/preparation/formula"
+    },
+    {
+      "type": "GenerateRows",
+      "name": "Generate Rows",
+      "category": "connect",
+      "description": "One column of evenly spaced numbers, dates or date-times from start to end, with no input socket and no file. The end is included when the steps land on it. At most 10,000,000 rows.",
+      "blocking": false,
+      "sockets": [
+        {
+          "id": "output",
+          "direction": "output"
+        }
+      ],
+      "defaultConfig": {
+        "kind": "number",
+        "start": 1,
+        "end": 10,
+        "step": 1,
+        "columnName": "Value"
+      },
+      "fields": {
+        "kind": {
+          "description": "number, date or datetime",
+          "type": "enum",
+          "enum": [
+            "number",
+            "date",
+            "datetime"
+          ],
+          "default": "number"
+        },
+        "start": {
+          "description": "First value. kind number: a JSON number (not quoted). kind date: \"YYYY-MM-DD\". kind datetime: \"YYYY-MM-DDTHH:MM\" or \"YYYY-MM-DDTHH:MM:SS\", no time zone",
+          "type": "number",
+          "default": 1,
+          "required": true
+        },
+        "end": {
+          "description": "Last value, written like start. Must be on or after start for dates; for numbers it is reached by the step sign",
+          "type": "number",
+          "default": 10,
+          "required": true
+        },
+        "step": {
+          "description": "kind number: a non-zero JSON number, negative to count down. kind date or datetime: text, one whole number from 1 to 99999 and a unit: d, w, mo, q or y, and for datetime also h, m or s (such as \"1d\", \"1mo\", \"15m\"); default \"1d\"",
+          "type": "number",
+          "default": 1
+        },
+        "columnName": {
+          "description": "Name of the column",
+          "type": "string",
+          "default": "Value"
+        }
+      },
+      "examples": [
+        {
+          "kind": "number",
+          "start": 1,
+          "end": 100,
+          "step": 1,
+          "columnName": "id"
+        },
+        {
+          "kind": "date",
+          "start": "2026-01-01",
+          "end": "2026-12-31",
+          "step": "1mo",
+          "columnName": "month"
+        },
+        {
+          "kind": "datetime",
+          "start": "2026-01-01T09:00",
+          "end": "2026-01-01T17:00",
+          "step": "15m"
+        }
+      ],
+      "notes": "One column of evenly spaced values; no input socket and no file. Numbers are JSON numbers (Int64 when start, end and step are whole, else Float64; a negative step counts down). Dates are \"YYYY-MM-DD\" and datetimes \"YYYY-MM-DDTHH:MM[:SS]\" (no time zone), with step one number and a unit: d, w, mo, q, y, and for datetime also h, m, s. The end is included when the steps land on it. At most 10,000,000 rows.",
+      "docsUrl": "https://sigilweaver.app/loom/docs/user/tools/input-output/generate-rows"
+    },
+    {
+      "type": "Input",
+      "name": "Read",
+      "category": "connect",
+      "description": "Load data from a file or database connection.",
+      "blocking": false,
+      "sockets": [
+        {
+          "id": "output",
+          "direction": "output"
+        }
+      ],
+      "defaultConfig": {},
+      "fields": {
+        "category": {
+          "description": "Source category",
+          "type": "enum",
+          "enum": [
+            "file",
+            "database"
+          ],
+          "required": true
+        },
+        "type": {
+          "description": "File format or database driver type",
+          "type": "enum",
+          "enum": [
+            "csv",
+            "parquet",
+            "excel",
+            "json",
+            "ipc",
+            "avro",
+            "ods",
+            "yxdb",
+            "qvd",
+            "postgresql",
+            "mysql",
+            "mssql",
+            "sqlite"
+          ]
+        },
+        "source": {
+          "description": "File path or database URI. Omit for a saved database connectionId.",
+          "type": "string"
+        },
+        "has_header": {
+          "description": "Whether the first row is a header (CSV/Excel)",
+          "type": "boolean",
+          "default": true
+        },
+        "separator": {
+          "description": "Column delimiter character (CSV only)",
+          "type": "string",
+          "default": ","
+        },
+        "sheet_name": {
+          "description": "Sheet name (Excel/ODS only; alternative to sheet_id)",
+          "type": "string"
+        },
+        "sheet_id": {
+          "description": "Sheet index (Excel/ODS only; alternative to sheet_name)",
+          "type": "number",
+          "default": 1
+        },
+        "owner": {
+          "description": "Owner of a saved database connection",
+          "type": "enum",
+          "enum": [
+            "client",
+            "hub",
+            "server"
+          ],
+          "default": "client"
+        },
+        "connectionId": {
+          "description": "Database connection ID (when category is \"database\")",
+          "type": "string"
+        },
+        "query": {
+          "description": "SQL query (when category is \"database\")",
+          "type": "string"
+        },
+        "table": {
+          "description": "Table name (when category is \"database\")",
+          "type": "string"
+        }
+      },
+      "examples": [
+        {
+          "category": "file",
+          "type": "csv",
+          "source": "/data/sales.csv"
+        },
+        {
+          "category": "database",
+          "type": "postgresql",
+          "connectionId": "conn-id-from-list_database_connections",
+          "query": "SELECT id, amount FROM orders"
+        }
+      ],
+      "notes": "Use exact paths from search_files.",
+      "docsUrl": "https://sigilweaver.app/loom/docs/user/tools/input-output/input"
+    },
+    {
+      "type": "Join",
+      "name": "Join",
+      "category": "combine",
+      "description": "Join two datasets on matching key columns. Has three outputs: left-only, matched, and right-only rows.",
+      "blocking": true,
+      "sockets": [
+        {
+          "id": "input-left",
+          "direction": "input",
+          "type": "L"
+        },
+        {
+          "id": "input-right",
+          "direction": "input",
+          "type": "R"
+        },
+        {
+          "id": "output-left",
+          "direction": "output",
+          "type": "L"
+        },
+        {
+          "id": "output-match",
+          "direction": "output",
+          "type": "J"
+        },
+        {
+          "id": "output-right",
+          "direction": "output",
+          "type": "R"
+        }
+      ],
+      "defaultConfig": {
+        "joinType": "inner",
+        "leftKeys": [],
+        "rightKeys": []
+      },
+      "fields": {
+        "joinType": {
+          "description": "Type of join",
+          "type": "enum",
+          "enum": [
+            "inner",
+            "left",
+            "right",
+            "outer",
+            "cross"
+          ],
+          "default": "inner",
+          "required": true
+        },
+        "leftKeys": {
+          "description": "Key columns from the left (L) input",
+          "type": "array",
+          "items": {
+            "description": "Column name",
+            "type": "string"
+          },
+          "default": [],
+          "required": true
+        },
+        "rightKeys": {
+          "description": "Key columns from the right (R) input",
+          "type": "array",
+          "items": {
+            "description": "Column name",
+            "type": "string"
+          },
+          "default": [],
+          "required": true
+        },
+        "rightSuffix": {
+          "description": "Suffix added to right-input columns whose names collide with left-input columns",
+          "type": "string",
+          "default": "_right"
+        }
+      },
+      "examples": [
+        {
+          "joinType": "inner",
+          "leftKeys": [
+            "customer_id"
+          ],
+          "rightKeys": [
+            "id"
+          ]
+        }
+      ],
+      "notes": "ALWAYS set leftKeys and rightKeys (same length); empty keys produce a cross join. Wire the inputs to input-left and input-right.",
+      "docsUrl": "https://sigilweaver.app/loom/docs/user/tools/join/join-tool"
+    },
+    {
+      "type": "JSONParse",
+      "name": "JSON Parse",
+      "category": "compute",
+      "description": "Pull fields out of a text column that holds one JSON object per row, into new columns placed right after it. Invalid JSON, a missing key, a JSON null or a value that does not fit the type gives null.",
+      "blocking": false,
+      "sockets": [
+        {
+          "id": "input",
+          "direction": "input"
+        },
+        {
+          "id": "output",
+          "direction": "output"
+        }
+      ],
+      "defaultConfig": {
+        "column": "",
+        "fields": [],
+        "keep_original": true
+      },
+      "fields": {
+        "column": {
+          "description": "The String column holding the JSON text",
+          "type": "string",
+          "required": true
+        },
+        "fields": {
+          "description": "The values to pull out, 1 to 200",
+          "type": "array",
+          "items": {
+            "path": {
+              "description": "Dotted path such as address.city or items.0.price: letters, digits, underscores and hyphens, digit-only parts are array indexes",
+              "type": "string",
+              "required": true
+            },
+            "name": {
+              "description": "New column name; empty means the path with dots replaced by underscores. Must not match an input column",
+              "type": "string",
+              "default": ""
+            },
+            "type": {
+              "description": "string, integer (Int64), float (Float64), boolean, or json (objects and arrays as JSON text)",
+              "type": "enum",
+              "enum": [
+                "string",
+                "integer",
+                "float",
+                "boolean",
+                "json"
+              ],
+              "default": "string"
+            }
+          },
+          "default": [],
+          "required": true
+        },
+        "keep_original": {
+          "description": "Keep the JSON column alongside the new ones",
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "examples": [
+        {
+          "column": "payload",
+          "fields": [
+            {
+              "path": "customer.id",
+              "name": "customer_id",
+              "type": "integer"
+            },
+            {
+              "path": "items.0.price",
+              "type": "float"
+            },
+            {
+              "path": "tags",
+              "type": "json"
+            }
+          ],
+          "keep_original": false
+        }
+      ],
+      "notes": "column must be a String column of JSON text. path is dotted (letters, digits, underscores, hyphens; digit-only parts are array indexes), never JSONPath syntax. name defaults to the path with dots as underscores and must not match an input column. Invalid JSON, missing keys and values that do not fit the type give null. New columns go right after the JSON column. fields[].type is string (default), integer, float, boolean or json.",
+      "docsUrl": "https://sigilweaver.app/loom/docs/user/tools/preparation/json-parse"
+    },
+    {
+      "type": "NearestJoin",
+      "name": "Nearest Join",
+      "category": "combine",
+      "description": "Match each left row to the right row whose key is nearest (by number, date, date-time or duration). Every left row is kept once, in input order; one output.",
+      "blocking": true,
+      "sockets": [
+        {
+          "id": "input-left",
+          "direction": "input",
+          "type": "L"
+        },
+        {
+          "id": "input-right",
+          "direction": "input",
+          "type": "R"
+        },
+        {
+          "id": "output",
+          "direction": "output"
+        }
+      ],
+      "defaultConfig": {
+        "leftOn": "",
+        "rightOn": "",
+        "byLeft": [],
+        "byRight": [],
+        "direction": "backward",
+        "tolerance": null,
+        "allowExactMatches": true,
+        "rightSuffix": "_right"
+      },
+      "fields": {
+        "leftOn": {
+          "description": "Ordered key column of the left (L) input: a number, date, date-time or duration",
+          "type": "string",
+          "default": "",
+          "required": true
+        },
+        "rightOn": {
+          "description": "Ordered key column of the right (R) input, the same kind as leftOn",
+          "type": "string",
+          "default": "",
+          "required": true
+        },
+        "byLeft": {
+          "description": "Optional left columns that must equal byRight (pairs, same length)",
+          "type": "array",
+          "items": {
+            "description": "Column name",
+            "type": "string"
+          },
+          "default": []
+        },
+        "byRight": {
+          "description": "Optional right columns that must equal byLeft (pairs, same length)",
+          "type": "array",
+          "items": {
+            "description": "Column name",
+            "type": "string"
+          },
+          "default": []
+        },
+        "direction": {
+          "description": "backward: last right key at or before the left key; forward: first at or after; nearest: closest either way",
+          "type": "enum",
+          "enum": [
+            "backward",
+            "forward",
+            "nearest"
+          ],
+          "default": "backward"
+        },
+        "tolerance": {
+          "description": "Optional largest distance: a number for number keys, or a duration such as \"30m\", \"2h\", \"1d\" or \"1h30m\" (units w, d, h, m, s, ms, us) for date, date-time and duration keys. null for none",
+          "type": "string",
+          "default": null
+        },
+        "allowExactMatches": {
+          "description": "Whether equal keys match",
+          "type": "boolean",
+          "default": true
+        },
+        "rightSuffix": {
+          "description": "Suffix added to right columns whose names clash with left columns",
+          "type": "string",
+          "default": "_right"
+        }
+      },
+      "examples": [
+        {
+          "leftOn": "trade_time",
+          "rightOn": "quote_time",
+          "byLeft": [
+            "ticker"
+          ],
+          "byRight": [
+            "ticker"
+          ],
+          "direction": "backward",
+          "tolerance": "5m"
+        },
+        {
+          "leftOn": "reading",
+          "rightOn": "threshold",
+          "direction": "nearest",
+          "tolerance": 0.5,
+          "allowExactMatches": true
+        }
+      ],
+      "notes": "Matches each left row to the nearest right row on an ordered key (number, date, date-time or duration, the same kind on both sides). Every left row is kept once, in input order; unmatched rows get nulls. byLeft/byRight are optional exact-match pairs. tolerance is a number for number keys or a duration such as \"30m\", \"2h\", \"1d\" for date and time keys. When right rows tie on the key, the first one wins. One output socket \"output\"; wire the inputs to input-left and input-right.",
+      "docsUrl": "https://sigilweaver.app/loom/docs/user/tools/join/nearest-join"
+    },
+    {
+      "type": "Output",
+      "name": "Write",
+      "category": "connect",
+      "description": "Write data to a file.",
+      "blocking": false,
+      "sockets": [
+        {
+          "id": "input",
+          "direction": "input"
+        }
+      ],
+      "defaultConfig": {},
+      "fields": {
+        "type": {
+          "description": "Output file format",
+          "type": "enum",
+          "enum": [
+            "csv",
+            "parquet",
+            "excel",
+            "json",
+            "ipc",
+            "avro",
+            "yxdb"
+          ]
+        },
+        "destination": {
+          "description": "Output file path",
+          "type": "string",
+          "required": true
+        },
+        "separator": {
+          "description": "Column delimiter (CSV only)",
+          "type": "string",
+          "default": ","
+        },
+        "include_header": {
+          "description": "Include header row (CSV only)",
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "examples": [
+        {
+          "type": "csv",
+          "destination": "/data/out/result.csv"
+        }
+      ],
+      "docsUrl": "https://sigilweaver.app/loom/docs/user/tools/input-output/output"
+    },
+    {
+      "type": "Pivot",
+      "name": "Pivot",
+      "category": "reshape",
+      "description": "Reshape data from long to wide format.",
+      "blocking": true,
+      "sockets": [
+        {
+          "id": "input",
+          "direction": "input"
+        },
+        {
+          "id": "output",
+          "direction": "output"
+        }
+      ],
+      "defaultConfig": {
+        "on": "",
+        "index": [],
+        "values": "",
+        "aggregateFunction": "first"
+      },
+      "fields": {
+        "on": {
+          "description": "Column whose unique values become new column headers",
+          "type": "string",
+          "required": true
+        },
+        "index": {
+          "description": "Columns to keep as row identifiers",
+          "type": "array",
+          "items": {
+            "description": "Column name",
+            "type": "string"
+          },
+          "required": true
+        },
+        "values": {
+          "description": "Column whose values fill the new columns",
+          "type": "string",
+          "required": true
+        },
+        "aggregateFunction": {
+          "description": "Aggregation function for conflicting values",
+          "type": "enum",
+          "enum": [
+            "first",
+            "last",
+            "sum",
+            "mean",
+            "median",
+            "min",
+            "max",
+            "len"
+          ],
+          "default": "first"
+        }
+      },
+      "examples": [
+        {
+          "index": [
+            "region"
+          ],
+          "on": "month",
+          "values": "sales",
+          "aggregateFunction": "sum"
+        }
+      ],
+      "docsUrl": "https://sigilweaver.app/loom/docs/user/tools/aggregate/pivot"
+    },
+    {
+      "type": "Sample",
+      "name": "Sample",
+      "category": "compute",
+      "description": "Take a sample of rows from the data.",
+      "blocking": false,
+      "sockets": [
+        {
+          "id": "input",
+          "direction": "input"
+        },
+        {
+          "id": "output",
+          "direction": "output"
+        }
+      ],
+      "defaultConfig": {
+        "mode": "FirstN",
+        "n": 100,
+        "percent": 10,
+        "offset": 0,
+        "seed": null
+      },
+      "fields": {
+        "mode": {
+          "description": "Sampling mode",
+          "type": "enum",
+          "enum": [
+            "FirstN",
+            "LastN",
+            "EveryN",
+            "Random",
+            "RandomPercent",
+            "FirstPercent"
+          ],
+          "default": "FirstN",
+          "required": true
+        },
+        "n": {
+          "description": "Number of rows (FirstN, LastN, Random) or interval (EveryN)",
+          "type": "number",
+          "default": 100
+        },
+        "percent": {
+          "description": "Percentage of rows (RandomPercent or FirstPercent)",
+          "type": "number",
+          "default": 10
+        },
+        "offset": {
+          "description": "Starting row offset (EveryN)",
+          "type": "number",
+          "default": 0
+        },
+        "seed": {
+          "description": "Random seed for reproducibility (Random/RandomPercent modes)",
+          "type": "number",
+          "default": null
+        }
+      },
+      "examples": [
+        {
+          "mode": "FirstN",
+          "n": 100
+        },
+        {
+          "mode": "RandomPercent",
+          "percent": 10,
+          "seed": 42
+        }
+      ],
+      "docsUrl": "https://sigilweaver.app/loom/docs/user/tools/preparation/sample"
+    },
+    {
+      "type": "Select",
+      "name": "Schema",
+      "category": "compute",
+      "description": "Select, reorder, rename, or change the type of columns.",
+      "blocking": false,
+      "sockets": [
+        {
+          "id": "input",
+          "direction": "input"
+        },
+        {
+          "id": "output",
+          "direction": "output"
+        }
+      ],
+      "defaultConfig": {
+        "columnConfigs": []
+      },
+      "fields": {
+        "columnConfigs": {
+          "description": "Column configuration array",
+          "type": "array",
+          "items": {
+            "name": {
+              "description": "Source column name",
+              "type": "string",
+              "required": true
+            },
+            "selected": {
+              "description": "Whether to include this column in output",
+              "type": "boolean",
+              "default": true
+            },
+            "rename": {
+              "description": "New name for the column (optional)",
+              "type": "string"
+            },
+            "targetType": {
+              "description": "Polars dtype to cast to (optional), e.g. \"Int64\", \"Float64\", \"String\", \"Date\"",
+              "type": "string"
+            },
+            "size": {
+              "description": "Size for sized types such as fixed-width strings (optional)",
+              "type": "number"
+            }
+          },
+          "default": []
+        }
+      },
+      "examples": [
+        {
+          "columnConfigs": [
+            {
+              "name": "id"
+            },
+            {
+              "name": "amt",
+              "rename": "amount",
+              "targetType": "Float64"
+            },
+            {
+              "name": "notes",
+              "selected": false
+            }
+          ]
+        }
+      ],
+      "notes": "Only listed columns with selected=true are kept, in list order. Omit columnConfigs to pass everything through.",
+      "docsUrl": "https://sigilweaver.app/loom/docs/user/tools/preparation/select"
+    },
+    {
+      "type": "Sort",
+      "name": "Sort",
+      "category": "compute",
+      "description": "Sort rows by one or more columns.",
+      "blocking": true,
+      "sockets": [
+        {
+          "id": "input",
+          "direction": "input"
+        },
+        {
+          "id": "output",
+          "direction": "output"
+        }
+      ],
+      "defaultConfig": {
+        "sortColumns": []
+      },
+      "fields": {
+        "sortColumns": {
+          "description": "Columns to sort by, in priority order",
+          "type": "array",
+          "items": {
+            "column": {
+              "description": "Column name",
+              "type": "string",
+              "required": true
+            },
+            "direction": {
+              "description": "Sort direction",
+              "type": "enum",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "required": true
+            },
+            "nullsFirst": {
+              "description": "Place null values before non-null values",
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "default": [],
+          "required": true
+        }
+      },
+      "examples": [
+        {
+          "sortColumns": [
+            {
+              "column": "created_at",
+              "direction": "desc"
+            },
+            {
+              "column": "id",
+              "direction": "asc",
+              "nullsFirst": false
+            }
+          ]
+        }
+      ],
+      "docsUrl": "https://sigilweaver.app/loom/docs/user/tools/preparation/sort"
+    },
+    {
+      "type": "SplitText",
+      "name": "Split Text",
+      "category": "compute",
+      "description": "Split one text column by a literal delimiter, into numbered columns (<column>_1 .. <column>_N) or into one row per piece.",
+      "blocking": false,
+      "sockets": [
+        {
+          "id": "input",
+          "direction": "input"
+        },
+        {
+          "id": "output",
+          "direction": "output"
+        }
+      ],
+      "defaultConfig": {
+        "column": "",
+        "mode": "columns",
+        "delimiter": ",",
+        "count": 2,
+        "extra": "drop",
+        "keep_original": true,
+        "trim": true,
+        "skip_empty": false
+      },
+      "fields": {
+        "column": {
+          "description": "The column to split (non-text columns are split as text)",
+          "type": "string",
+          "required": true
+        },
+        "mode": {
+          "description": "\"columns\" makes count new columns <column>_1.._N; \"rows\" makes one row per piece and keeps the column name",
+          "type": "enum",
+          "enum": [
+            "columns",
+            "rows"
+          ],
+          "default": "columns"
+        },
+        "delimiter": {
+          "description": "Literal text to split on (not a regex), for example \",\" or \" - \"",
+          "type": "string",
+          "default": ",",
+          "required": true
+        },
+        "count": {
+          "description": "Columns mode: number of new columns, 1 to 100. Missing pieces are null",
+          "type": "number",
+          "default": 2
+        },
+        "extra": {
+          "description": "Columns mode: pieces beyond count are dropped, or kept (unsplit) in the last column",
+          "type": "enum",
+          "enum": [
+            "drop",
+            "keep_in_last"
+          ],
+          "default": "drop"
+        },
+        "keep_original": {
+          "description": "Columns mode: keep the original column alongside the new ones",
+          "type": "boolean",
+          "default": true
+        },
+        "trim": {
+          "description": "Strip leading and trailing whitespace from each piece",
+          "type": "boolean",
+          "default": true
+        },
+        "skip_empty": {
+          "description": "Rows mode: drop empty pieces (a value with no pieces left stays one row with null)",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "examples": [
+        {
+          "column": "full_name",
+          "mode": "columns",
+          "delimiter": " ",
+          "count": 2,
+          "extra": "keep_in_last"
+        },
+        {
+          "column": "tags",
+          "mode": "rows",
+          "delimiter": ",",
+          "skip_empty": true
+        }
+      ],
+      "notes": "Delimiter is literal text, not a regex. Columns mode adds <column>_1 .. <column>_N (count 1-100) right after the column; these names must not already exist. Rows mode makes one row per piece and keeps the column name.",
+      "docsUrl": "https://sigilweaver.app/loom/docs/user/tools/preparation/split-text"
+    },
+    {
+      "type": "Summarize",
+      "name": "Aggregate",
+      "category": "reshape",
+      "description": "Group rows and compute aggregate statistics.",
+      "blocking": true,
+      "sockets": [
+        {
+          "id": "input",
+          "direction": "input"
+        },
+        {
+          "id": "output",
+          "direction": "output"
+        }
+      ],
+      "defaultConfig": {
+        "groupByColumns": [],
+        "aggregations": [
+          {
+            "column": "",
+            "operation": "Sum",
+            "outputName": ""
+          }
+        ],
+        "includeNulls": false
+      },
+      "fields": {
+        "groupByColumns": {
+          "description": "Columns to group by",
+          "type": "array",
+          "items": {
+            "description": "Column name",
+            "type": "string"
+          },
+          "default": []
+        },
+        "aggregations": {
+          "description": "Aggregation operations to compute per group",
+          "type": "array",
+          "items": {
+            "column": {
+              "description": "Column to aggregate",
+              "type": "string",
+              "required": true
+            },
+            "operation": {
+              "description": "Aggregation function",
+              "type": "enum",
+              "enum": [
+                "Sum",
+                "Mean",
+                "Min",
+                "Max",
+                "Count",
+                "CountDistinct",
+                "First",
+                "Last",
+                "Median",
+                "Std",
+                "Var",
+                "Concat"
+              ],
+              "required": true
+            },
+            "outputName": {
+              "description": "Name for the result column",
+              "type": "string",
+              "required": true
+            }
+          },
+          "required": true
+        },
+        "includeNulls": {
+          "description": "Whether to include null values in group-by columns",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "examples": [
+        {
+          "groupByColumns": [
+            "region"
+          ],
+          "aggregations": [
+            {
+              "column": "amount",
+              "operation": "Sum",
+              "outputName": "total_amount"
+            },
+            {
+              "column": "order_id",
+              "operation": "CountDistinct",
+              "outputName": "orders"
+            }
+          ]
+        }
+      ],
+      "notes": "Output has only the group-by columns and the aggregations.",
+      "docsUrl": "https://sigilweaver.app/loom/docs/user/tools/aggregate/summarize"
+    },
+    {
+      "type": "TextInput",
+      "name": "Text Input",
+      "category": "connect",
+      "description": "A small table typed into the workflow, with no file: a lookup list, test rows or a few parameters. It has no input socket. Every cell is text and is read as its column type; an empty cell is null. At most 100 columns, 1000 rows and 20000 cells.",
+      "blocking": false,
+      "sockets": [
+        {
+          "id": "output",
+          "direction": "output"
+        }
+      ],
+      "defaultConfig": {
+        "columns": [
+          {
+            "name": "Column1",
+            "type": "String"
+          }
+        ],
+        "rows": [
+          [
+            ""
+          ]
+        ]
+      },
+      "fields": {
+        "columns": {
+          "description": "The columns, in order. Names must be unique and not empty",
+          "type": "array",
+          "items": {
+            "name": {
+              "description": "Column name",
+              "type": "string",
+              "required": true
+            },
+            "type": {
+              "description": "Column type. Int64 takes whole numbers, Float64 decimals such as 1.5 or 1e3, Boolean true/false, yes/no or 1/0, Date YYYY-MM-DD",
+              "type": "enum",
+              "enum": [
+                "String",
+                "Int64",
+                "Float64",
+                "Boolean",
+                "Date"
+              ],
+              "required": true
+            }
+          },
+          "default": [
+            {
+              "name": "Column1",
+              "type": "String"
+            }
+          ],
+          "required": true
+        },
+        "rows": {
+          "description": "The rows: each a list of cell texts in column order. A row may be shorter than the columns (the rest are null) but not longer",
+          "type": "array",
+          "items": {
+            "description": "One row: a list of cell texts",
+            "type": "array",
+            "items": {
+              "description": "Cell text",
+              "type": "string"
+            }
+          },
+          "default": [
+            [
+              ""
+            ]
+          ]
+        }
+      },
+      "examples": [
+        {
+          "columns": [
+            {
+              "name": "region",
+              "type": "String"
+            },
+            {
+              "name": "target",
+              "type": "Float64"
+            },
+            {
+              "name": "start",
+              "type": "Date"
+            }
+          ],
+          "rows": [
+            [
+              "North",
+              "1200.5",
+              "2026-01-01"
+            ],
+            [
+              "South",
+              "980",
+              ""
+            ]
+          ]
+        }
+      ],
+      "notes": "A table typed into the workflow; no input socket and no file. Cells are text, read as the column type: String, Int64, Float64, Boolean (true/false, yes/no, 1/0) or Date (YYYY-MM-DD). An empty cell is null.",
+      "docsUrl": "https://sigilweaver.app/loom/docs/user/tools/input-output/text-input"
+    },
+    {
+      "type": "TopN",
+      "name": "Top N",
+      "category": "compute",
+      "description": "Keep the n rows with the highest (or lowest) values, for the whole table or per group. Output rows are sorted by the group columns, then best first.",
+      "blocking": true,
+      "sockets": [
+        {
+          "id": "input",
+          "direction": "input"
+        },
+        {
+          "id": "output",
+          "direction": "output"
+        }
+      ],
+      "defaultConfig": {
+        "n": 5,
+        "order_by": [],
+        "group_by": [],
+        "ties": "exact"
+      },
+      "fields": {
+        "n": {
+          "description": "Rows to keep per group, 1 or more",
+          "type": "number",
+          "default": 5
+        },
+        "order_by": {
+          "description": "What \"top\" means; at least one. descending: true keeps the highest values. Nulls always sort last, so a null is never top",
+          "type": "array",
+          "items": {
+            "column": {
+              "description": "Column name",
+              "type": "string",
+              "required": true
+            },
+            "descending": {
+              "description": "Largest first (true keeps the highest values)",
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "default": [],
+          "required": true
+        },
+        "group_by": {
+          "description": "Columns that form the groups; empty means the whole table. Must not repeat an order_by column",
+          "type": "array",
+          "items": {
+            "description": "Column name",
+            "type": "string"
+          },
+          "default": []
+        },
+        "ties": {
+          "description": "exact keeps exactly n rows per group (ties in input order); include also keeps every row tied with the nth row, so a group can return more than n",
+          "type": "enum",
+          "enum": [
+            "exact",
+            "include"
+          ],
+          "default": "exact"
+        }
+      },
+      "examples": [
+        {
+          "n": 3,
+          "order_by": [
+            {
+              "column": "amount",
+              "descending": true
+            }
+          ],
+          "group_by": [
+            "customer_id"
+          ],
+          "ties": "exact"
+        },
+        {
+          "n": 10,
+          "order_by": [
+            {
+              "column": "price",
+              "descending": false
+            },
+            {
+              "column": "name",
+              "descending": false
+            }
+          ]
+        }
+      ],
+      "notes": "Keeps the n best rows of each group (empty group_by: the whole table). Set descending: true on an order_by key for the highest values; descending defaults to false (lowest). Nulls are never top. ties: include also keeps rows tied with the nth row. Output is sorted by group_by then order_by. A column cannot be in both group_by and order_by.",
+      "docsUrl": "https://sigilweaver.app/loom/docs/user/tools/preparation/top-n"
+    },
+    {
+      "type": "Union",
+      "name": "Concatenate",
+      "category": "combine",
+      "description": "Combine multiple datasets vertically (stack rows). Accepts multiple inputs.",
+      "blocking": false,
+      "sockets": [
+        {
+          "id": "input",
+          "direction": "input",
+          "multiple": true
+        },
+        {
+          "id": "output",
+          "direction": "output"
+        }
+      ],
+      "defaultConfig": {
+        "mode": "ByName"
+      },
+      "fields": {
+        "mode": {
+          "description": "How to match columns across inputs",
+          "type": "enum",
+          "enum": [
+            "ByName",
+            "ByPosition"
+          ],
+          "default": "ByName",
+          "required": true
+        }
+      },
+      "examples": [
+        {
+          "mode": "ByName"
+        }
+      ],
+      "notes": "Connect every input to the single \"input\" socket.",
+      "docsUrl": "https://sigilweaver.app/loom/docs/user/tools/join/union"
+    },
+    {
+      "type": "Unique",
+      "name": "Unique",
+      "category": "compute",
+      "description": "Deduplicate rows. Has two outputs: unique rows and duplicate rows.",
+      "blocking": true,
+      "sockets": [
+        {
+          "id": "input",
+          "direction": "input"
+        },
+        {
+          "id": "output-unique",
+          "direction": "output",
+          "type": "U"
+        },
+        {
+          "id": "output-duplicate",
+          "direction": "output",
+          "type": "D"
+        }
+      ],
+      "defaultConfig": {
+        "columns": [],
+        "mode": "First"
+      },
+      "fields": {
+        "columns": {
+          "description": "Columns to check for uniqueness (empty = all columns)",
+          "type": "array",
+          "items": {
+            "description": "Column name",
+            "type": "string"
+          },
+          "default": []
+        },
+        "mode": {
+          "description": "Whether to keep the first occurrence or only strictly unique values",
+          "type": "enum",
+          "enum": [
+            "First",
+            "Strict"
+          ],
+          "default": "First"
+        }
+      },
+      "examples": [
+        {
+          "columns": [
+            "customer_id"
+          ],
+          "mode": "First"
+        }
+      ],
+      "notes": "Empty columns means all columns. Duplicates go to output-duplicate.",
+      "docsUrl": "https://sigilweaver.app/loom/docs/user/tools/preparation/unique"
+    },
+    {
+      "type": "Unpivot",
+      "name": "Unpivot",
+      "category": "reshape",
+      "description": "Reshape data from wide to long format.",
+      "blocking": false,
+      "sockets": [
+        {
+          "id": "input",
+          "direction": "input"
+        },
+        {
+          "id": "output",
+          "direction": "output"
+        }
+      ],
+      "defaultConfig": {
+        "on": [],
+        "index": [],
+        "variableName": "variable",
+        "valueName": "value"
+      },
+      "fields": {
+        "on": {
+          "description": "Columns to unpivot (their names become values in the variable column)",
+          "type": "array",
+          "items": {
+            "description": "Column name",
+            "type": "string"
+          },
+          "required": true
+        },
+        "index": {
+          "description": "Columns to keep as identifiers (not unpivoted)",
+          "type": "array",
+          "items": {
+            "description": "Column name",
+            "type": "string"
+          }
+        },
+        "variableName": {
+          "description": "Name of the new column containing original column names",
+          "type": "string",
+          "default": "variable"
+        },
+        "valueName": {
+          "description": "Name of the new column containing the values",
+          "type": "string",
+          "default": "value"
+        }
+      },
+      "examples": [
+        {
+          "index": [
+            "id"
+          ],
+          "on": [
+            "q1",
+            "q2",
+            "q3",
+            "q4"
+          ],
+          "variableName": "quarter",
+          "valueName": "sales"
+        }
+      ],
+      "docsUrl": "https://sigilweaver.app/loom/docs/user/tools/aggregate/unpivot"
+    },
+    {
+      "type": "Window",
+      "name": "Window",
+      "category": "compute",
+      "description": "Add columns computed over ordered rows of each group: running totals, row numbers, previous/next values, ranks and moving windows. Keeps every row in its input order.",
+      "blocking": true,
+      "sockets": [
+        {
+          "id": "input",
+          "direction": "input"
+        },
+        {
+          "id": "output",
+          "direction": "output"
+        }
+      ],
+      "defaultConfig": {
+        "group_by": [],
+        "order_by": [],
+        "operations": []
+      },
+      "fields": {
+        "group_by": {
+          "description": "Columns that form the groups; empty means the whole table is one group",
+          "type": "array",
+          "items": {
+            "description": "Column name",
+            "type": "string"
+          },
+          "default": []
+        },
+        "order_by": {
+          "description": "Row order inside each group; empty means the input order. Nulls sort last",
+          "type": "array",
+          "items": {
+            "column": {
+              "description": "Column name",
+              "type": "string",
+              "required": true
+            },
+            "descending": {
+              "description": "Sort this key from largest to smallest",
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "default": []
+        },
+        "operations": {
+          "description": "Calculations, one new column each",
+          "type": "array",
+          "items": {
+            "function": {
+              "description": "running_sum, running_mean and running_count go from the first row of the group to this one; row_number is 1..N; lag/lead take the value offset rows before/after (null past the group edge); rank ranks the column within the group; moving_average and moving_sum cover this row and the window_size - 1 rows before it",
+              "type": "enum",
+              "enum": [
+                "running_sum",
+                "running_mean",
+                "running_count",
+                "row_number",
+                "lag",
+                "lead",
+                "rank",
+                "moving_average",
+                "moving_sum"
+              ],
+              "required": true
+            },
+            "column": {
+              "description": "Input column (not used by row_number). running_sum, running_mean, moving_average and moving_sum need a number column",
+              "type": "string"
+            },
+            "output_name": {
+              "description": "Name of the new column; must not already exist",
+              "type": "string",
+              "required": true
+            },
+            "offset": {
+              "description": "lag/lead: how many rows back or ahead, 1 or more",
+              "type": "number",
+              "default": 1
+            },
+            "method": {
+              "description": "rank: how ties are ranked",
+              "type": "enum",
+              "enum": [
+                "ordinal",
+                "dense",
+                "min"
+              ],
+              "default": "min"
+            },
+            "descending": {
+              "description": "rank: rank the largest value first",
+              "type": "boolean",
+              "default": false
+            },
+            "window_size": {
+              "description": "moving_average/moving_sum: rows in the window, 1 or more",
+              "type": "number",
+              "default": 3
+            },
+            "min_periods": {
+              "description": "moving_average/moving_sum: values needed before a result is given, 1 to window_size (null means window_size)",
+              "type": "number"
+            }
+          },
+          "default": [],
+          "required": true
+        }
+      },
+      "examples": [
+        {
+          "group_by": [
+            "customer_id"
+          ],
+          "order_by": [
+            {
+              "column": "order_date",
+              "descending": false
+            }
+          ],
+          "operations": [
+            {
+              "function": "running_sum",
+              "column": "amount",
+              "output_name": "amount_to_date"
+            },
+            {
+              "function": "lag",
+              "column": "order_date",
+              "output_name": "previous_order",
+              "offset": 1
+            },
+            {
+              "function": "moving_average",
+              "column": "amount",
+              "output_name": "amount_avg_3",
+              "window_size": 3,
+              "min_periods": 1
+            }
+          ]
+        }
+      ],
+      "notes": "Keeps every row and column in the input order and adds one column per operation. Empty group_by is the whole table; empty order_by is the input order. column is not used by row_number. output_name must be new.",
+      "docsUrl": "https://sigilweaver.app/loom/docs/user/tools/preparation/window"
+    }
+  ]
+}

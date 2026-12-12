@@ -11,6 +11,8 @@ import { getServerUrl } from '@api/serverUrl';
 import { useAIStore, type AIProvider } from '@state/aiStore';
 import { testProviderConnection, fetchProviderModels, PROVIDER_MODELS, PROVIDER_LABELS } from '../../ai/providers';
 import { Checkbox } from '@components/ui/Checkbox';
+import AIModesSection from './AIModesSection';
+import ExternalAgentPanel from './ExternalAgentPanel';
 import { Loader2, CheckCircle, XCircle, RefreshCw, ChevronDown, ChevronRight } from 'lucide-react';
 
 const AISettingsPanel: React.FC = () => {
@@ -34,7 +36,6 @@ const AISettingsPanel: React.FC = () => {
     auditModel,
     auditApiKey,
     auditBaseUrl,
-    updateEnabled,
     updateProvider,
     updateModel,
     updateApiKey,
@@ -131,15 +132,8 @@ const AISettingsPanel: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      {/* Enable toggle */}
-      <div>
-        <Checkbox
-          checked={enabled}
-          onCheckedChange={(checked) => updateEnabled(checked === true)}
-          label="Enable AI features"
-          description="Connect to an LLM provider for AI-assisted workflow building and expression writing."
-        />
-      </div>
+      {/* The two independent AI switches and the four modes they give */}
+      <AIModesSection externalAgentDetails={<ExternalAgentPanel />} />
 
       {enabled && (
         <>

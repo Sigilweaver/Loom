@@ -235,7 +235,7 @@ describe('turn undo guards', () => {
     useWorkflowStore.getState().removeTool('f1');
     commitAgentTurn('msg-redo');
     expect(undoTurn('msg-redo')).toBe(true);
-    expect(turnUndoBlocker('msg-redo')).toContain('Undone');
+    expect(turnUndoBlocker('msg-redo')).toContain('Reverted');
     const snapshot = useHistoryStore.getState().redo()!;
     useWorkflowStore.getState().loadWorkflow(snapshot.tools, snapshot.wires, snapshot.meta);
     expect(turnUndoBlocker('msg-redo')).toBeNull();

@@ -28,10 +28,11 @@ const logger = createLogger('AI:Audit');
 export async function runAudit(
   userMessage: string,
   agentMessage: ChatMessage,
+  abortSignal?: AbortSignal,
 ): Promise<void> {
   const store = useAIStore.getState();
 
-  if (!store.useAudit) return;
+  if (!store.enabled || !store.useAudit || abortSignal?.aborted) return;
 
   const cfg = store.getAuditModelConfig();
   if (!cfg.model) {
@@ -114,7 +115,10 @@ ${wireSummary}`;
       system: systemPrompt,
       prompt: userPrompt,
       maxOutputTokens: 200,
+      ...(abortSignal ? { abortSignal } : {}),
     });
+
+    if (abortSignal?.aborted || !useAIStore.getState().enabled) return;
 
     const auditText = (result.text ?? '').trim();
 
@@ -148,6 +152,13 @@ ${wireSummary}`;
 
     logger.info('Audit complete:', auditText.slice(0, 80));
   } catch (err) {
+    if (
+      abortSignal?.aborted ||
+      !useAIStore.getState().enabled ||
+      (err instanceof Error && err.name === 'AbortError')
+    ) {
+      return;
+    }
     // Non-fatal for the turn, but the user enabled auditing and must know it
     // did not happen.
     logger.error('Audit failed:', err);

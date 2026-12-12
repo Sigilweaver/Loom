@@ -26,11 +26,14 @@ import { initHubClient, hasHubClient } from "./api/hub";
 import { triggerHubConnectionsRefresh } from "./hooks/useAllConnections";
 import { useValidationSync } from "./hooks/useValidationSync";
 import { useUnsavedChangesGuard } from "./hooks/useUnsavedChangesGuard";
+import { startExternalAgentBridge } from "./ai/externalAgentBridge";
 
 function App() {
   // Keep validation results current while they are shown
   useValidationSync();
   useUnsavedChangesGuard();
+  // Share the open workflow with outside agents while that switch is on
+  useEffect(() => startExternalAgentBridge(), []);
 
   const loadSettings = useSettingsStore(s => s.loadSettings);
   const loadConnections = useConnectionStore(s => s.loadConnections);
