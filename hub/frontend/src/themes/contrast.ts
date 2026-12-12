@@ -109,7 +109,10 @@ export function ensureContrast(color: string, backgrounds: string[], minimum: nu
   // Lighten on dark backgrounds, darken on light ones.
   const reference = backgrounds[0] ?? "#ffffff";
   const solidReference = parseColor(reference)[3] < 1 ? composite(reference, backdrop ?? "#ffffff") : reference;
-  const target = relativeLuminance(solidReference) < 0.5 ? "#ffffff" : "#000000";
+  const target =
+    contrastRatio("#ffffff", solidReference) >= contrastRatio("#000000", solidReference)
+      ? "#ffffff"
+      : "#000000";
   for (let step = 1; step <= 20; step++) {
     const candidate = mix(color, target, step / 20);
     if (passes(candidate)) return candidate;

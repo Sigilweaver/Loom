@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Clock } from "lucide-react";
 import type { ScheduleResponse, ServerResponse, WorkflowMetadata } from "@api";
 import { errorMessage, fieldError } from "@utils/errors";
+import { parseCronExpression } from "@utils/cronSchedule";
 import { DateTimePicker } from "@components/DateTimePicker";
 import { ScheduleBuilder } from "@components/ScheduleBuilder";
 import { CronPreview, browserTimeZone } from "@components/CronPreview";
@@ -80,8 +81,14 @@ export function ScheduleDialog({ schedule, workflows, servers, onClose, onSave }
   const set = <K extends keyof ScheduleFormData>(key: K, value: ScheduleFormData[K]) =>
     setForm((current) => ({ ...current, [key]: value }));
 
+  const cronCheck = parseCronExpression(form.cron_expression);
+
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
+    if (!cronCheck.ok) {
+      setFieldErrors({ cron_expression: cronCheck.error });
+      return;
+    }
     setSaving(true);
     setError(null);
     setFieldErrors({});
@@ -116,7 +123,12 @@ export function ScheduleDialog({ schedule, workflows, servers, onClose, onSave }
           <Button onClick={onClose} disabled={saving}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary" loading={saving} disabled={!form.workflow_id}>
+          <Button
+            type="submit"
+            variant="primary"
+            loading={saving}
+            disabled={!form.workflow_id || !cronCheck.ok}
+          >
             {schedule ? "Save changes" : "Create schedule"}
           </Button>
         </>

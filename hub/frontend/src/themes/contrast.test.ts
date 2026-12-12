@@ -30,5 +30,7 @@ describe("contrast helpers", () => {
     expect(ensureContrast("#000000", ["#ffffff"], 4.5)).toBe("#000000");
     const fixed = ensureContrast("#a78bfa", ["#ffffff"], 4.5);
     expect(contrastRatio(fixed, "#ffffff")).toBeGreaterThanOrEqual(4.5);
+    const onMidTone = ensureContrast("#aaaaaa", ["#999999"], 4.5);
+    expect(contrastRatio(onMidTone, "#999999")).toBeGreaterThanOrEqual(4.5);
   });
 });

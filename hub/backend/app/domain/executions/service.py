@@ -83,7 +83,7 @@ def _execution_sort_column(sort: str) -> Any:
     if sort == "status":
         return Execution.status
     if sort == "duration":
-        return Execution.completed_at - Execution.started_at
+        return Execution.duration_seconds
     return Execution.queued_at
 
 

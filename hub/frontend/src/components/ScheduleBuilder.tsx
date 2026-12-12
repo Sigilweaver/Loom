@@ -5,7 +5,7 @@
  * 9:00 AM"). Advanced users can open the raw cron expression and edit it.
  */
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import {
   FREQUENCIES,
@@ -53,6 +53,7 @@ export function ScheduleBuilder({ value, onChange }: ScheduleBuilderProps) {
   const [parts, setParts] = useState<ScheduleParts>(() => parseCron(value));
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [manualCron, setManualCron] = useState(value);
+  const errorId = useId();
 
   // Keep the raw field in step when the parent changes the value.
   useEffect(() => {
@@ -69,10 +70,8 @@ export function ScheduleBuilder({ value, onChange }: ScheduleBuilderProps) {
 
   const handleManualChange = (text: string) => {
     setManualCron(text);
-    // Only accept an expression that can be read, so the preview and the
-    // saved value always agree.
+    onChange(text);
     if (looksLikeCron(text) && describeCron(text).ok) {
-      onChange(text);
       setParts(parseCron(text));
     }
   };
@@ -81,9 +80,13 @@ export function ScheduleBuilder({ value, onChange }: ScheduleBuilderProps) {
   const manualError = manualCheck.ok ? null : manualCheck.error;
 
   // Describe what will actually be saved: the raw expression when it can be
-  // read, which also covers expressions the simple controls cannot show.
+  // read, or a prompt when the current expression is invalid.
   const described = describeCron(value);
-  const summary = described.ok ? described.text : describeSchedule(parts);
+  const summary = described.ok
+    ? described.text
+    : showAdvanced
+      ? "Enter a valid 5-field cron expression."
+      : describeSchedule(parts);
 
   const hourSelect = (
     <Select
@@ -213,10 +216,10 @@ export function ScheduleBuilder({ value, onChange }: ScheduleBuilderProps) {
               placeholder="* * * * *"
               className="font-mono"
               aria-invalid={manualError ? true : undefined}
-              aria-describedby={manualError ? "cron-expression-error" : undefined}
+              aria-describedby={manualError ? errorId : undefined}
             />
             {manualError && (
-              <p id="cron-expression-error" className="mt-1 text-xs text-danger-ink">
+              <p id={errorId} className="mt-1 text-xs text-danger-ink">
                 {manualError}
               </p>
             )}

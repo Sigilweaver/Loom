@@ -98,7 +98,7 @@ export function DurationTrend({ series, className }: DurationTrendProps) {
     <figure className={className}>
       <svg
         viewBox={`-2 0 ${width + 4} ${height}`}
-        className="h-12 w-full text-brand-600"
+        className="h-12 w-full text-focus"
         role="img"
         aria-labelledby={titleId}
         preserveAspectRatio="none"

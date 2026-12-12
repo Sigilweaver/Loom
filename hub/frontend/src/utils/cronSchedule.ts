@@ -96,7 +96,9 @@ function parseField(text: string, spec: FieldSpec): { values: number[]; any: boo
       if (stepText === undefined) any = true;
       else step = itemStep;
     } else if (base.includes("-")) {
-      const [first, last] = base.split("-", 2) as [string, string];
+      const bounds = base.split("-");
+      if (bounds.length !== 2) throw new Error(`Invalid range "${base}" in the ${spec.label} field`);
+      const [first, last] = bounds as [string, string];
       start = parseValue(first, spec);
       end = parseValue(last, spec);
       // "fri-sun" reads as Friday through Sunday.
@@ -143,8 +145,8 @@ export function parseCronExpression(expression: string): CronParseResult {
           month: month.any,
           weekday: weekday.any || weekday.values.length === 7,
         },
-        everyMinutes: parts[0]?.startsWith("*/") ? minute.step : null,
-        everyHours: parts[1]?.startsWith("*/") ? hour.step : null,
+        everyMinutes: !parts[0]?.includes(",") && parts[0]?.startsWith("*/") ? minute.step : null,
+        everyHours: !parts[1]?.includes(",") && parts[1]?.startsWith("*/") ? hour.step : null,
       },
     };
   } catch (error) {

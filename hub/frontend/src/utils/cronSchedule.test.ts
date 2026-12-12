@@ -41,7 +41,7 @@ describe("parseCronExpression", () => {
   });
 
   it("rejects malformed expressions with a reason", () => {
-    for (const bad of ["", "* * * *", "60 * * * *", "* 24 * * *", "* * 0 * *", "* * * 13 *", "5-1 * * * *", "*/0 * * * *", "x * * * *", "1,,2 * * * *"]) {
+    for (const bad of ["", "* * * *", "60 * * * *", "* 24 * * *", "* * 0 * *", "* * * 13 *", "5-1 * * * *", "*/0 * * * *", "x * * * *", "1,,2 * * * *", "0 0 * * 1-2-3"]) {
       const result = parseCronExpression(bad);
       expect(result.ok, bad).toBe(false);
     }
@@ -69,6 +69,11 @@ describe("describeCron", () => {
     ["*/10 9-17 * * 1-5", "Every 10 minutes during the 9 AM through 5 PM hours on weekdays"],
   ])("%s -> %s", (expression, expected) => {
     expect(text(expression)).toBe(expected);
+  });
+
+  it("does not flatten compound step lists into simple step phrases", () => {
+    expect(text("*/15,5 * * * *")).not.toBe("Every 15 minutes");
+    expect(text("0 */6,3 * * *")).not.toBe("Every 6 hours, on the hour");
   });
 });
 

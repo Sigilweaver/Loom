@@ -11,12 +11,18 @@ from tests.db_helpers import make_execution, make_server, make_workflow
 BASE = datetime(2026, 3, 2, 12, 0, tzinfo=UTC)
 
 
-async def _set_times(execution: Execution, started: datetime, completed: datetime) -> None:
+async def _set_times(
+    execution: Execution,
+    started: datetime,
+    completed: datetime,
+    duration_seconds: float | None = None,
+) -> None:
     async with TestSessionLocal() as db:
         row = await db.get(Execution, execution.id)
         assert row is not None
         row.started_at = started
         row.completed_at = completed
+        row.duration_seconds = duration_seconds
         await db.commit()
 
 
@@ -41,9 +47,13 @@ async def _seed() -> dict[str, Execution]:
             queued_at=BASE,
         ),
     }
-    await _set_times(rows["old"], BASE - timedelta(days=3), BASE - timedelta(days=3, seconds=-90))
-    await _set_times(rows["mid"], BASE - timedelta(days=1), BASE - timedelta(days=1, seconds=-5))
-    await _set_times(rows["new"], BASE, BASE + timedelta(seconds=30))
+    await _set_times(
+        rows["old"], BASE - timedelta(days=3), BASE - timedelta(days=3, seconds=-90), 90.0
+    )
+    await _set_times(
+        rows["mid"], BASE - timedelta(days=1), BASE - timedelta(days=1, seconds=-5), None
+    )
+    await _set_times(rows["new"], BASE, BASE + timedelta(seconds=30), 30.0)
     return rows
 
 
@@ -95,6 +105,9 @@ async def test_sort_by_duration_and_name(setup_database, auditor_headers):
 
     longest_first = await _list(auditor_headers, sort="duration", order="desc")
     assert _ids(longest_first) == [str(rows["old"].id), str(rows["new"].id), str(rows["mid"].id)]
+
+    shortest_first = await _list(auditor_headers, sort="duration", order="asc")
+    assert _ids(shortest_first) == [str(rows["new"].id), str(rows["old"].id), str(rows["mid"].id)]
 
     by_name = await _list(auditor_headers, sort="workflow_name", order="asc")
     assert _ids(by_name) == [str(rows["new"].id), str(rows["old"].id), str(rows["mid"].id)]
