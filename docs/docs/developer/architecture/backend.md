@@ -36,7 +36,7 @@ server/app/
 |   |   |-- registry.py      ToolRegistry and @register_tool
 |   |   |-- register.py      Imports every tool so the decorators run
 |   |   |-- sockets.py       Socket ID constants (mirrored in Studio)
-|   |   |-- implementations/ One file per tool (13 tools)
+|   |   |-- implementations/ One file per tool
 |   |   |-- loaders/         Execution-time readers for each format
 |   |   |-- expr_builder.py  Shared Polars expression builders
 |   |   `-- columns.py

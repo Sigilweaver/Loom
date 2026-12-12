@@ -6,7 +6,7 @@ sidebar_label: Overview
 
 # Tools Reference
 
-Loom has 16 tools. Each page lists the tool's sockets, options and examples.
+Loom has 23 tools. Each page lists the tool's sockets, options and examples.
 
 Studio's palette shows a short name for each tool. The name in parentheses is the tool's **type name**, which you will see in workflow files, exported code, the AI assistant and the API.
 
