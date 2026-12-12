@@ -22,6 +22,8 @@ export function generateComment(toolType: string, config: ToolConfig): string {
       return generateOutputComment(config);
     case "TextInput":
       return generateTextInputComment(config);
+    case "GenerateRows":
+      return generateGenerateRowsComment(config);
     case "Filter":
       return generateFilterComment(config);
     case "Select":
@@ -169,6 +171,19 @@ function generateTextInputComment(config: ToolConfig): string {
   if (columns === 0) return "";
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
   return `${plural(rows, "row")}, ${plural(columns, "column")}`;
+}
+
+function generateGenerateRowsComment(config: ToolConfig): string {
+  const kind = config.kind ?? "number";
+  const isNumber = kind === "number";
+  const start = config.start === undefined ? (isNumber ? 1 : "") : config.start;
+  const end = config.end === undefined ? (isNumber ? 10 : "") : config.end;
+  const step = config.step === undefined ? (isNumber ? 1 : "1d") : config.step;
+  const shown = (v: unknown) => (typeof v === "number" || typeof v === "string" ? String(v) : "");
+  if (shown(start) === "" || shown(end) === "") return "";
+  const range = `${shown(start)} to ${shown(end)}`;
+  const isDefaultStep = isNumber ? step === 1 : step === "1d";
+  return isDefaultStep || shown(step) === "" ? range : `${range} every ${shown(step)}`;
 }
 
 function generateSortComment(config: ToolConfig): string {

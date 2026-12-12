@@ -77,6 +77,7 @@ def test_registry_bug_surfaces_as_500(monkeypatch: pytest.MonkeyPatch) -> None:
         ("Bin", "column"),
         ("Cleanse", "columns"),
         ("TextInput", "rows"),
+        ("GenerateRows", "kind"),
         ("Input", "type"),
         ("Output", "type"),
     ],

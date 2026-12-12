@@ -48,6 +48,16 @@ export const TOOL_CONFIG_EXAMPLES: ToolConfigExample[] = [
     notes: 'A table typed into the workflow; no input socket and no file. Cells are text, read as the column type: String, Int64, Float64, Boolean (true/false, yes/no, 1/0) or Date (YYYY-MM-DD). An empty cell is null.',
   },
   {
+    type: 'GenerateRows',
+    examples: [
+      { kind: 'number', start: 1, end: 100, step: 1, columnName: 'id' },
+      { kind: 'date', start: '2026-01-01', end: '2026-12-31', step: '1mo', columnName: 'month' },
+      { kind: 'datetime', start: '2026-01-01T09:00', end: '2026-01-01T17:00', step: '15m' },
+    ],
+    notes: 'One column of evenly spaced values; no input socket and no file. Numbers are JSON numbers (Int64 when start, end and step are whole, else Float64; a negative step counts down). Dates are "YYYY-MM-DD" and datetimes "YYYY-MM-DDTHH:MM[:SS]" (no time zone), with step one number and a unit: d, w, mo, q, y, and for datetime also h, m, s. The end is included when the steps land on it. At most 10,000,000 rows.',
+    listEnums: ['kind'],
+  },
+  {
     type: 'Filter',
     examples: [
       { conditions: [{ column: 'age', operator: 'gte', value: '18' }], combinator: 'and' },

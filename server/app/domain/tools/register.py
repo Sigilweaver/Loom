@@ -7,6 +7,7 @@ from app.domain.tools.implementations import (
     FilterTool,
     FindReplaceTool,
     FormulaTool,
+    GenerateRowsTool,
     InputTool,
     JoinTool,
     OutputTool,
@@ -48,4 +49,5 @@ __all__ = [
     "TopNTool",
     "FindReplaceTool",
     "BinTool",
+    "GenerateRowsTool",
 ]

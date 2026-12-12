@@ -50,7 +50,7 @@ describe('validateWorkflow', () => {
     expect(noWriter.some((i) => i.severity === 'error' && /Write tool/.test(i.message))).toBe(true);
 
     const noReader = validateWorkflow([makeTool('f', 'Filter'), writer()], [wire('f', 'out')]);
-    expect(noReader.some((i) => i.severity === 'warning' && /Read or Text Input tool/.test(i.message))).toBe(true);
+    expect(noReader.some((i) => i.severity === 'warning' && /Read, Text Input or Generate Rows tool/.test(i.message))).toBe(true);
   });
 
   it('accepts a Text Input tool as the data source and checks its table', () => {
@@ -62,6 +62,57 @@ describe('validateWorkflow', () => {
     expect(messages(bad)).toEqual([
       "Row 1, column 'n': 'x' is not a whole number. 1 more problem in this table.",
     ]);
+  });
+
+  describe('Generate Rows', () => {
+    const gen = (config: ToolConfig) => makeTool('g', 'GenerateRows', config, [output]);
+    const check = (config: ToolConfig) =>
+      messages(forTool(validateWorkflow([gen(config), writer()], [wire('g', 'out')]), 'g'));
+
+    it('is a data source, and its defaults are valid', () => {
+      expect(validateWorkflow([gen({ ...TOOL_DEFAULT_CONFIGS.GenerateRows }), writer()], [wire('g', 'out')])).toEqual([]);
+      expect(check({})).toEqual([]);
+    });
+
+    it('accepts dates and times', () => {
+      expect(check({ kind: 'date', start: '2024-01-31', end: '2024-12-31', step: '1mo' })).toEqual([]);
+      expect(check({ kind: 'datetime', start: '2024-01-01T09:00', end: '2024-01-01T17:00:30', step: '15m' })).toEqual([]);
+    });
+
+    it.each([
+      [{ step: 0 }, 'Step cannot be 0.'],
+      [{ start: 10, end: 1 }, 'Step is positive but End is less than Start, so the sequence never reaches End. Use a negative step to count down.'],
+      [{ start: 1, end: 10, step: -1 }, 'Step is negative but End is greater than Start, so the sequence never reaches End. Use a positive step to count up.'],
+      [{ start: '1' }, 'Start must be a number, such as 1 or 0.5.'],
+      [{ end: null }, 'End must be a number, such as 1 or 0.5.'],
+      [{ columnName: '' }, 'Enter a name for the new column.'],
+      [{ kind: 'time' }, "Kind 'time' is not known. Use one of: number, date, datetime."],
+      [
+        { start: 1, end: 10_000_001 },
+        'This would make 10,000,001 rows, more than the limit of 10,000,000. Use a larger step or a shorter range.',
+      ],
+      [{ kind: 'date', start: '2024-1-1', end: '2024-02-01' }, 'Start must be a date written as YYYY-MM-DD, such as 2026-01-31.'],
+      [{ kind: 'date', start: '2024-01-01', end: '2023-02-29' }, "End '2023-02-29' is not a real date."],
+      [{ kind: 'date', start: '2024-02-01', end: '2024-01-01' }, 'End is before Start. Dates and times count up only, so swap them.'],
+      [
+        { kind: 'date', start: '2024-01-01', end: '2024-02-01', step: '1h' },
+        'Step must be a whole number from 1 to 99999 followed by one of the units d, w, mo, q, y, such as 1d, 1w, 1mo, 1q or 1y.',
+      ],
+      [
+        { kind: 'datetime', start: '2024-01-01T00:00', end: '2024-01-02T00:00', step: '1ms' },
+        'Step must be a whole number from 1 to 99999 followed by one of the units d, w, mo, q, y, h, m, s, such as 1d, 1w, 1mo, 1h, 15m or 30s.',
+      ],
+      [
+        { kind: 'datetime', start: '2024-01-01', end: '2024-01-02T00:00' },
+        'Start must be a date and time written as YYYY-MM-DDTHH:MM or YYYY-MM-DDTHH:MM:SS, such as 2026-01-31T09:30.',
+      ],
+      [
+        { kind: 'datetime', start: '2000-01-01T00:00', end: '2001-01-01T00:00', step: '1s' },
+        'This would make 31,622,401 rows, more than the limit of 10,000,000. Use a larger step or a shorter range.',
+      ],
+    ])('refuses %j', (config, message) => {
+      expect(check(config as ToolConfig)).toEqual([message]);
+    });
   });
 
   it('flags unconnected required inputs', () => {

@@ -30,6 +30,7 @@ import { WindowConfiguration } from "@components/config/prepare/WindowConfigurat
 import { CleanseConfiguration } from "@components/config/prepare/CleanseConfiguration";
 // Tool configuration components - Connect
 import { TextInputConfiguration } from "@components/config/inout/TextInputConfiguration";
+import { GenerateRowsConfiguration } from "@components/config/inout/GenerateRowsConfiguration";
 // Tool configuration components - Join
 import { UnionConfiguration } from "@components/config/join/UnionConfiguration";
 import { JoinConfiguration } from "@components/config/join/JoinConfiguration";
@@ -90,6 +91,10 @@ export const TOOL_CONFIG_REGISTRY: Record<string, ToolConfigEntry> = {
   // Connect Tools (Read and Write have their own panel)
   TextInput: {
     component: TextInputConfiguration,
+    needsWorkflowContext: false,
+  },
+  GenerateRows: {
+    component: GenerateRowsConfiguration,
     needsWorkflowContext: false,
   },
 

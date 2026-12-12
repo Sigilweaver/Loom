@@ -24,6 +24,13 @@ export const TOOL_DEFAULT_CONFIGS = {
     columns: [{ name: "Column1", type: "String" }],
     rows: rowsValue([[""]]),
   },
+  GenerateRows: {
+    kind: "number",
+    start: 1,
+    end: 10,
+    step: 1,
+    columnName: "Value",
+  },
   Filter: {
     expression: "",
     mode: "Basic",

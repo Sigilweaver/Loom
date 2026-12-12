@@ -243,6 +243,7 @@ The `.swwf` workflow format includes these engine-related fields:
 | **Input** (Read) | Load data from files or databases | `output` |
 | **Output** (Write) | Export data to files | `input`  |
 | **TextInput** (Text Input) | A small typed table stored in the workflow | `output` |
+| **GenerateRows** (Generate Rows) | One column of evenly spaced numbers, dates or date-times | `output` |
 
 ### Compute
 
@@ -540,6 +541,20 @@ Cleans the chosen columns in place: the output has the input's columns, in the s
 ```
 
 No input socket. `columns` lists the columns in order; each `type` is `String`, `Int64`, `Float64`, `Boolean` or `Date`. `rows` lists the rows, each a list of cell texts in column order. An empty cell is null; a row shorter than the columns is padded with nulls, and a longer one is an error. `String` cells are kept as typed. The other types ignore surrounding spaces: `Int64` takes ASCII whole numbers in the int64 range, `Float64` decimal or scientific notation (not `nan` or `inf`), `Boolean` `true`/`false`, `yes`/`no` or `1`/`0` in any case, and `Date` a real date as `YYYY-MM-DD`. Numbers and booleans in the JSON are read as their text. Column names must be unique and not empty. Limits: 100 columns, 1000 rows, 20,000 cells, 1000 characters a cell and 200 a name. A cell that does not fit is an error naming its row and column, from `validate_config`, `get_output_schema` and `execute`. Defaults: one `String` column named `Column1` and one empty row. The output schema, row count included, comes from the config alone. Exported code builds a `pl.LazyFrame` with the same schema and parses `Date` columns with `str.to_date("%Y-%m-%d")`.
+
+### GenerateRows
+
+```json
+{
+  "kind": "date",
+  "start": "2024-01-31",
+  "end": "2024-12-31",
+  "step": "1mo",
+  "columnName": "month"
+}
+```
+
+No input socket. `kind` is `number` (default), `date` or `datetime`. For `number`, `start`, `end` and `step` are JSON numbers (defaults 1, 10 and 1; booleans and numeric text are errors); `step` cannot be 0 and its sign must reach `end` unless `start` equals `end`. The column is `Int64` when all three are whole numbers (each within ±(2^53 - 1)), otherwise `Float64`; value `i` is `start + i * step` over `pl.int_range`, and when a float sequence lands on `end` (the step count is whole to a relative 1e-9) the last value is exactly `end`. For `date`, `start` and `end` are `YYYY-MM-DD`; for `datetime`, `YYYY-MM-DDTHH:MM` or `YYYY-MM-DDTHH:MM:SS`, naive (no time zone), giving `Datetime("us")`. `end` must not be before `start`. `step` (default `1d`) must match `[1-9][0-9]{0,4}` followed by one unit: `d`, `w`, `mo`, `q` or `y`, and for `datetime` also `h`, `m` or `s`; any other text is an error and is never passed to Polars. Values come from `pl.date_range` or `pl.datetime_range` with `closed="both"`; a month step adds whole months to `start` and clamps the day to the month's last day. `columnName` (default `Value`) must not be blank and has at most 200 characters. The row count is worked out from the config with integer arithmetic before anything is built, and more than 10,000,000 rows is an error naming the count, from `validate_config`, `get_output_schema` and `execute`. The output schema, row count included, comes from the config alone. Not blocking, not cached.
 
 ---
 

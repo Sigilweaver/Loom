@@ -257,6 +257,74 @@
       "title": "FormulaToolConfig",
       "type": "object"
     },
+    "GenerateRows": {
+      "additionalProperties": true,
+      "description": "Typed config for Generate Rows. Defaults match Studio's defaultConfig.",
+      "properties": {
+        "columnName": {
+          "default": "Value",
+          "title": "Columnname",
+          "type": "string"
+        },
+        "end": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 10,
+          "title": "End"
+        },
+        "kind": {
+          "default": "number",
+          "enum": [
+            "number",
+            "date",
+            "datetime"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "start": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 1,
+          "title": "Start"
+        },
+        "step": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 1,
+          "title": "Step"
+        }
+      },
+      "title": "GenerateRowsToolConfig",
+      "type": "object"
+    },
     "Input": {
       "additionalProperties": true,
       "description": "Typed config for Input.\n\nInput configs are polymorphic across data-source loaders (CSV,\nParquet, Excel, databases, etc.) so extra fields are allowed and\nonly the dispatch fields are typed here.",
@@ -1044,6 +1112,7 @@
     ],
     "FindReplace": [],
     "Formula": [],
+    "GenerateRows": [],
     "Input": [],
     "Join": [],
     "Output": [],
@@ -1176,6 +1245,7 @@
     "Filter": false,
     "FindReplace": false,
     "Formula": false,
+    "GenerateRows": false,
     "Input": true,
     "Join": false,
     "Output": true,
@@ -1198,6 +1268,7 @@
     "Filter",
     "FindReplace",
     "Formula",
+    "GenerateRows",
     "Input",
     "Join",
     "Output",

@@ -160,6 +160,44 @@ const TEXT_INPUT_SCHEMA: ToolConfigSchema = {
   },
 };
 
+const GENERATE_ROWS_SCHEMA: ToolConfigSchema = {
+  type: 'GenerateRows',
+  description:
+    'One column of evenly spaced numbers, dates or date-times from start to end, with no input socket and no file. The end is included when the steps land on it. At most 10,000,000 rows.',
+  fields: {
+    kind: {
+      description: 'number, date or datetime',
+      type: 'enum',
+      enum: ['number', 'date', 'datetime'] as const,
+      default: 'number',
+    },
+    start: {
+      description:
+        'First value. kind number: a JSON number (not quoted). kind date: "YYYY-MM-DD". kind datetime: "YYYY-MM-DDTHH:MM" or "YYYY-MM-DDTHH:MM:SS", no time zone',
+      type: 'number',
+      default: 1,
+      required: true,
+    },
+    end: {
+      description: 'Last value, written like start. Must be on or after start for dates; for numbers it is reached by the step sign',
+      type: 'number',
+      default: 10,
+      required: true,
+    },
+    step: {
+      description:
+        'kind number: a non-zero JSON number, negative to count down. kind date or datetime: text, one whole number from 1 to 99999 and a unit: d, w, mo, q or y, and for datetime also h, m or s (such as "1d", "1mo", "15m"); default "1d"',
+      type: 'number',
+      default: 1,
+    },
+    columnName: {
+      description: 'Name of the column',
+      type: 'string',
+      default: 'Value',
+    },
+  },
+};
+
 const FILTER_SCHEMA: ToolConfigSchema = {
   type: 'Filter',
   description: 'Filter rows based on conditions. Has two outputs: matching rows (True) and non-matching rows (False).',
@@ -754,6 +792,7 @@ const SCHEMAS: ToolConfigSchema[] = [
   INPUT_SCHEMA,
   OUTPUT_SCHEMA,
   TEXT_INPUT_SCHEMA,
+  GENERATE_ROWS_SCHEMA,
   FILTER_SCHEMA,
   SELECT_SCHEMA,
   SORT_SCHEMA,

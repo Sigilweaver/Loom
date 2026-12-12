@@ -273,6 +273,7 @@ class InputTool(BaseTool):
 | Bin | Conditional | Conditional | Blocking for `equalWidth` and `quantile` (the range or quantiles need every value); streaming for `breaks` |
 | Cleanse | `False` | `False` | Streaming-compatible |
 | TextInput | `False` | `False` | The table is built from the config, already in memory |
+| GenerateRows | `False` | `False` | The values are built from the config by range expressions |
 
 ## Executor Integration
 

@@ -2044,3 +2044,120 @@ class BinOperation:
             )
         lines.append(f"{output_var} = {input_var}.with_columns((_bin{over} + 1).alias({out}))")
         return lines
+
+
+GenerateRowsKind = Literal["number", "date", "datetime"]
+GENERATE_ROWS_KINDS: tuple[str, ...] = get_args(GenerateRowsKind)
+
+
+@dataclass
+class GenerateRowsOperation:
+    """One column of evenly spaced values, built from range expressions.
+
+    The values are checked and the row count is worked out by the Generate
+    Rows tool before this operation is made, so it never builds more rows
+    than the tool allows.
+
+    Numbers: ``count`` values ``start + i * step`` for ``i`` from 0, over an
+    integer range, so floats do not drift by repeated addition. With
+    ``integer`` they are Int64, otherwise Float64. ``last`` (floats only) is
+    the end value, used for the last row when the sequence lands on the end
+    so that row is exactly the end rather than ``start + i * step`` rounded.
+    The integer range is made once, as the column, and the values are worked
+    out from it in a second step (a range used twice in one expression fails
+    in a streaming sink).
+
+    Dates and datetimes: ``pl.date_range`` or ``pl.datetime_range`` (time
+    unit ``us``, no time zone) from ``start`` to ``end``, both included, every
+    ``interval`` (Polars duration text, already checked against an allowlist).
+    """
+
+    kind: GenerateRowsKind
+    column: str
+    count: int = 0
+    start: Any = None
+    end: Any = None
+    step: int | float = 1
+    integer: bool = True
+    last: float | None = None
+    interval: str = "1d"
+
+    def _value_expr(self) -> pl.Expr:
+        """Numbers: the value worked out from the index in the column."""
+        index = pl.col(self.column)
+        if self.integer:
+            result: pl.Expr = index * int(self.step) + int(self.start)
+            return result
+        value = pl.lit(float(self.start), dtype=pl.Float64) + index.cast(pl.Float64) * float(
+            self.step
+        )
+        if self.last is None:
+            return value
+        return (
+            pl.when(index == self.count - 1)
+            .then(pl.lit(self.last, dtype=pl.Float64))
+            .otherwise(value)
+        )
+
+    def execute(self) -> pl.LazyFrame:
+        """The generated rows as a LazyFrame (nothing is built until collected)."""
+        if self.kind == "number":
+            index = pl.int_range(0, self.count, dtype=pl.Int64).alias(self.column)
+            return pl.LazyFrame().select(index).select(self._value_expr().alias(self.column))
+        if self.kind == "date":
+            expr = pl.date_range(self.start, self.end, self.interval, closed="both")
+        else:
+            expr = pl.datetime_range(
+                self.start, self.end, self.interval, closed="both", time_unit="us"
+            )
+        return pl.LazyFrame().select(expr.alias(self.column))
+
+    def _value_code(self) -> str:
+        index = f"pl.col({_q(self.column)})"
+        if self.integer:
+            return f"{index} * {self.step!r} + {self.start!r}"
+        value = (
+            f"pl.lit({float(self.start)!r}, dtype=pl.Float64) + "
+            f"{index}.cast(pl.Float64) * {float(self.step)!r}"
+        )
+        if self.last is None:
+            return f"({value})"
+        return (
+            f"pl.when({index} == {self.count - 1})"
+            f".then(pl.lit({self.last!r}, dtype=pl.Float64))"
+            f".otherwise({value})"
+        )
+
+    def _range_code(self) -> str:
+        if self.kind == "date":
+            start = f"pl.date({self.start.year}, {self.start.month}, {self.start.day})"
+            end = f"pl.date({self.end.year}, {self.end.month}, {self.end.day})"
+            return f'pl.date_range({start}, {end}, {_q(self.interval)}, closed="both")'
+
+        def moment(value: Any) -> str:
+            return (
+                f"pl.datetime({value.year}, {value.month}, {value.day}, "
+                f'{value.hour}, {value.minute}, {value.second}, time_unit="us")'
+            )
+
+        return (
+            f"pl.datetime_range({moment(self.start)}, {moment(self.end)}, "
+            f'{_q(self.interval)}, closed="both", time_unit="us")'
+        )
+
+    def to_code(self, output_var: str) -> list[str]:
+        """Generate Python code that builds the same rows."""
+        name = _q(self.column)
+        if self.kind == "number":
+            return [
+                f"{output_var} = (",
+                "    pl.LazyFrame()",
+                f"    .select(pl.int_range(0, {self.count}, dtype=pl.Int64).alias({name}))",
+                f"    .select(({self._value_code()}).alias({name}))",
+                ")",
+            ]
+        return [
+            f"{output_var} = pl.LazyFrame().select(",
+            f"    {self._range_code()}.alias({name})",
+            ")",
+        ]
