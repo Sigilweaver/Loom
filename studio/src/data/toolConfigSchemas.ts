@@ -344,6 +344,54 @@ const TOP_N_SCHEMA: ToolConfigSchema = {
   },
 };
 
+const BIN_SCHEMA: ToolConfigSchema = {
+  type: 'Bin',
+  description:
+    'Add a column with the bin or tile each row\'s number falls in. Rows, their order and the other columns are unchanged.',
+  fields: {
+    column: { description: 'The number column to bin', type: 'string', required: true },
+    method: {
+      description: 'equalWidth: count bins of equal width from the smallest to the largest value. quantile: count tiles with about the same number of rows (equal values share a tile, so with many repeats some tiles are empty and numbers skip). breaks: bins between the given break points',
+      type: 'enum',
+      enum: ['equalWidth', 'quantile', 'breaks'] as const,
+      default: 'equalWidth',
+    },
+    count: {
+      description: 'Bins or tiles for equalWidth and quantile, 1 to 1000',
+      type: 'number',
+      default: 4,
+    },
+    breaks: {
+      description: 'For breaks: strictly ascending numbers. N breaks make N + 1 bins; values up to the first break are bin 1, values past the last are bin N + 1',
+      type: 'array',
+      items: { description: 'Break point', type: 'number' },
+      default: [],
+    },
+    groupBy: {
+      description: 'equalWidth and quantile bins are computed within each group (empty: the whole table). Not used by breaks. Must not include column',
+      type: 'array',
+      items: { description: 'Column name', type: 'string' },
+      default: [],
+    },
+    output: {
+      description: 'number: the 1-based bin number. label: the interval as text, such as (0, 10]',
+      type: 'enum',
+      enum: ['number', 'label'] as const,
+      default: 'number',
+    },
+    outputColumn: {
+      description: 'Name of the new column; must not already be an input column',
+      type: 'string',
+      default: 'Bin',
+    },
+    leftClosed: {
+      description: 'Bins include their left edge [a, b) instead of their right edge (a, b]',
+      type: 'boolean',
+      default: false,
+    },
+  },
+};
+
 const UNIQUE_SCHEMA: ToolConfigSchema = {
   type: 'Unique',
   description: 'Deduplicate rows. Has two outputs: unique rows and duplicate rows.',
@@ -712,6 +760,7 @@ const SCHEMAS: ToolConfigSchema[] = [
   FORMULA_SCHEMA,
   SAMPLE_SCHEMA,
   TOP_N_SCHEMA,
+  BIN_SCHEMA,
   UNIQUE_SCHEMA,
   SPLIT_TEXT_SCHEMA,
   WINDOW_SCHEMA,

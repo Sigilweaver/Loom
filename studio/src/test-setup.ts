@@ -277,7 +277,7 @@ vi.mock('lucide-react', () => {
     'ChevronRight', 'ChevronUp', 'LayoutGrid', 'X', 'Check', 'Minus', 'Circle',
     'Trash2', 'Plus', 'Loader2', 'MessageSquare', 'Copy', 'GripVertical',
     'AlertCircle', 'CheckCircle2', 'ShieldCheck', 'Database', 'Pencil', 'Info',
-    'Sliders', 'Sparkles', 'Trophy', 'Replace', 'Search', 'FileText'
+    'Sliders', 'Sparkles', 'Trophy', 'Replace', 'ChartColumn', 'Search', 'FileText'
   ];
   
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

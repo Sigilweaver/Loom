@@ -416,6 +416,32 @@ describe("commentGenerator", () => {
     });
   });
 
+  describe("Bin tool", () => {
+    it("should be empty without a column", () => {
+      expect(generateComment("Bin", { column: "", method: "equalWidth", count: 4 })).toBe("");
+    });
+
+    it("should describe equal width bins, with the default count", () => {
+      expect(generateComment("Bin", { column: "price" })).toBe("Bin price into 4 bins");
+      expect(generateComment("Bin", { column: "price", count: 10, groupBy: ["store", "region"] })).toBe(
+        "Bin price into 10 bins per store, region"
+      );
+    });
+
+    it("should describe quantile tiles", () => {
+      expect(generateComment("Bin", { column: "sales", method: "quantile", count: 4, groupBy: ["store"] })).toBe(
+        "Bin sales into 4 tiles per store"
+      );
+    });
+
+    it("should describe break points, and be empty without them", () => {
+      expect(generateComment("Bin", { column: "age", method: "breaks", breaks: [18, 35.5, 65] })).toBe(
+        "Bin age at 18, 35.5, 65"
+      );
+      expect(generateComment("Bin", { column: "age", method: "breaks", breaks: [] })).toBe("");
+    });
+  });
+
   describe("Window tool", () => {
     it("should be empty without calculations", () => {
       expect(generateComment("Window", { group_by: [], order_by: [], operations: [] })).toBe("");

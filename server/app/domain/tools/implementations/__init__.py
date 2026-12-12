@@ -1,5 +1,6 @@
 """Tool implementations package"""
 
+from app.domain.tools.implementations.bin import BinTool
 from app.domain.tools.implementations.cleanse import CleanseTool
 from app.domain.tools.implementations.filter import FilterTool
 from app.domain.tools.implementations.find_replace import FindReplaceTool
@@ -40,4 +41,5 @@ __all__ = [
     "TextInputTool",
     "TopNTool",
     "FindReplaceTool",
+    "BinTool",
 ]

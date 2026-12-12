@@ -36,6 +36,8 @@ export function generateComment(toolType: string, config: ToolConfig): string {
       return generateTopNComment(config);
     case "FindReplace":
       return generateFindReplaceComment(config);
+    case "Bin":
+      return generateBinComment(config);
     case "Unique":
       return generateUniqueComment(config);
     case "SplitText":
@@ -272,6 +274,24 @@ function generateFindReplaceComment(config: ToolConfig): string {
   ].filter(Boolean);
   const tail = extras.length > 0 ? ` (${extras.join(", ")})` : "";
   return `Replace ${column} by ${find} -> ${replace}${into}${tail}`;
+}
+
+function generateBinComment(config: ToolConfig): string {
+  const column = safeString(config.column);
+  if (!column) return "";
+
+  const groups = Array.isArray(config.groupBy) ? config.groupBy.map(safeString).filter(Boolean) : [];
+  const per = groups.length > 0 ? ` per ${groups.join(", ")}` : "";
+  let how: string;
+  if (config.method === "breaks") {
+    const breaks = Array.isArray(config.breaks) ? config.breaks : [];
+    if (breaks.length === 0) return "";
+    how = `at ${breaks.map(safeString).join(", ")}`;
+  } else {
+    const count = typeof config.count === "number" ? config.count : 4;
+    how = config.method === "quantile" ? `into ${count} tiles${per}` : `into ${count} bins${per}`;
+  }
+  return `Bin ${column} ${how}`;
 }
 
 function generateUniqueComment(config: ToolConfig): string {

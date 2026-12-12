@@ -178,6 +178,19 @@ class TestUnknownConfigKeys:
                 },
             ),
             (
+                "Bin",
+                {
+                    "column": "",
+                    "method": "equalWidth",
+                    "count": 4,
+                    "breaks": [],
+                    "groupBy": [],
+                    "output": "number",
+                    "outputColumn": "Bin",
+                    "leftClosed": False,
+                },
+            ),
+            (
                 "Cleanse",
                 {
                     "columns": [],

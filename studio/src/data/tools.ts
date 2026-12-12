@@ -18,6 +18,7 @@ import {
   Table2,
   Trophy,
   Replace,
+  ChartColumn,
 } from 'lucide-react';
 import { SigilweaverIcon } from '../components/icons/SigilweaverIcon';
 import { CommonSockets, FilterSockets, FindReplaceSockets, JoinSockets, UnionSockets, UniqueSockets } from '../domain/workflow/constants/socketIds';
@@ -136,6 +137,19 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
       { id: CommonSockets.OUTPUT, direction: 'output' }
     ],
     docsUrl: `${DOCS_BASE_URL}/tools/preparation/top-n`,
+  },
+  {
+    type: 'Bin',
+    name: 'Bin',
+    icon: ChartColumn,
+    category: 'compute',
+    blocking: true,
+    defaultConfig: TOOL_DEFAULT_CONFIGS.Bin,
+    sockets: [
+      { id: CommonSockets.INPUT, direction: 'input' },
+      { id: CommonSockets.OUTPUT, direction: 'output' }
+    ],
+    docsUrl: `${DOCS_BASE_URL}/tools/preparation/bin`,
   },
   {
     type: 'Unique',

@@ -8,6 +8,7 @@ export type FieldValue =
   | number
   | boolean
   | string[]
+  | number[]
   | null
   | Record<string, unknown>[]
   | Record<string, unknown>;

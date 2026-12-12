@@ -91,6 +91,16 @@ export const TOOL_CONFIG_EXAMPLES: ToolConfigExample[] = [
     listEnums: ['ties'],
   },
   {
+    type: 'Bin',
+    examples: [
+      { column: 'age', method: 'breaks', breaks: [18, 35, 65], output: 'label', outputColumn: 'age_band' },
+      { column: 'sales', method: 'quantile', count: 4, groupBy: ['region'], outputColumn: 'quartile' },
+      { column: 'price', method: 'equalWidth', count: 10 },
+    ],
+    notes: 'Adds one column (outputColumn, default "Bin", must be a new name) with the 1-based bin number, or with output: label the interval text such as (18, 35]. column must hold numbers. equalWidth: count equal-width bins from min to max. quantile: count tiles of about equal size; equal values share a tile, so tiles can be empty. breaks: strictly ascending numbers, N breaks make N + 1 bins. Bins are right-closed (a, b] unless leftClosed: true. groupBy applies to equalWidth and quantile only. Nulls and NaN get a null bin.',
+    listEnums: ['method', 'output'],
+  },
+  {
     type: 'Unique',
     examples: [{ columns: ['customer_id'], mode: 'First' }],
     notes: 'Empty columns means all columns. Duplicates go to output-duplicate.',

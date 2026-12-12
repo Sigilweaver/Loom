@@ -54,6 +54,16 @@ export const TOOL_DEFAULT_CONFIGS = {
     group_by: [],
     ties: "exact",
   },
+  Bin: {
+    column: "",
+    method: "equalWidth",
+    count: 4,
+    breaks: [],
+    groupBy: [],
+    output: "number",
+    outputColumn: "Bin",
+    leftClosed: false,
+  },
   Unique: {
     columns: [],
     mode: "First",

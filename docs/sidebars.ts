@@ -67,6 +67,7 @@ const sidebars: SidebarsConfig = {
                 'user/tools/preparation/formula',
                 'user/tools/preparation/sample',
                 'user/tools/preparation/top-n',
+                'user/tools/preparation/bin',
                 'user/tools/preparation/unique',
                 'user/tools/preparation/split-text',
                 'user/tools/preparation/window',

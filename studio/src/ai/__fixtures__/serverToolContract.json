@@ -1,5 +1,66 @@
 {
   "configSchemas": {
+    "Bin": {
+      "additionalProperties": true,
+      "description": "Typed config for Bin. Defaults match Studio's defaultConfig.",
+      "properties": {
+        "breaks": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Breaks",
+          "type": "array"
+        },
+        "column": {
+          "default": "",
+          "title": "Column",
+          "type": "string"
+        },
+        "count": {
+          "default": 4,
+          "title": "Count",
+          "type": "integer"
+        },
+        "groupBy": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Groupby",
+          "type": "array"
+        },
+        "leftClosed": {
+          "default": false,
+          "title": "Leftclosed",
+          "type": "boolean"
+        },
+        "method": {
+          "default": "equalWidth",
+          "enum": [
+            "equalWidth",
+            "quantile",
+            "breaks"
+          ],
+          "title": "Method",
+          "type": "string"
+        },
+        "output": {
+          "default": "number",
+          "enum": [
+            "number",
+            "label"
+          ],
+          "title": "Output",
+          "type": "string"
+        },
+        "outputColumn": {
+          "default": "Bin",
+          "title": "Outputcolumn",
+          "type": "string"
+        }
+      },
+      "title": "BinToolConfig",
+      "type": "object"
+    },
     "Cleanse": {
       "additionalProperties": true,
       "description": "Typed config for Cleanse. Defaults match Studio's defaultConfig.",
@@ -973,6 +1034,7 @@
     }
   },
   "editorStateKeys": {
+    "Bin": [],
     "Cleanse": [],
     "Filter": [
       "combinator",
@@ -1109,6 +1171,7 @@
     ]
   },
   "forwardsExtraConfig": {
+    "Bin": false,
     "Cleanse": false,
     "Filter": false,
     "FindReplace": false,
@@ -1130,6 +1193,7 @@
     "Window": false
   },
   "toolTypes": [
+    "Bin",
     "Cleanse",
     "Filter",
     "FindReplace",
