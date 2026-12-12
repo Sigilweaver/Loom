@@ -69,6 +69,9 @@ Studio shows a letter on sockets that need one.
 | Find Replace | `input`              | `D`   | Data whose column is changed             |
 |             | `input-lookup`        | `L`   | Lookup table of find and replace values  |
 |             | `output`              |       | The data, same rows, column changed      |
+| Nearest Join | `input-left`         | `L`   | Rows to match (every one is kept)        |
+|             | `input-right`         | `R`   | Rows to match them to                    |
+|             | `output`              |       | Left rows with the matched right columns |
 
 The socket IDs in the second column are what workflow files and the API use.
 

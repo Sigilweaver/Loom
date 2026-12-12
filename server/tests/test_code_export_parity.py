@@ -43,6 +43,7 @@ _SOCKETS: dict[str, tuple[list[str], list[str]]] = {
     "FindReplace": (["input", "input-lookup"], ["output"]),
     "Bin": (["input"], ["output"]),
     "JSONParse": (["input"], ["output"]),
+    "NearestJoin": (["input-left", "input-right"], ["output"]),
     "Cleanse": (["input"], ["output"]),
     "TextInput": ([], ["output"]),
     "GenerateRows": ([], ["output"]),
@@ -460,6 +461,71 @@ async def test_json_parse_export_matches_engine(tmp_path: Path):
         _wire("drp", "output", "out_d"),
     ]
     await _run_both(_workflow(tools, wires), tmp_path, ["json_all.csv", "json_drop.csv"])
+
+
+@pytest.mark.asyncio
+async def test_nearest_join_export_matches_engine(tmp_path: Path):
+    """Age (float, with nulls) against PassengerId (int); Fare has ties; dates
+    from Text Input tables with a duration tolerance."""
+
+    def dates(rows: list[list[str]]) -> dict[str, Any]:
+        return {
+            "columns": [{"name": "day", "type": "Date"}, {"name": "n", "type": "Int64"}],
+            "rows": rows,
+        }
+
+    tools = [
+        _csv_input("in1"),
+        _tool("flt", "Filter", {"expression": "pl.col('Survived') == 1"}),
+        _tool("smp", "Sample", {"mode": "FirstN", "n": 300}),
+        _tool(
+            "nj_age",
+            "NearestJoin",
+            {
+                "leftOn": "Age",
+                "rightOn": "PassengerId",
+                "byLeft": ["Sex"],
+                "byRight": ["Sex"],
+                "direction": "nearest",
+                "tolerance": 3,
+            },
+        ),
+        _tool(
+            "nj_fare",
+            "NearestJoin",
+            {
+                "leftOn": "Fare",
+                "rightOn": "Fare",
+                "byLeft": ["Pclass", "Embarked"],
+                "byRight": ["Pclass", "Embarked"],
+                "direction": "forward",
+                "allowExactMatches": False,
+                "rightSuffix": "_next",
+            },
+        ),
+        _tool(
+            "left_days", "TextInput", dates([["2024-01-05", "1"], ["", "2"], ["2024-01-01", "3"]])
+        ),
+        _tool("right_days", "TextInput", dates([["2024-01-03", "10"], ["2024-01-04", "20"]])),
+        _tool("nj_day", "NearestJoin", {"leftOn": "day", "rightOn": "day", "tolerance": "2d"}),
+        _csv_output("out_age", tmp_path / "nj_age.csv"),
+        _csv_output("out_fare", tmp_path / "nj_fare.csv"),
+        _csv_output("out_day", tmp_path / "nj_day.csv"),
+    ]
+    wires = [
+        _wire("in1", "output", "flt"),
+        _wire("in1", "output", "smp"),
+        _wire("in1", "output", "nj_age", "input-left"),
+        _wire("flt", "output-true", "nj_age", "input-right"),
+        _wire("in1", "output", "nj_fare", "input-left"),
+        _wire("smp", "output", "nj_fare", "input-right"),
+        _wire("left_days", "output", "nj_day", "input-left"),
+        _wire("right_days", "output", "nj_day", "input-right"),
+        _wire("nj_age", "output", "out_age"),
+        _wire("nj_fare", "output", "out_fare"),
+        _wire("nj_day", "output", "out_day"),
+    ]
+    await _run_both(_workflow(tools, wires), tmp_path, ["nj_age.csv", "nj_fare.csv", "nj_day.csv"])
 
 
 @pytest.mark.asyncio

@@ -2309,3 +2309,252 @@ class JsonParseOperation:
             "    + [pl.col(c) for c in _names[_pos + 1 :]]",
             ")",
         ]
+
+
+NearestJoinDirection = Literal["backward", "forward", "nearest"]
+NEAREST_JOIN_DIRECTIONS: tuple[str, ...] = get_args(NearestJoinDirection)
+
+# A duration tolerance is one or more parts, each a whole number (at most nine
+# digits) and a unit: w (weeks), d (days), h (hours), m (minutes), s
+# (seconds), ms (milliseconds) or us (microseconds). "15m", "2d", "1h30m".
+# Only text that matches this pattern in full is passed to Polars.
+NEAREST_JOIN_DURATION_PATTERN = re.compile(r"(?:[0-9]{1,9}(?:ms|us|w|d|h|m|s))+")
+_NEAREST_JOIN_DURATION_PART = re.compile(r"([0-9]{1,9})(ms|us|w|d|h|m|s)")
+_NEAREST_JOIN_UNIT_MICROSECONDS = {
+    "w": 7 * 86_400_000_000,
+    "d": 86_400_000_000,
+    "h": 3_600_000_000,
+    "m": 60_000_000,
+    "s": 1_000_000,
+    "ms": 1_000,
+    "us": 1,
+}
+# The largest duration tolerance. Nanosecond date-times cannot hold much more
+# than 106,751 days, so a longer one could overflow inside Polars.
+NEAREST_JOIN_MAX_TOLERANCE_DAYS = 100_000
+
+# Names of the temporary columns: the left row number (to put the rows back in
+# their input order), the key both sides are compared on, and the right row
+# number (to choose between right rows with the same key).
+_NEAREST_JOIN_ROW = "__nearest_row"
+_NEAREST_JOIN_KEY = "__nearest_key"
+_NEAREST_JOIN_RIGHT_ROW = "__nearest_right_row"
+
+
+def nearest_duration_microseconds(text: str) -> int | None:
+    """The length of a duration tolerance in microseconds, or None when the
+    text is not one (see ``NEAREST_JOIN_DURATION_PATTERN``)."""
+    if not isinstance(text, str) or NEAREST_JOIN_DURATION_PATTERN.fullmatch(text) is None:
+        return None
+    return sum(
+        int(number) * _NEAREST_JOIN_UNIT_MICROSECONDS[unit]
+        for number, unit in _NEAREST_JOIN_DURATION_PART.findall(text)
+    )
+
+
+def nearest_key_type(left: pl.DataType, right: pl.DataType) -> pl.DataType | None:
+    """The type both key columns are compared as, or None to compare them as
+    they are.
+
+    Polars matches two whole-number types itself. A float or decimal with any
+    other number type is compared as Float64 (Polars refuses the mix, and its
+    tolerance does not work on Decimal). Two date-times or two durations with
+    different time units are compared at the finer unit. Other pairs are
+    refused by the tool before this is used.
+    """
+    if isinstance(left, pl.Decimal) or isinstance(right, pl.Decimal):
+        return pl.Float64()
+    if left == right or (left.is_integer() and right.is_integer()):
+        return None
+    if left.is_numeric() and right.is_numeric():
+        return pl.Float64()
+    if isinstance(left, pl.Datetime) and isinstance(right, pl.Datetime):
+        return pl.Datetime(_finer_unit(left.time_unit, right.time_unit), left.time_zone)
+    if isinstance(left, pl.Duration) and isinstance(right, pl.Duration):
+        return pl.Duration(_finer_unit(left.time_unit, right.time_unit))
+    return None
+
+
+def _finer_unit(a: str, b: str) -> Literal["ns", "us", "ms"]:
+    order: list[Literal["ns", "us", "ms"]] = ["ns", "us", "ms"]
+    return min((u for u in order if u in (a, b)), key=order.index)
+
+
+# The same rule as nearest_key_type, for exported code (_lt and _rt are the
+# left and right key types).
+_NEAREST_KEY_TYPE_CODE = [
+    "_units = ['ns', 'us', 'ms']",
+    "if isinstance(_lt, pl.Decimal) or isinstance(_rt, pl.Decimal):",
+    "    _kt = pl.Float64()",
+    "elif _lt == _rt or (_lt.is_integer() and _rt.is_integer()):",
+    "    _kt = None",
+    "elif _lt.is_numeric() and _rt.is_numeric():",
+    "    _kt = pl.Float64()",
+    "elif isinstance(_lt, pl.Datetime) and isinstance(_rt, pl.Datetime):",
+    "    _kt = pl.Datetime(min(_lt.time_unit, _rt.time_unit, key=_units.index), _lt.time_zone)",
+    "elif isinstance(_lt, pl.Duration) and isinstance(_rt, pl.Duration):",
+    "    _kt = pl.Duration(min(_lt.time_unit, _rt.time_unit, key=_units.index))",
+    "else:",
+    "    _kt = None",
+]
+
+
+def nearest_join_helper_names(
+    left_names: list[str], right_names: list[str], suffix: str
+) -> tuple[str, str, str]:
+    """Names for the row, key and right row helper columns that no input
+    column, and no suffixed right column, has."""
+    taken = [*left_names, *right_names, *(c + suffix for c in right_names)]
+    row = _free_name(_NEAREST_JOIN_ROW, taken)
+    key = _free_name(_NEAREST_JOIN_KEY, [*taken, row])
+    right_row = _free_name(_NEAREST_JOIN_RIGHT_ROW, [*taken, row, key])
+    return row, key, right_row
+
+
+@dataclass
+class NearestJoinOperation:
+    """Match each left row to the nearest right row on an ordered key.
+
+    For each left row, the right rows with the same ``by_left``/``by_right``
+    values are searched for the one whose ``right_on`` key is nearest to the
+    left row's ``left_on`` key:
+
+    - ``backward``: the last right key at or before the left key
+    - ``forward``: the first right key at or after the left key
+    - ``nearest``: the closest right key either way; when an earlier and a
+      later key are equally close, the later one
+
+    ``allow_exact_matches`` False makes "at or before"/"at or after" strict.
+    ``tolerance`` limits how far the keys may be apart: a number for number
+    keys, a duration text such as "1h" for date, date-time and duration keys.
+
+    When several right rows have the matched key, the first of them in the
+    right input's order is used. Right rows with a null key or a null match
+    value never match; a left row with one gets nulls.
+
+    Every left row appears once, in its input order, with its columns first;
+    then the right columns except ``by_right`` (they equal the left ones),
+    ``right_suffix`` added to a name the left side already has. The right key
+    column is kept, so the matched key can be seen. A left row with no match
+    has nulls in the right columns.
+    """
+
+    left_on: str
+    right_on: str
+    by_left: list[str] = field(default_factory=list)
+    by_right: list[str] = field(default_factory=list)
+    direction: NearestJoinDirection = "backward"
+    tolerance: int | float | str | None = None
+    allow_exact_matches: bool = True
+    right_suffix: str = "_right"
+
+    def execute(self, left: pl.LazyFrame, right: pl.LazyFrame) -> pl.LazyFrame:
+        """Join, keeping the plan lazy."""
+        left_schema = left.collect_schema()
+        right_schema = right.collect_schema()
+        row, key, right_row = nearest_join_helper_names(
+            left_schema.names(), right_schema.names(), self.right_suffix
+        )
+
+        key_type = nearest_key_type(left_schema[self.left_on], right_schema[self.right_on])
+        left_key = pl.col(self.left_on)
+        right_key = pl.col(self.right_on)
+        if key_type is not None:
+            left_key = left_key.cast(key_type)
+            right_key = right_key.cast(key_type)
+
+        # Match values of two different whole-number types: a right value the
+        # left type cannot hold becomes null, and so matches nothing.
+        right_by = [
+            pl.col(r).cast(left_schema[lc], strict=False)
+            for lc, r in zip(self.by_left, self.by_right, strict=True)
+            if left_schema[lc] != right_schema[r]
+        ]
+
+        # Rows with the same key are put last-in-input-order first, except for
+        # forward, so the row Polars picks (the last for backward and nearest,
+        # the first for forward) is the first one in the right input.
+        right_sorted = (
+            right.with_row_index(right_row)
+            .with_columns(right_key.alias(key), *right_by)
+            .drop_nulls([key, *self.by_right])
+            .sort([key, right_row], descending=[False, self.direction != "forward"])
+            .drop(right_row)
+        )
+        left_sorted = left.with_row_index(row).with_columns(left_key.alias(key)).sort(key)
+
+        joined = left_sorted.join_asof(
+            right_sorted,
+            on=key,
+            by_left=self.by_left or None,
+            by_right=self.by_right or None,
+            strategy=self.direction,
+            suffix=self.right_suffix,
+            tolerance=self.tolerance,
+            allow_exact_matches=self.allow_exact_matches,
+            coalesce=True,
+            # Both sides were just sorted. Polars cannot check the order within
+            # by groups and warns when asked to.
+            check_sortedness=not self.by_left,
+        )
+        return joined.sort(row).drop(row, key)
+
+    def to_code(self, left_var: str, right_var: str, output_var: str) -> list[str]:
+        """Generate Python code for the join."""
+        by_left = "[" + ", ".join(_q(c) for c in self.by_left) + "]"
+        by_right = "[" + ", ".join(_q(c) for c in self.by_right) + "]"
+        suffix = _q(self.right_suffix)
+        lines = [
+            f"_ls = {left_var}.collect_schema()",
+            f"_rs = {right_var}.collect_schema()",
+            f"_taken = [*_ls.names(), *_rs.names(), *(c + {suffix} for c in _rs.names())]",
+            f"_row = {_q(_NEAREST_JOIN_ROW)}",
+            "while _row in _taken:",
+            '    _row = "_" + _row',
+            f"_key = {_q(_NEAREST_JOIN_KEY)}",
+            "while _key in _taken + [_row]:",
+            '    _key = "_" + _key',
+            f"_rrow = {_q(_NEAREST_JOIN_RIGHT_ROW)}",
+            "while _rrow in _taken + [_row, _key]:",
+            '    _rrow = "_" + _rrow',
+            f"_lt, _rt = _ls[{_q(self.left_on)}], _rs[{_q(self.right_on)}]",
+            *_NEAREST_KEY_TYPE_CODE,
+            f"_lkey = pl.col({_q(self.left_on)})",
+            f"_rkey = pl.col({_q(self.right_on)})",
+            "if _kt is not None:",
+            "    _lkey, _rkey = _lkey.cast(_kt), _rkey.cast(_kt)",
+            "_right_by = [",
+            "    pl.col(r).cast(_ls[c], strict=False)",
+            f"    for c, r in zip({by_left}, {by_right})",
+            "    if _ls[c] != _rs[r]",
+            "]",
+            f"{output_var} = (",
+            f"    {left_var}.with_row_index(_row)",
+            "    .with_columns(_lkey.alias(_key))",
+            "    .sort(_key)",
+            "    .join_asof(",
+            f"        {right_var}.with_row_index(_rrow)",
+            "        .with_columns(_rkey.alias(_key), *_right_by)",
+            f"        .drop_nulls([_key, *{by_right}])",
+            f"        .sort([_key, _rrow], descending=[False, {self.direction != 'forward'}])",
+            "        .drop(_rrow),",
+            "        on=_key,",
+            f"        by_left={by_left if self.by_left else None},",
+            f"        by_right={by_right if self.by_right else None},",
+            f"        strategy={_q(self.direction)},",
+            f"        suffix={suffix},",
+            f"        tolerance={self._tolerance_code()},",
+            f"        allow_exact_matches={self.allow_exact_matches},",
+            "        coalesce=True,",
+            f"        check_sortedness={not self.by_left},",
+            "    )",
+            "    .sort(_row)",
+            "    .drop(_row, _key)",
+            ")",
+        ]
+        return lines
+
+    def _tolerance_code(self) -> str:
+        if isinstance(self.tolerance, str):
+            return _q(self.tolerance)
+        return repr(self.tolerance)

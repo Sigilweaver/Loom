@@ -386,6 +386,38 @@ describe("commentGenerator", () => {
     });
   });
 
+  describe("Nearest Join tool", () => {
+    it("should be empty without both key columns", () => {
+      expect(generateComment("NearestJoin", { leftOn: "time", rightOn: "" })).toBe("");
+      expect(generateComment("NearestJoin", {})).toBe("");
+    });
+
+    it("should describe the default direction on one key name", () => {
+      expect(generateComment("NearestJoin", { leftOn: "time", rightOn: "time" })).toBe(
+        "Nearest time at or before"
+      );
+    });
+
+    it("should describe two key names, groups and a tolerance", () => {
+      const config: ToolConfig = {
+        leftOn: "trade_time",
+        rightOn: "quote_time",
+        byLeft: ["ticker"],
+        byRight: ["symbol"],
+        direction: "nearest",
+        tolerance: "5m",
+      };
+      expect(generateComment("NearestJoin", config)).toBe(
+        "Nearest quote_time to trade_time per ticker within 5m"
+      );
+    });
+
+    it("should describe forward with a number tolerance", () => {
+      const config: ToolConfig = { leftOn: "x", rightOn: "x", direction: "forward", tolerance: 0.5 };
+      expect(generateComment("NearestJoin", config)).toBe("Nearest x at or after within 0.5");
+    });
+  });
+
   describe("Top N tool", () => {
     it("should be empty without an order column", () => {
       expect(generateComment("TopN", { n: 5, order_by: [], group_by: [], ties: "exact" })).toBe("");

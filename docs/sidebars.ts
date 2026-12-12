@@ -92,6 +92,7 @@ const sidebars: SidebarsConfig = {
                 'user/tools/join/union',
                 'user/tools/join/join-tool',
                 'user/tools/join/find-replace',
+                'user/tools/join/nearest-join',
               ],
             },
           ],

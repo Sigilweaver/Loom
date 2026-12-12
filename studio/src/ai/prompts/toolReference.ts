@@ -140,6 +140,15 @@ export const TOOL_CONFIG_EXAMPLES: ToolConfigExample[] = [
     notes: 'column must be a String column of JSON text. path is dotted (letters, digits, underscores, hyphens; digit-only parts are array indexes), never JSONPath syntax. name defaults to the path with dots as underscores and must not match an input column. Invalid JSON, missing keys and values that do not fit the type give null. New columns go right after the JSON column. fields[].type is string (default), integer, float, boolean or json.',
   },
   {
+    type: 'NearestJoin',
+    examples: [
+      { leftOn: 'trade_time', rightOn: 'quote_time', byLeft: ['ticker'], byRight: ['ticker'], direction: 'backward', tolerance: '5m' },
+      { leftOn: 'reading', rightOn: 'threshold', direction: 'nearest', tolerance: 0.5, allowExactMatches: true },
+    ],
+    notes: 'Matches each left row to the nearest right row on an ordered key (number, date, date-time or duration, the same kind on both sides). Every left row is kept once, in input order; unmatched rows get nulls. byLeft/byRight are optional exact-match pairs. tolerance is a number for number keys or a duration such as "30m", "2h", "1d" for date and time keys. When right rows tie on the key, the first one wins. One output socket "output"; wire the inputs to input-left and input-right.',
+    listEnums: ['direction'],
+  },
+  {
     type: 'Window',
     examples: [
       {

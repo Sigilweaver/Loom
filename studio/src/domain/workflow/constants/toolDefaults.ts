@@ -96,6 +96,16 @@ export const TOOL_DEFAULT_CONFIGS = {
     caseSensitive: true,
     unmatched: "keep",
   },
+  NearestJoin: {
+    leftOn: "",
+    rightOn: "",
+    byLeft: [],
+    byRight: [],
+    direction: "backward",
+    tolerance: null,
+    allowExactMatches: true,
+    rightSuffix: "_right",
+  },
   Summarize: {
     groupByColumns: [],
     aggregations: [

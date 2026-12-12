@@ -84,6 +84,11 @@ const TOP_N_TIES = new Set(['exact', 'include']);
 // Find Replace options (match the Server's FindReplaceTool).
 const FIND_REPLACE_UNMATCHED = new Set(['keep', 'null']);
 
+// Nearest Join options (match the Server's NearestJoinTool). A duration
+// tolerance is one or more parts of a whole number and a unit.
+const NEAREST_JOIN_DIRECTIONS = new Set(['backward', 'forward', 'nearest']);
+const NEAREST_JOIN_DURATION = /^(?:[0-9]{1,9}(?:ms|us|w|d|h|m|s))+$/;
+
 // Cleanse defaults (match the Server's CleanseTool).
 const CLEANSE_DEFAULT_TRIM = 'both';
 const CLEANSE_DEFAULT_CASE = 'none';
@@ -204,6 +209,35 @@ const CONFIG_RULES: Record<string, ConfigRule> = {
     }
     if (config.unmatched !== undefined && !FIND_REPLACE_UNMATCHED.has(String(config.unmatched))) {
       issues.push(error('Values with no match must be keep or null.'));
+    }
+    return issues;
+  },
+
+  NearestJoin: (config) => {
+    const issues = [];
+    if (!isNonEmptyString(config.leftOn) || !isNonEmptyString(config.rightOn)) {
+      issues.push(error('Choose the key column to match on for both inputs.'));
+    }
+    const byLeft = Array.isArray(config.byLeft) ? config.byLeft : [];
+    const byRight = Array.isArray(config.byRight) ? config.byRight : [];
+    if (byLeft.length !== byRight.length) {
+      issues.push(error('The left and right inputs need the same number of match columns.'));
+    } else if (![...byLeft, ...byRight].every(isNonEmptyString)) {
+      issues.push(error('Choose a column on both sides of each match pair.'));
+    }
+    if (config.direction !== undefined && !NEAREST_JOIN_DIRECTIONS.has(String(config.direction))) {
+      issues.push(error('Direction must be backward, forward or nearest.'));
+    }
+    const tolerance = config.tolerance;
+    const validTolerance =
+      tolerance === undefined ||
+      tolerance === null ||
+      (typeof tolerance === 'number' && Number.isFinite(tolerance) && tolerance >= 0) ||
+      (typeof tolerance === 'string' && NEAREST_JOIN_DURATION.test(tolerance));
+    if (!validTolerance) {
+      issues.push(
+        error('Tolerance must be a number of 0 or more, or a duration such as 30m, 2h or 1d.'),
+      );
     }
     return issues;
   },
