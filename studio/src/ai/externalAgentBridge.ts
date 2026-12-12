@@ -18,7 +18,7 @@
  */
 
 import { create } from 'zustand';
-import type { Tool } from '@domain/workflow/entities/workflow';
+import type { Tool, WorkflowMeta } from '@domain/workflow/entities/workflow';
 import { WorkflowSerializer, type WorkflowJSON } from '@domain/workflow/services/WorkflowSerializer';
 import { getSessionToken } from '../api/backend';
 import { getApiBase } from '../api/serverUrl';
@@ -159,16 +159,38 @@ export function mergeAgentTools(current: Tool[], currentJSON: WorkflowJSON, agen
   });
 }
 
+/**
+ * Workflow meta for the canvas after an agent edit: Studio's own meta with the
+ * agent's tool containers. Only containers come from the agent; the name,
+ * author and other fields stay Studio's. `loaded` is the agent's workflow read
+ * the way a saved file is, so malformed containers are dropped and member
+ * lists are pruned to tools that exist. No containers clears them. Returns
+ * `current` itself when the containers did not change.
+ */
+export function mergeAgentContainers(current: WorkflowMeta, loaded: WorkflowMeta): WorkflowMeta {
+  const next = loaded.containers && loaded.containers.length > 0 ? loaded.containers : undefined;
+  if (stableStringify(current.containers ?? []) === stableStringify(next ?? [])) return current;
+  const meta: WorkflowMeta = { ...current };
+  if (next) meta.containers = next;
+  else delete meta.containers;
+  return meta;
+}
+
 function applyAgentWorkflow(agent: WorkflowJSON): void {
   const store = useWorkflowStore.getState();
   const currentJSON = currentWorkflowJSON();
   const tools = mergeAgentTools(store.tools, currentJSON, agent);
+  const workflowMeta = mergeAgentContainers(
+    store.workflowMeta,
+    WorkflowSerializer.fromJSON(JSON.stringify(agent)).meta,
+  );
 
   useHistoryStore.getState().pushState(store.tools, store.wires, store.workflowMeta);
   const selectedId = store.selectedTool?.id;
   useWorkflowStore.setState({
     tools,
     wires: agent.wires,
+    workflowMeta,
     selectedTool: tools.find((t) => t.id === selectedId) ?? null,
   });
   const tabId = useTabStore.getState().activeTabId;

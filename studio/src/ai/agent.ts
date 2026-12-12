@@ -5,9 +5,9 @@
  * Uses Vercel AI SDK's generateText with tool-use for multi-turn interaction.
  */
 
-import { createLanguageModel } from './providers';
+import { assertBuiltInAIEnabled, BuiltInAIDisabledError, createLanguageModel } from './providers';
 import { buildWorkflowSystemPromptParts } from './prompts/system';
-import { buildExpressionPrompt, buildBasicFilterPrompt, buildBasicFormulaPrompt } from './prompts/expression';
+import { buildExpressionProposalPrompt, buildBasicFilterPrompt, buildBasicFormulaPrompt } from './prompts/expression';
 import { runAudit } from './audit';
 import { classifyError } from './errors';
 import { generateStructured } from './structured';
@@ -29,6 +29,7 @@ import { getToolConfig, validateWorkflowTool } from './tools/inspect';
 import { guardTools, withAnthropicStepCache } from './loop';
 import { diffWorkflows, recordTurnUndo, serializeWorkflow, type TurnChanges } from './turnChanges';
 import { withEditApproval } from './editApproval';
+import { buildPinnedToolsContext, getPinnedToolIds } from './pins';
 
 // All tools available to the agent
 const AGENT_TOOL_DEFS = {
@@ -238,6 +239,9 @@ export async function sendAgentMessage(userPrompt?: string, options: AgentTurnOp
       auditEnabled: store.useAudit,
       shareSampleData: store.shareSampleData,
     });
+    // Tools the user pinned in the chat: their settings and known columns
+    // ride along on every turn (bounded; empty when nothing is pinned).
+    const pinnedContext = buildPinnedToolsContext(tools, wires, workflowMeta, getPinnedToolIds(tools));
 
     // Build message history for the LLM
     // Re-read state to include the user message we just added
@@ -269,6 +273,7 @@ export async function sendAgentMessage(userPrompt?: string, options: AgentTurnOp
           },
         },
         { role: 'system' as const, content: systemPrompt.dynamic },
+        ...(pinnedContext ? [{ role: 'system' as const, content: pinnedContext }] : []),
       ],
       messages,
       tools: requireEditApproval ? AGENT_TOOLS_WITH_EDIT_APPROVAL : AGENT_TOOLS,
@@ -482,24 +487,37 @@ export async function sendAgentMessage(userPrompt?: string, options: AgentTurnOp
 
 export { classifyError };
 
+/** An expression the assistant proposes, waiting for the user to apply it. */
+export interface ExpressionProposal {
+  expression: string;
+  /** One or two sentences on what the expression does. */
+  explanation: string;
+}
+
 /**
- * Generate a Polars expression using AI.
- * Lighter-weight than the full agent - no tool use, just prompt-in/expression-out.
+ * Propose a Polars expression for a Formula or Filter tool, with a short
+ * explanation. Lighter-weight than the full agent: no tool use, one request.
+ * Nothing is written to the tool; the caller shows the proposal and applies
+ * it only when the user says so.
+ *
+ * @throws BuiltInAIDisabledError when Built-in Studio AI is off, before any
+ *   provider is contacted. Every other failure comes back as `error`.
  */
 export async function generateExpression(
   userRequest: string,
   columns: Array<{ name: string; dtype: string; nullable?: boolean }>,
   toolType: 'Filter' | 'Formula',
   polarsFunctions?: string[],
-): Promise<{ expression?: string; error?: string }> {
+  currentExpression?: string,
+): Promise<{ proposal?: ExpressionProposal; error?: string }> {
+  assertBuiltInAIEnabled();
   const store = useAIStore.getState();
-
-  if (!store.enabled || !store.model) {
-    return { error: 'AI is not configured. Enable it in Settings.' };
+  const cfg = store.getExpressionModelConfig();
+  if (!cfg.model) {
+    return { error: 'No model selected. Choose one in Settings -> AI.' };
   }
 
   try {
-    const cfg = store.getExpressionModelConfig();
     const model = await createLanguageModel(
       cfg.provider,
       cfg.model,
@@ -507,19 +525,25 @@ export async function generateExpression(
       cfg.baseUrl || undefined,
     );
 
-    const prompt = buildExpressionPrompt(columns, userRequest, toolType, polarsFunctions);
-
-    const { generateText } = await import('ai');
-
-    const result = await generateText({
+    const prompt = buildExpressionProposalPrompt(columns, userRequest, toolType, polarsFunctions, currentExpression);
+    const generated = await generateStructured({
       model,
+      provider: cfg.provider,
       prompt,
-      maxOutputTokens: 500,
+      schema: z.object({
+        expression: z.string().trim().min(1, 'empty expression'),
+        explanation: z.string().trim().default(''),
+      }),
+      what: 'expression',
+      maxOutputTokens: 800,
     });
-
-    const expression = result.text?.trim() ?? '';
-    return { expression };
+    if (generated.error !== undefined) return { error: generated.error };
+    // Models sometimes fence the expression inside the JSON string.
+    const expression = generated.value.expression.replace(/^```[a-z]*\s*/i, '').replace(/\s*```$/, '').trim();
+    if (!expression) return { error: 'The model returned an empty expression. Try again or rephrase the request.' };
+    return { proposal: { expression, explanation: generated.value.explanation } };
   } catch (err) {
+    if (err instanceof BuiltInAIDisabledError) throw err;
     return { error: classifyError(err).displayMessage };
   }
 }
