@@ -105,6 +105,14 @@ class Settings(BaseSettings):
     #                print(Fernet.generate_key().decode())
     connection_encryption_key: str = ""
 
+    # Failure notification webhooks (off until an admin or schedule owner
+    # turns one on). Webhook targets must be public addresses; to deliver to
+    # a service on your own network, list its origin here, for example
+    # ["http://alerts.internal:8080"]. Set as a JSON list in the environment.
+    webhook_allowed_private_hosts: list[str] = []
+    # Seconds to wait for a webhook target to answer, per attempt.
+    webhook_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
+
     # Server Registration
     # Shared secret that servers must provide to register with Hub.
     # MUST be set via env. No default - Hub refuses to boot if empty.

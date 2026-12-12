@@ -10,3 +10,4 @@ export * from "./schedules";
 export * from "./connections";
 export * from "./groups";
 export * from "./grantGroups";
+export * from "./notifications";

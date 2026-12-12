@@ -416,7 +416,7 @@ class ExecutionDispatcher:
                 )
                 await publish_executions(db, failed)
         if failed:
-            notify_failed(failed)
+            notify_failed(failed, self.sessions)
         return len(failed)
 
     # ----------------------------------------------------------------- running
@@ -515,7 +515,7 @@ class ExecutionDispatcher:
                 return False
             await publish_executions(db, [claim.execution_id])
         if values.get("status") == _FAILED:
-            notify_failed([claim.execution_id])
+            notify_failed([claim.execution_id], self.sessions)
         return True
 
     async def _abandon(self, claim: Claim) -> None:
@@ -570,7 +570,7 @@ class ExecutionDispatcher:
                     logger.warning("Execution %s interrupted by shutdown", claim.execution_id)
                     await publish_executions(db, [claim.execution_id])
             if interrupted:
-                notify_failed([claim.execution_id])
+                notify_failed([claim.execution_id], self.sessions)
         except Exception:
             # The sweep on a surviving process recovers the row once the lease
             # expires.
@@ -842,11 +842,16 @@ def _completion_steps(result: object) -> list[LogStep]:
     return steps
 
 
-def notify_failed(execution_ids: list[UUID]) -> None:
-    """Send failure notifications for these runs, in the background."""
+def notify_failed(
+    execution_ids: list[UUID], session_maker: async_sessionmaker[AsyncSession]
+) -> None:
+    """Send failure webhooks for these runs in the background (when any are on)."""
     from app.domain.notifications.dispatch import schedule_failure_notifications
 
-    schedule_failure_notifications(execution_ids)
+    try:
+        schedule_failure_notifications(execution_ids, session_maker)
+    except Exception:
+        logger.exception("Could not start failure webhooks for %s", execution_ids)
 
 
 _dispatcher: ExecutionDispatcher | None = None

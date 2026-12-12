@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import * as api from "@api";
 import { renderWithProviders } from "../test/render";
 import { SchedulesPage } from "./SchedulesPage";
@@ -9,6 +10,8 @@ vi.mock("@api", async (importOriginal) => ({
   listSchedules: vi.fn(),
   listWorkflows: vi.fn(),
   listServers: vi.fn(),
+  getWebhook: vi.fn(),
+  listWebhookDeliveries: vi.fn(),
 }));
 
 function schedule(id: string, extra: Partial<api.ScheduleResponse> = {}): api.ScheduleResponse {
@@ -64,5 +67,24 @@ describe("SchedulesPage", () => {
     renderWithProviders(<SchedulesPage />);
 
     expect(await screen.findByText("Could not load schedules")).toBeInTheDocument();
+  });
+
+  it("opens a schedule's failure webhook", async () => {
+    vi.mocked(api.listSchedules).mockResolvedValue({ schedules: [schedule("a")], total: 1 });
+    vi.mocked(api.getWebhook).mockResolvedValue({
+      enabled: false,
+      url: null,
+      has_secret: false,
+      can_manage: true,
+      updated_by: null,
+      updated_at: null,
+    });
+    vi.mocked(api.listWebhookDeliveries).mockResolvedValue({ deliveries: [] });
+    renderWithProviders(<SchedulesPage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Failure webhook" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByLabelText("Webhook URL")).toBeInTheDocument();
+    expect(api.getWebhook).toHaveBeenCalledWith({ kind: "schedule", scheduleId: "a" });
   });
 });
