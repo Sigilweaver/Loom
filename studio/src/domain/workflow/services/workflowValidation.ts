@@ -9,6 +9,7 @@
  */
 import type { Tool, Wire, ToolConfig } from '@domain/workflow/entities/workflow';
 import { textInputProblems } from './textInput';
+import { binConfigProblems } from './bin';
 import { wouldCreateCycle } from '@domain/workflow/services/loopDetection';
 
 export type IssueSeverity = 'error' | 'warning';
@@ -301,6 +302,8 @@ const CONFIG_RULES: Record<string, ConfigRule> = {
     }
     return issues;
   },
+
+  Bin: (config) => binConfigProblems(config).map(error),
 
   Cleanse: (config) => {
     const issues = [];

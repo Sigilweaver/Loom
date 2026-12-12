@@ -41,6 +41,7 @@ _SOCKETS: dict[str, tuple[list[str], list[str]]] = {
     "Window": (["input"], ["output"]),
     "TopN": (["input"], ["output"]),
     "FindReplace": (["input", "input-lookup"], ["output"]),
+    "Bin": (["input"], ["output"]),
     "Cleanse": (["input"], ["output"]),
     "TextInput": ([], ["output"]),
 }
@@ -380,6 +381,38 @@ async def test_find_replace_export_matches_engine(tmp_path: Path):
     await _run_both(
         _workflow(tools, wires), tmp_path, ["fr_emb.csv", "fr_cls.csv", "fr_num.csv"]
     )
+
+
+@pytest.mark.asyncio
+async def test_bin_export_matches_engine(tmp_path: Path):
+    """Age has nulls and Fare has ties and zeros; SibSp and Parch repeat a lot,
+    so some quantile tiles are empty."""
+    configs: dict[str, dict[str, Any]] = {
+        "width": {"column": "Age", "count": 5, "groupBy": ["Pclass"]},
+        "width_lbl": {
+            "column": "Fare",
+            "count": 3,
+            "output": "label",
+            "leftClosed": True,
+            "outputColumn": "fare_bin",
+        },
+        "tile": {"column": "SibSp", "method": "quantile", "count": 4, "groupBy": ["Sex"]},
+        "tile_lbl": {"column": "Fare", "method": "quantile", "count": 10, "output": "label"},
+        "brk": {"column": "Age", "method": "breaks", "breaks": [12, 18, 40.5, 65]},
+        "brk_lbl": {
+            "column": "Parch",
+            "method": "breaks",
+            "breaks": [0, 2],
+            "output": "label",
+            "leftClosed": True,
+        },
+    }
+    tools = [_csv_input("in1")]
+    wires = []
+    for name, config in configs.items():
+        tools += [_tool(name, "Bin", config), _csv_output(f"out_{name}", tmp_path / f"{name}.csv")]
+        wires += [_wire("in1", "output", name), _wire(name, "output", f"out_{name}")]
+    await _run_both(_workflow(tools, wires), tmp_path, [f"{name}.csv" for name in configs])
 
 
 @pytest.mark.asyncio

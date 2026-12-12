@@ -254,6 +254,7 @@ The `.swwf` workflow format includes these engine-related fields:
 | **Formula** | Add calculated column         | `input` -> `output`                         |
 | **Sample**  | Sample subset of rows         | `input` -> `output`                         |
 | **TopN** (Top N) | Keep the N highest or lowest rows, per group | `input` -> `output` |
+| **Bin** | Add the bin or tile of a number column, per group | `input` -> `output` |
 | **Unique**  | Deduplicate rows              | `input` -> `output-unique`, `output-duplicate` |
 | **SplitText** (Split Text) | Split a text column into columns or rows | `input` -> `output` |
 | **Window**  | Running totals, lag/lead, rank and moving windows per group | `input` -> `output` |
@@ -485,6 +486,23 @@ Functions: `running_sum`, `running_mean`, `running_count`, `row_number`, `lag`, 
 ```
 
 Keeps the first `n` rows (default 5, at least 1) of each `group_by` group (default empty: the whole table) in `order_by` order. `order_by` needs at least one key; `descending` defaults to `false` (lowest first), and nulls sort last in both directions, so a null is never top. `ties` is `exact` (default: exactly `n` rows, tied rows taken in input order by a stable sort) or `include` (also every row tied with the `n`-th row on every order column, so a group can return more than `n`; nulls tie with nulls). Output has the input's columns; rows are sorted by the group columns (ascending, nulls last) and then by `order_by`, so each group's rows are together, best first. Unknown keys inside `order_by` are errors, and so are a column in both `group_by` and `order_by`, a missing column, and ordering by a List or Struct column (from `get_output_schema` and `execute`). Blocking and cached.
+
+### Bin
+
+```json
+{
+  "column": "sales",
+  "method": "quantile",
+  "count": 4,
+  "breaks": [],
+  "groupBy": ["region"],
+  "output": "number",
+  "outputColumn": "Bin",
+  "leftClosed": false
+}
+```
+
+Adds `outputColumn` (default `Bin`; an existing input name is an error) with the bin of `column`, which must be a number column (integer, float or Decimal). `method` is `equalWidth` (default: `count` equal-width bins from min to max with `Expr.bin_intervals(count)`; the min is bin 1 and the max bin `count`; all values equal is bin 1), `quantile` (`count` tiles with `Expr.bin_quantiles(count)`; equal values share a tile, so tiles can be empty and the numbers in use can skip) or `breaks` (strictly ascending finite numbers, at most 999; N breaks make N + 1 bins with `Expr.bin_intervals(breaks)`). `count` is 1 to 1000 (default 4). `groupBy` computes `equalWidth` and `quantile` within each group with `.over()`, and is ignored for `breaks`; the binned column cannot be a group column. Bins are right-closed `(a, b]` unless `leftClosed` is `true`. `output` is `number` (1-based, UInt32) or `label` (String, such as `(0, 10]`, with `-inf` and `inf` at the open ends). Nulls and NaN get a null bin; for `equalWidth` infinite values do too and are left out of the min and max. Rows, their order and the input columns are unchanged. Blocking and cached except for `breaks`.
 
 ### Cleanse
 

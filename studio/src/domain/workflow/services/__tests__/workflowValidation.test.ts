@@ -339,6 +339,56 @@ describe('validateWorkflow', () => {
       });
     });
 
+    describe('Bin', () => {
+      const bin = (config: ToolConfig) => messages(run(makeTool('b', 'Bin', config)));
+
+      it('asks for a column with the Studio default', () => {
+        expect(bin({ ...TOOL_DEFAULT_CONFIGS.Bin })).toEqual(['Choose the number column to bin.']);
+        expect(bin({})).toEqual(['Choose the number column to bin.']);
+      });
+
+      it('accepts complete configs', () => {
+        expect(bin({ ...TOOL_DEFAULT_CONFIGS.Bin, column: 'age' })).toEqual([]);
+        expect(bin({ column: 'age', method: 'quantile', count: 1000, groupBy: ['g'], output: 'label' })).toEqual([]);
+        expect(bin({ column: 'age', method: 'breaks', breaks: [-1, 0, 2.5], leftClosed: true })).toEqual([]);
+      });
+
+      it.each([0, 1001, 2.5, null, '4'])('refuses count = %s', (count) => {
+        expect(bin({ column: 'age', count } as ToolConfig)).toEqual([
+          'Number of bins must be a whole number from 1 to 1000.',
+        ]);
+      });
+
+      it('does not check the count for break points, or break points for other methods', () => {
+        expect(bin({ column: 'age', method: 'breaks', breaks: [1], count: 0 })).toEqual([]);
+        expect(bin({ column: 'age', breaks: [3, 1] })).toEqual([]);
+      });
+
+      it('checks break points', () => {
+        const breaks = (value: unknown) => bin({ column: 'age', method: 'breaks', breaks: value } as ToolConfig);
+        expect(breaks([])).toEqual(['Enter at least one break point.']);
+        expect(breaks(undefined)).toEqual(['Enter at least one break point.']);
+        expect(breaks([1, '2'])).toEqual(['Break points must be numbers.']);
+        expect(breaks([1, 1])).toEqual(['Break points must go up from left to right, with no repeats.']);
+        expect(breaks([2, 1])).toEqual(['Break points must go up from left to right, with no repeats.']);
+        expect(breaks(Array.from({ length: 1000 }, (_, i) => i))).toEqual(['Enter at most 999 break points.']);
+        expect(breaks(Array.from({ length: 999 }, (_, i) => i))).toEqual([]);
+      });
+
+      it('refuses the binned column as a group, except for break points', () => {
+        expect(bin({ column: 'age', groupBy: ['age'] })).toEqual([
+          'age is both the column to bin and a group column. Remove it from the groups.',
+        ]);
+        expect(bin({ column: 'age', method: 'breaks', breaks: [1], groupBy: ['age'] })).toEqual([]);
+      });
+
+      it('checks the method, output and new column name', () => {
+        expect(bin({ column: 'age', method: 'width' })).toEqual(['Method must be equalWidth, quantile or breaks.']);
+        expect(bin({ column: 'age', output: 'text' })).toEqual(['Output must be number or label.']);
+        expect(bin({ column: 'age', outputColumn: '' })).toEqual(['Enter a name for the new column.']);
+      });
+    });
+
     describe('Window', () => {
       const win = (config: ToolConfig) => messages(run(makeTool('w', 'Window', config)));
       const op = (fields: Record<string, unknown>) => ({ output_name: 'x', ...fields });

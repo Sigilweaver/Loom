@@ -2,6 +2,7 @@
 
 # Import tool implementations to trigger @register_tool decorators
 from app.domain.tools.implementations import (
+    BinTool,
     CleanseTool,
     FilterTool,
     FindReplaceTool,
@@ -46,4 +47,5 @@ __all__ = [
     "TextInputTool",
     "TopNTool",
     "FindReplaceTool",
+    "BinTool",
 ]

@@ -7,6 +7,7 @@ and use them for both runtime execution and Python code generation.
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
+from itertools import pairwise
 from typing import Any, Literal, get_args
 
 import polars as pl
@@ -1809,4 +1810,237 @@ class FindReplaceOperation:
             "    .drop(_fr_key, _fr_value, _fr_hit)",
             ")",
         ]
+        return lines
+
+
+BinMethod = Literal["equalWidth", "quantile", "breaks"]
+BIN_METHODS: tuple[str, ...] = get_args(BinMethod)
+BinOutput = Literal["number", "label"]
+BIN_OUTPUTS: tuple[str, ...] = get_args(BinOutput)
+
+# The most bins a Bin tool makes: count for equal width and quantile, break
+# points + 1 for breaks.
+BIN_MAX_BINS = 1000
+
+# A struct field that holds the label while it is built (bin_intervals and
+# bin_quantiles name their fields bin, left and right).
+_BIN_LABEL_FIELD = "label"
+
+
+def bin_break_text(value: int | float) -> str:
+    """A break point as it appears in a label: 10 for an int, 2.5 for a float."""
+    return repr(value)
+
+
+def bin_break_labels(breaks: list[int | float], left_closed: bool) -> list[str]:
+    """Labels of the len(breaks) + 1 bins that ``breaks`` make, lowest first.
+
+    Right-closed (the default) bins read ``(-inf, a]``, ``(a, b]`` ... ``(z, inf]``;
+    left-closed ones ``[-inf, a)``, ``[a, b)`` ... ``[z, inf)``. The open ends are
+    written -inf and inf, as for equal width and quantile bins.
+    """
+    opening, closing = ("[", ")") if left_closed else ("(", "]")
+    edges = ["-inf", *(bin_break_text(b) for b in breaks), "inf"]
+    return [f"{opening}{lo}, {hi}{closing}" for lo, hi in pairwise(edges)]
+
+
+def bin_normalize_breaks(breaks: list[int | float]) -> list[int] | list[float]:
+    """Polars wants break points of one type: whole numbers stay ints unless a
+    float is among them, then all are floats."""
+    if any(isinstance(b, float) for b in breaks):
+        return [float(b) for b in breaks]
+    return [int(b) for b in breaks]
+
+
+@dataclass
+class BinOperation:
+    """Add a column with the bin each row's ``column`` value falls in.
+
+    - ``equalWidth``: ``count`` bins of equal width from the smallest to the
+      largest value (``bin_intervals(count)``). The first and last bins are
+      open-ended, so the smallest value is in bin 1 and the largest in bin
+      ``count``. When every value is the same there is nothing to split and
+      every row is in bin 1. NaN and infinite values of a float column are not
+      on that range, so their bin is null.
+    - ``quantile``: ``count`` tiles with about the same number of rows
+      (``bin_quantiles(count)``). Equal values always share a tile, so with
+      many repeated values some tiles are empty and the numbers in use can
+      skip (only tiles 1 and 4, say). NaN gets a null tile.
+    - ``breaks``: the given ascending break points make ``len(breaks) + 1``
+      bins: values up to the first break are bin 1, values past the last are
+      bin ``len(breaks) + 1``. NaN gets a null bin.
+
+    Bins are right-closed, ``(a, b]``, unless ``left_closed``: ``[a, b)``.
+    ``group_by`` computes equal width and quantile bins within each group
+    (breaks are the same for every row). Nulls stay null. ``output`` is the
+    1-based bin ``number`` (UInt32) or its interval ``label`` as text, such as
+    ``(0, 10]``. Rows and their order are unchanged; the new column is added at
+    the end.
+    """
+
+    column: str
+    method: BinMethod = "equalWidth"
+    count: int = 4
+    breaks: list[int | float] = field(default_factory=list)
+    group_by: list[str] = field(default_factory=list)
+    output: BinOutput = "number"
+    output_column: str = "Bin"
+    left_closed: bool = False
+
+    def _check(self) -> None:
+        if self.method == "breaks":
+            if not self.breaks:
+                raise ToolError("Bin: enter at least one break point")
+        elif not 1 <= self.count <= BIN_MAX_BINS:
+            raise ToolError(f"Bin: the number of bins must be from 1 to {BIN_MAX_BINS}")
+
+    def _closing(self) -> tuple[str, str]:
+        return ("[", ")") if self.left_closed else ("(", "]")
+
+    def _label_field(self) -> pl.Expr:
+        """Label text from the bin, left and right fields (nulls at open ends)."""
+        opening, closing = self._closing()
+        text = pl.concat_str(
+            [
+                pl.lit(opening),
+                pl.field("left").cast(pl.String).fill_null("-inf"),
+                pl.lit(", "),
+                pl.field("right").cast(pl.String).fill_null("inf"),
+                pl.lit(closing),
+            ]
+        )
+        return pl.when(pl.field("bin").is_not_null()).then(text).alias(_BIN_LABEL_FIELD)
+
+    def _label_field_code(self) -> str:
+        opening, closing = self._closing()
+        return (
+            'pl.when(pl.field("bin").is_not_null()).then(pl.concat_str(['
+            f'pl.lit("{opening}"), pl.field("left").cast(pl.String).fill_null("-inf"), '
+            'pl.lit(", "), pl.field("right").cast(pl.String).fill_null("inf"), '
+            f'pl.lit("{closing}")])).alias({_q(_BIN_LABEL_FIELD)})'
+        )
+
+    def _source(self, schema: pl.Schema) -> pl.Expr:
+        """The column, with NaN (and for equal width infinity) as null.
+
+        Only float columns hold NaN or infinity; Decimal refuses the checks.
+        """
+        col = pl.col(self.column)
+        if not schema[self.column].is_float():
+            return col
+        if self.method == "equalWidth":
+            return pl.when(col.is_finite()).then(col)
+        return col.fill_nan(None)
+
+    def _source_code(self, input_var: str) -> list[str]:
+        """Lines that define ``_bin_src``, as _source does."""
+        clean = (
+            "pl.when(_bin_src.is_finite()).then(_bin_src)"
+            if self.method == "equalWidth"
+            else "_bin_src.fill_nan(None)"
+        )
+        return [
+            f"_bin_src = pl.col({_q(self.column)})",
+            f"if {input_var}.collect_schema()[{_q(self.column)}].is_float():",
+            f"    _bin_src = {clean}",
+        ]
+
+    def expr(self, schema: pl.Schema) -> pl.Expr:
+        """The new column, named."""
+        self._check()
+        src = self._source(schema)
+        right_closed = not self.left_closed
+
+        if self.method == "breaks":
+            breaks = bin_normalize_breaks(self.breaks)
+            if self.output == "label":
+                labels = bin_break_labels(self.breaks, self.left_closed)
+                result = src.bin_intervals(
+                    breaks, labels=labels, right_closed=right_closed
+                ).cast(pl.String)
+            else:
+                result = src.bin_intervals(breaks, labels=False, right_closed=right_closed) + 1
+            return result.alias(self.output_column)
+
+        binner = src.bin_intervals if self.method == "equalWidth" else src.bin_quantiles
+        if self.output == "label":
+            binned = binner(
+                self.count, labels=False, include_intervals=True, right_closed=right_closed
+            )
+            if self.group_by:
+                binned = binned.over(self.group_by)
+            result = binned.struct.with_fields(self._label_field()).struct.field(_BIN_LABEL_FIELD)
+            return result.alias(self.output_column)
+
+        index = binner(self.count, labels=False, right_closed=right_closed)
+        if self.method == "equalWidth":
+            # All values equal: bin_intervals puts them in the last bin when
+            # left-closed; every row is bin 1 instead, either way.
+            index = (
+                pl.when((src.min() == src.max()) & src.is_not_null())
+                .then(pl.lit(0, dtype=pl.UInt32))
+                .otherwise(index)
+            )
+        if self.group_by:
+            index = index.over(self.group_by)
+        return (index + 1).alias(self.output_column)
+
+    def execute(self, lf: pl.LazyFrame) -> pl.LazyFrame:
+        """Add the bin column, keeping the plan lazy."""
+        return lf.with_columns(self.expr(lf.collect_schema()))
+
+    def to_code(self, input_var: str, output_var: str) -> list[str]:
+        """Generate Python code for the bin column."""
+        self._check()
+        right_closed = not self.left_closed
+        out = _q(self.output_column)
+        lines = self._source_code(input_var)
+
+        if self.method == "breaks":
+            breaks = repr(bin_normalize_breaks(self.breaks))
+            if self.output == "label":
+                labels = repr(bin_break_labels(self.breaks, self.left_closed))
+                expr = (
+                    f"_bin_src.bin_intervals({breaks}, labels={labels}, "
+                    f"right_closed={right_closed}).cast(pl.String)"
+                )
+            else:
+                expr = (
+                    f"(_bin_src.bin_intervals({breaks}, labels=False, "
+                    f"right_closed={right_closed}) + 1)"
+                )
+            lines.append(f"{output_var} = {input_var}.with_columns({expr}.alias({out}))")
+            return lines
+
+        binner = (
+            "_bin_src.bin_intervals" if self.method == "equalWidth" else "_bin_src.bin_quantiles"
+        )
+        over = ""
+        if self.group_by:
+            over = f".over([{', '.join(_q(c) for c in self.group_by)}])"
+
+        if self.output == "label":
+            lines.extend(
+                [
+                    f"_bin = {binner}({self.count}, labels=False, include_intervals=True, "
+                    f"right_closed={right_closed}){over}",
+                    f"_bin = _bin.struct.with_fields({self._label_field_code()})",
+                    f"{output_var} = {input_var}.with_columns("
+                    f"_bin.struct.field({_q(_BIN_LABEL_FIELD)}).alias({out}))",
+                ]
+            )
+            return lines
+
+        lines.append(f"_bin = {binner}({self.count}, labels=False, right_closed={right_closed})")
+        if self.method == "equalWidth":
+            lines.extend(
+                [
+                    "_bin = (",
+                    "    pl.when((_bin_src.min() == _bin_src.max()) & _bin_src.is_not_null())",
+                    "    .then(pl.lit(0, dtype=pl.UInt32))",
+                    "    .otherwise(_bin)",
+                    ")",
+                ]
+            )
+        lines.append(f"{output_var} = {input_var}.with_columns((_bin{over} + 1).alias({out}))")
         return lines

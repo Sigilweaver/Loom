@@ -23,6 +23,7 @@ import { SelectConfiguration } from "@components/config/prepare/SelectConfigurat
 import { SortConfiguration } from "@components/config/prepare/SortConfiguration";
 import { SampleConfiguration } from "@components/config/prepare/SampleConfiguration";
 import { TopNConfiguration } from "@components/config/prepare/TopNConfiguration";
+import { BinConfiguration } from "@components/config/prepare/BinConfiguration";
 import { UniqueConfiguration } from "@components/config/prepare/UniqueConfiguration";
 import { SplitTextConfiguration } from "@components/config/prepare/SplitTextConfiguration";
 import { WindowConfiguration } from "@components/config/prepare/WindowConfiguration";
@@ -115,6 +116,10 @@ export const TOOL_CONFIG_REGISTRY: Record<string, ToolConfigEntry> = {
   },
   TopN: {
     component: TopNConfiguration,
+    needsWorkflowContext: true,
+  },
+  Bin: {
+    component: BinConfiguration,
     needsWorkflowContext: true,
   },
   Unique: {
