@@ -268,6 +268,7 @@ class InputTool(BaseTool):
 | Unpivot | `False` | `False` | Streaming-compatible |
 | SplitText | `False` | `False` | Streaming-compatible (rows mode uses `explode`) |
 | Window | `True` | `True` | Always cached (each group needs all its rows, in order) |
+| TopN | `True` | `True` | Always cached (the top rows are known only after every row) |
 | Cleanse | `False` | `False` | Streaming-compatible |
 | TextInput | `False` | `False` | The table is built from the config, already in memory |
 

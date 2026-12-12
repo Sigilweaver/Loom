@@ -74,6 +74,10 @@ const SPLIT_TEXT_MAX_COUNT = 100;
 // Window functions that read no column (match the Server's WindowTool).
 const WINDOW_COLUMNLESS = new Set(['row_number']);
 
+// Top N defaults (match the Server's TopNTool).
+const TOP_N_DEFAULT_N = 5;
+const TOP_N_TIES = new Set(['exact', 'include']);
+
 // Cleanse defaults (match the Server's CleanseTool).
 const CLEANSE_DEFAULT_TRIM = 'both';
 const CLEANSE_DEFAULT_CASE = 'none';
@@ -248,6 +252,28 @@ const CONFIG_RULES: Record<string, ConfigRule> = {
     });
     if (badWindow) {
       issues.push(error('Moving windows need a size of 1 or more and at most that many minimum values.'));
+    }
+    return issues;
+  },
+
+  TopN: (config) => {
+    const issues = [];
+    if (!isWholeAtLeastOne(config.n === undefined ? TOP_N_DEFAULT_N : config.n)) {
+      issues.push(error('Rows to keep (N) must be a whole number of 1 or more.'));
+    }
+    const orderBy = Array.isArray(config.order_by) ? config.order_by.map(asRecord) : [];
+    if (orderBy.length === 0) {
+      issues.push(error('Choose at least one column to order by.'));
+    } else if (!orderBy.every((o) => isNonEmptyString(o.column))) {
+      issues.push(error('Choose a column for each order entry.'));
+    }
+    const groupBy: unknown[] = Array.isArray(config.group_by) ? config.group_by : [];
+    const both = orderBy.map((o) => o.column).filter((c) => isNonEmptyString(c) && groupBy.includes(c));
+    if (both.length > 0) {
+      issues.push(error(`Use a column either to group by or to order by, not both: ${both.join(', ')}.`));
+    }
+    if (config.ties !== undefined && !TOP_N_TIES.has(String(config.ties))) {
+      issues.push(error('Ties must be exact or include.'));
     }
     return issues;
   },

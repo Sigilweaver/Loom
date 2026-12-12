@@ -39,6 +39,7 @@ _SOCKETS: dict[str, tuple[list[str], list[str]]] = {
     "Unique": (["input"], ["output-unique", "output-duplicate"]),
     "SplitText": (["input"], ["output"]),
     "Window": (["input"], ["output"]),
+    "TopN": (["input"], ["output"]),
     "Cleanse": (["input"], ["output"]),
     "TextInput": ([], ["output"]),
 }
@@ -273,6 +274,49 @@ async def test_window_export_matches_engine(tmp_path: Path):
         _wire("all", "output", "out_w"),
     ]
     await _run_both(_workflow(tools, wires), tmp_path, ["window.csv"])
+
+
+@pytest.mark.asyncio
+async def test_top_n_export_matches_engine(tmp_path: Path):
+    """Fare has ties (include keeps them); Age, Cabin and Embarked have nulls."""
+    tools = [
+        _csv_input("in1"),
+        _tool(
+            "grp",
+            "TopN",
+            {
+                "n": 3,
+                "group_by": ["Pclass", "Sex"],
+                "order_by": [{"column": "Fare", "descending": True}, {"column": "Age"}],
+                "ties": "include",
+            },
+        ),
+        _tool("all", "TopN", {"n": 10, "order_by": [{"column": "Age"}]}),
+        _tool(
+            "nul",
+            "TopN",
+            {
+                "n": 2,
+                "group_by": ["Embarked"],
+                "order_by": [{"column": "Cabin", "descending": True}],
+                "ties": "exact",
+            },
+        ),
+        _csv_output("out_g", tmp_path / "top_grp.csv"),
+        _csv_output("out_a", tmp_path / "top_all.csv"),
+        _csv_output("out_n", tmp_path / "top_nul.csv"),
+    ]
+    wires = [
+        _wire("in1", "output", "grp"),
+        _wire("in1", "output", "all"),
+        _wire("in1", "output", "nul"),
+        _wire("grp", "output", "out_g"),
+        _wire("all", "output", "out_a"),
+        _wire("nul", "output", "out_n"),
+    ]
+    await _run_both(
+        _workflow(tools, wires), tmp_path, ["top_grp.csv", "top_all.csv", "top_nul.csv"]
+    )
 
 
 @pytest.mark.asyncio

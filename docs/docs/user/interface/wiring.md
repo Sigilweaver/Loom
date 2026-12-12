@@ -54,7 +54,7 @@ Studio shows a letter on sockets that need one.
 | Filter      | `input`               |       | Data to filter                           |
 |             | `output-true`         | `T`   | Rows where the condition is true         |
 |             | `output-false`        | `F`   | Rows where it is false                   |
-| Schema, Sort, Calculate, Sample, Split Text, Window, Cleanse, Aggregate, Pivot, Unpivot | `input`, `output` | | One in, one out |
+| Schema, Sort, Calculate, Sample, Top N, Split Text, Window, Cleanse, Aggregate, Pivot, Unpivot | `input`, `output` | | One in, one out |
 | Unique      | `input`               |       | Data to check                            |
 |             | `output-unique`       | `U`   | Rows counted as unique                   |
 |             | `output-duplicate`    | `D`   | Rows counted as duplicates               |

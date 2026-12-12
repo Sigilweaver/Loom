@@ -82,6 +82,15 @@ export const TOOL_CONFIG_EXAMPLES: ToolConfigExample[] = [
     listEnums: ['mode'],
   },
   {
+    type: 'TopN',
+    examples: [
+      { n: 3, order_by: [{ column: 'amount', descending: true }], group_by: ['customer_id'], ties: 'exact' },
+      { n: 10, order_by: [{ column: 'price', descending: false }, { column: 'name', descending: false }] },
+    ],
+    notes: 'Keeps the n best rows of each group (empty group_by: the whole table). Set descending: true on an order_by key for the highest values; descending defaults to false (lowest). Nulls are never top. ties: include also keeps rows tied with the nth row. Output is sorted by group_by then order_by. A column cannot be in both group_by and order_by.',
+    listEnums: ['ties'],
+  },
+  {
     type: 'Unique',
     examples: [{ columns: ['customer_id'], mode: 'First' }],
     notes: 'Empty columns means all columns. Duplicates go to output-duplicate.',

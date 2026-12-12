@@ -253,6 +253,7 @@ The `.swwf` workflow format includes these engine-related fields:
 | **Sort**    | Sort rows by columns          | `input` -> `output`                         |
 | **Formula** | Add calculated column         | `input` -> `output`                         |
 | **Sample**  | Sample subset of rows         | `input` -> `output`                         |
+| **TopN** (Top N) | Keep the N highest or lowest rows, per group | `input` -> `output` |
 | **Unique**  | Deduplicate rows              | `input` -> `output-unique`, `output-duplicate` |
 | **SplitText** (Split Text) | Split a text column into columns or rows | `input` -> `output` |
 | **Window**  | Running totals, lag/lead, rank and moving windows per group | `input` -> `output` |
@@ -455,6 +456,19 @@ Modes: `columns` adds `count` (1 to 100) String columns `<column>_1` to `<column
 ```
 
 Functions: `running_sum`, `running_mean`, `running_count`, `row_number`, `lag`, `lead`, `rank` (`method` `ordinal`, `dense` or `min`, default `min`), `moving_average` and `moving_sum` (`window_size`, default 3, and `min_periods`, default the window size). `offset` (lag/lead) defaults to 1. `group_by` and `order_by` default to empty: the whole table, in input order. Order keys sort nulls last. Output keeps every input row and column in the input order and adds one column per operation. Unknown keys inside `order_by` and `operations` are errors. A new name that already exists in the input, a missing column, or a non-number column for the total and average functions is an error from `get_output_schema` and `execute`.
+
+### TopN
+
+```json
+{
+  "n": 3,
+  "order_by": [{ "column": "sales", "descending": true }],
+  "group_by": ["store"],
+  "ties": "exact"
+}
+```
+
+Keeps the first `n` rows (default 5, at least 1) of each `group_by` group (default empty: the whole table) in `order_by` order. `order_by` needs at least one key; `descending` defaults to `false` (lowest first), and nulls sort last in both directions, so a null is never top. `ties` is `exact` (default: exactly `n` rows, tied rows taken in input order by a stable sort) or `include` (also every row tied with the `n`-th row on every order column, so a group can return more than `n`; nulls tie with nulls). Output has the input's columns; rows are sorted by the group columns (ascending, nulls last) and then by `order_by`, so each group's rows are together, best first. Unknown keys inside `order_by` are errors, and so are a column in both `group_by` and `order_by`, a missing column, and ordering by a List or Struct column (from `get_output_schema` and `execute`). Blocking and cached.
 
 ### Cleanse
 

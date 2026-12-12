@@ -186,6 +186,7 @@ describe('Studio tool schemas vs Server config models', () => {
       'Formula.operations',
       'Select.columnConfigs',
       'Sort.sortColumns',
+      'TopN.order_by',
       'Window.operations',
       'Window.order_by',
     ]);

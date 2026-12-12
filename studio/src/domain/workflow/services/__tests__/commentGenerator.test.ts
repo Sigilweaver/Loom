@@ -366,6 +366,29 @@ describe("commentGenerator", () => {
     });
   });
 
+  describe("Top N tool", () => {
+    it("should be empty without an order column", () => {
+      expect(generateComment("TopN", { n: 5, order_by: [], group_by: [], ties: "exact" })).toBe("");
+    });
+
+    it("should describe the highest rows per group", () => {
+      const config: ToolConfig = {
+        n: 3,
+        order_by: [{ column: "sales", descending: true }],
+        group_by: ["store", "region"],
+      };
+      expect(generateComment("TopN", config)).toBe("Top 3 by sales per store, region");
+    });
+
+    it("should describe the lowest rows, the default N, more keys and ties", () => {
+      const config: ToolConfig = {
+        order_by: [{ column: "price" }, { column: "name", descending: true }],
+        ties: "include",
+      };
+      expect(generateComment("TopN", config)).toBe("Bottom 5 by price +1 more with ties");
+    });
+  });
+
   describe("Window tool", () => {
     it("should be empty without calculations", () => {
       expect(generateComment("Window", { group_by: [], order_by: [], operations: [] })).toBe("");

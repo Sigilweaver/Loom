@@ -1507,3 +1507,146 @@ class CleanseOperation:
             )
         lines.append(f"{output_var} = {input_var}.with_columns(_cleanse_exprs)")
         return lines
+
+
+TopNTies = Literal["exact", "include"]
+TOP_N_TIES: tuple[str, ...] = get_args(TopNTies)
+
+# A frame cannot hold more rows than this, so a larger n keeps every row.
+# Polars refuses a head() past it, so n is capped here.
+TOP_N_MAX_ROWS = 2**63 - 1
+
+# Names of the temporary columns used to keep tied rows (ties "include").
+_TOP_N_POSITION = "__top_n_pos"
+_TOP_N_BLOCK = "__top_n_block"
+
+
+def _free_name(base: str, names: list[str]) -> str:
+    """``base`` with underscores in front until it is not one of ``names``."""
+    name = base
+    while name in names:
+        name = "_" + name
+    return name
+
+
+def top_n_helper_names(names: list[str]) -> tuple[str, str]:
+    """Names for the position and tie-block columns that no input column has."""
+    return _free_name(_TOP_N_POSITION, names), _free_name(_TOP_N_BLOCK, names)
+
+
+@dataclass
+class TopNOperation:
+    """Keep the first ``n`` rows of each group in ``order_by`` order.
+
+    Rows are sorted by the group columns (ascending, nulls last) and then by
+    ``order_by`` (each key ascending or descending, nulls last), with ties kept
+    in input order. That sort is also the output order, so each group's rows
+    are together, best first. With no ``group_by`` the whole table is one
+    group.
+
+    ``ties``:
+    - ``exact``: exactly ``n`` rows per group (fewer if the group is smaller);
+      rows tied on every order column are taken in input order.
+    - ``include``: also every row tied with the ``n``-th row on every order
+      column, so a group can return more than ``n`` rows. Nulls tie with
+      nulls.
+    """
+
+    n: int = 5
+    order_by: list[WindowOrder] = field(default_factory=list)
+    group_by: list[str] = field(default_factory=list)
+    ties: TopNTies = "exact"
+
+    def _limit(self) -> int:
+        return min(self.n, TOP_N_MAX_ROWS)
+
+    def _keys(self) -> list[str]:
+        return [*self.group_by, *(o.column for o in self.order_by)]
+
+    def _descending(self) -> list[bool]:
+        return [False] * len(self.group_by) + [o.descending for o in self.order_by]
+
+    def execute(self, lf: pl.LazyFrame) -> pl.LazyFrame:
+        """Keep the top rows, keeping the plan lazy."""
+        if not self.order_by:
+            raise ToolError("Top N: choose at least one column to order by")
+        limit = self._limit()
+        ordered = lf.sort(
+            self._keys(),
+            descending=self._descending(),
+            nulls_last=True,
+            maintain_order=True,
+        )
+
+        position = pl.int_range(pl.len())
+        if self.group_by:
+            position = position.over(self.group_by)
+
+        if self.ties == "exact":
+            if not self.group_by:
+                return ordered.head(limit)
+            return ordered.filter(position < limit)
+
+        # Rows tied on every group and order column form one block (the sort
+        # puts them next to each other); a block is kept when its first row is
+        # within the limit. ne_missing makes two nulls equal.
+        pos, block = top_n_helper_names(lf.collect_schema().names())
+        changed = pl.any_horizontal(
+            [pl.col(c).ne_missing(pl.col(c).shift(1)) for c in self._keys()]
+        )
+        return (
+            ordered.with_columns(
+                position.alias(pos),
+                changed.cast(pl.UInt64).cum_sum().alias(block),
+            )
+            .filter(pl.col(pos).min().over(block) < limit)
+            .drop(pos, block)
+        )
+
+    def to_code(self, input_var: str, output_var: str) -> list[str]:
+        """Generate Python code for the top rows."""
+        if not self.order_by:
+            raise ToolError("Top N: choose at least one column to order by")
+        limit = self._limit()
+        keys = ", ".join(_q(c) for c in self._keys())
+        desc = ", ".join(str(d) for d in self._descending())
+        sort = (
+            f"{input_var}.sort([{keys}], descending=[{desc}], nulls_last=True, "
+            "maintain_order=True)"
+        )
+
+        position = "pl.int_range(pl.len())"
+        if self.group_by:
+            position += f".over([{', '.join(_q(c) for c in self.group_by)}])"
+
+        if self.ties == "exact":
+            if not self.group_by:
+                return [f"{output_var} = {sort}.head({limit})"]
+            return [
+                f"{output_var} = (",
+                f"    {sort}",
+                f"    .filter({position} < {limit})",
+                ")",
+            ]
+
+        return [
+            f"_names = {input_var}.collect_schema().names()",
+            f"_pos = {_q(_TOP_N_POSITION)}",
+            "while _pos in _names:",
+            '    _pos = "_" + _pos',
+            f"_block = {_q(_TOP_N_BLOCK)}",
+            "while _block in _names:",
+            '    _block = "_" + _block',
+            "_changed = pl.any_horizontal(",
+            f"    [pl.col(c).ne_missing(pl.col(c).shift(1)) for c in [{keys}]]",
+            ")",
+            f"{output_var} = (",
+            f"    {sort}",
+            "    .with_columns(",
+            f"        {position}.alias(_pos),",
+            "        _changed.cast(pl.UInt64).cum_sum().alias(_block),",
+            "    )",
+            f"    .filter(pl.col(_pos).min().over(_block) < {limit})",
+            "    .drop(_pos, _block)",
+            ")",
+        ]

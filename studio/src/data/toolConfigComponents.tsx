@@ -22,6 +22,7 @@ import { FormulaConfiguration } from "@components/config/prepare/FormulaConfigur
 import { SelectConfiguration } from "@components/config/prepare/SelectConfiguration";
 import { SortConfiguration } from "@components/config/prepare/SortConfiguration";
 import { SampleConfiguration } from "@components/config/prepare/SampleConfiguration";
+import { TopNConfiguration } from "@components/config/prepare/TopNConfiguration";
 import { UniqueConfiguration } from "@components/config/prepare/UniqueConfiguration";
 import { SplitTextConfiguration } from "@components/config/prepare/SplitTextConfiguration";
 import { WindowConfiguration } from "@components/config/prepare/WindowConfiguration";
@@ -110,6 +111,10 @@ export const TOOL_CONFIG_REGISTRY: Record<string, ToolConfigEntry> = {
   Sample: {
     component: SampleConfiguration,
     needsWorkflowContext: false,
+  },
+  TopN: {
+    component: TopNConfiguration,
+    needsWorkflowContext: true,
   },
   Unique: {
     component: UniqueConfiguration,
