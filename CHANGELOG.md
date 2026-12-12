@@ -65,6 +65,7 @@ and documentation checked against the code.
 - **Hub backend Polars 2** - The Hub backend requires Polars 2, matching the Server
 - **Server and Hub Python dependencies** - FastAPI 0.168, uvicorn 0.56, pytest-xdist 3.9 and ruff 0.17.7 in both; cryptography 51 in the Server; Polars 2.2 in the Hub, matching the Server. passlib stays at 1.7.4
 - **Hub on SQLAlchemy 2.1** - The Hub backend's lockfile moves to SQLAlchemy 2.1.10. The execution dispatcher now checks that each claimed run has its claim token, which 2.1's typing made visible, and a migration test no longer uses the deprecated `Result.tuples()`
+- **Unused Python dependencies removed** - The Hub no longer installs passlib, bcrypt or structlog, and the Server no longer installs python-multipart; nothing imported them. Hub passwords were already hashed and checked with argon2-cffi (Argon2id), so stored passwords keep working unchanged
 - **Releases are drafts** - `release.yml` creates a draft for human review, marks tags containing `-` as pre-releases, requires a semver tag on `main` with a passing CI run, and pre-releases never update the stable download index or the `latest` Docker tag
 - **Hub server selection** - Automatic selection picks the least-loaded online server (ties broken at random) instead of always the first (#71)
 - **Hub-triggered runs** - Manual runs execute as the triggering user and scheduled runs as the schedule creator
