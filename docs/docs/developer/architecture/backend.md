@@ -15,7 +15,7 @@ The Server is a Python service that does all of Loom's data processing. It reads
 | Data | Polars | Lazy evaluation and speed |
 | Validation | Pydantic v2 | Typed request, response and tool config models |
 | Database reads | connectorx via `pl.read_database_uri` | Fast reads from PostgreSQL, MySQL, SQLite and SQL Server |
-| Packaging | PyInstaller | Single-binary distribution for desktop builds |
+| Packaging | PyInstaller | One-folder distribution for desktop builds |
 
 ## Directory structure
 

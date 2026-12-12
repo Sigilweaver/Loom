@@ -62,7 +62,7 @@ glyphs in source).
 #### 3. build-server.yml - Server Builds (Reusable)
 **Trigger**: Called by other workflows via `workflow_call`, or run by hand
 
-**Purpose**: Build Python server executables for all platforms
+**Purpose**: Build the one-folder Python server for all platforms
 
 **Inputs**: `sign` (sign the Windows and macOS servers; releases set it) and
 `retention-days` (artifact retention, default 7; `ci.yml` passes 1)
@@ -76,7 +76,8 @@ glyphs in source).
 PyInstaller builds for the CPU it runs on, so each macOS architecture builds
 its own Server.
 
-**Outputs**:
+**Outputs** (each holds `loom-server.tar`, the `loom-server/` folder packed so
+executable bits and links survive):
 - `server-linux` artifact
 - `server-win` artifact
 - `server-mac-arm64` artifact
@@ -85,8 +86,10 @@ its own Server.
 **Build Process**:
 1. Sets up Python environment
 2. Creates venv and installs dependencies
-3. Runs PyInstaller with sigilweaver.spec
-4. Uploads platform-specific executable
+3. Runs PyInstaller with sigilweaver.spec (a one-folder build in
+   `server/dist/loom-server/`)
+4. Signs the folder when `sign` is set (see Standalone server signing below)
+5. Packs the folder as a tar and uploads it
 
 **Can be tested standalone**:
 ```bash
@@ -99,7 +102,7 @@ gh workflow run build-server.yml
 **Trigger**: Called by `ci.yml` and `release.yml` via `workflow_call`, or run
 by hand (Actions > Build Studio > Run workflow)
 
-**Purpose**: Build the Tauri desktop installers, Full (bundled server sidecar)
+**Purpose**: Build the Tauri desktop installers, Full (bundled server folder)
 and Client (no server)
 
 **Inputs**: `variant` (`both`, `full` or `client`), `sign` (sign the Windows
@@ -120,10 +123,10 @@ releases set it) and `retention-days`
 `studio-full-linux-x64` and `studio-client-macos-arm64`
 
 **Build Process**:
-1. Downloads the matching server artifact (Full only)
+1. Downloads the matching server artifact and unpacks its tar (Full only)
 2. Runs `python scripts/build.py --studio-only [--client]`, which stages the
-   server as `studio/tauri/binaries/loom-server-<target-triple>` and runs
-   `tauri build --target <target-triple>`
+   server folder as `studio/tauri/binaries/loom-server/` (a `bundle.resources`
+   entry) and runs `tauri build --target <target-triple>`
 3. Launches the built binary with `scripts/smoke_desktop.py`: normal stop,
    force-quit recovery, a second launch, and (Linux, Full) shutdown with a
    request in flight
@@ -134,7 +137,7 @@ releases set it) and `retention-days`
 
 **Windows signing** (when `sign` is set): the job uses the `windows-signing`
 environment and the `AZURE_*` secrets. `scripts/build.py --windows-sign` signs
-the staged `loom-server` exe and passes `scripts/sign-windows.ps1` to Tauri as
+the staged `loom-server/loom-server.exe` and passes `scripts/sign-windows.ps1` to Tauri as
 `bundle.windows.signCommand`, so Tauri signs the app exe after bundling has
 patched it, then the installer. The job then verifies every signature with
 `Get-AuthenticodeSignature` (including the installed files in step 4).
@@ -144,19 +147,23 @@ environment (main and `v*` tags only) and its `APPLE_*` secrets: the Developer
 ID Application certificate as a base64 `.p12` (`APPLE_CERTIFICATE`, with
 `APPLE_CERTIFICATE_PASSWORD` and `APPLE_SIGNING_IDENTITY`) and an App Store
 Connect API key for notarization (`APPLE_API_ISSUER`, `APPLE_API_KEY`, and the
-`.p8` contents in `APPLE_API_KEY_P8`). Tauri signs the app and the server
-sidecar with the hardened runtime and `studio/tauri/entitlements.plist`, then
-notarizes and staples the app. A follow-up step re-staples with retries (and
+`.p8` contents in `APPLE_API_KEY_P8`). Tauri signs the app with the hardened
+runtime and `studio/tauri/entitlements.plist`, sealing the server folder (signed
+file by file in build-server.yml) as a resource, then notarizes and staples the
+app. A follow-up step re-staples with retries (and
 rewrites the dmg if its app is unstapled), and step 4 checks `codesign`, the
-stapled ticket and Gatekeeper (`spctl`) on the app inside the dmg. The
-Developer ID certificate expires Nov 24, 2027; renew it before then and replace
+stapled ticket and Gatekeeper (`spctl`) on the app inside the dmg, and the
+hardened runtime on the bundled server executable. The Developer ID certificate expires Nov 24, 2027; renew it before then and replace
 the three certificate secrets.
 
 **Standalone server signing** (Build Server with `sign`, set by release.yml):
-the macOS servers get a Developer ID signature with the hardened runtime and
-`studio/tauri/entitlements.plist`, then notarization (a bare binary cannot hold
-a stapled ticket, so Gatekeeper checks it online on first run). `server.exe`
-is signed with `scripts/sign-windows.ps1`. The jobs use the same `macos-signing`
+every Mach-O file in the macOS server folder (the executable, Python and each
+extension library) gets a Developer ID signature with the hardened runtime and
+a timestamp, the executable last and with `studio/tauri/entitlements.plist`.
+The folder is then notarized, which checks every file before the app build
+bundles it (Tauri signs only its own binaries, and the app's notarization
+rejects unsigned code anywhere in it). `loom-server.exe` is signed with
+`scripts/sign-windows.ps1`. The jobs use the same `macos-signing`
 and `windows-signing` environments.
 
 **Standalone Full builds**: a manual run has no server artifacts of its own.
@@ -447,10 +454,11 @@ expired fails at the download step; re-run the whole workflow instead.
 - Check the tagged commit has a passing CI run; see the CI gate notes above
 - Review validate-tag-on-main job output
 
-**4. Sidecar not found**:
-- A Full build needs `studio/tauri/binaries/loom-server-<target-triple>`.
-  `scripts/build.py --studio-only` stages it from `server/dist/`
-- Check the server artifact was downloaded to `server/dist/`
+**4. Server folder not found**:
+- A Full build needs `studio/tauri/binaries/loom-server/loom-server[.exe]`.
+  `scripts/build.py --studio-only` stages it from `server/dist/loom-server/`
+- Check the server artifact was downloaded to `server/dist/` and its
+  `loom-server.tar` unpacked
 
 **5. Smoke test fails**:
 - The log shows the app's own output. Look for the `[Backend]` lines

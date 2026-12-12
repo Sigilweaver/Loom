@@ -25,21 +25,21 @@ jobs:
           - os: ubuntu-latest
             platform: linux
             artifact-name: server-linux
-            executable-name: server
+            executable-name: loom-server
           - os: windows-latest
             platform: win
             artifact-name: server-win
-            executable-name: server.exe
+            executable-name: loom-server.exe
           # PyInstaller builds for the CPU it runs on, so each macOS
-          # architecture gets its own runner and its own server binary.
+          # architecture gets its own runner and its own server folder.
           - os: macos-latest
             platform: mac
             artifact-name: server-mac-arm64
-            executable-name: server
+            executable-name: loom-server
           - os: macos-15-intel
             platform: mac
             artifact-name: server-mac-x64
-            executable-name: server
+            executable-name: loom-server
 
     runs-on: ${{ matrix.os }}
     environment: ${{ inputs.sign && (matrix.platform == 'win' && 'windows-signing' || matrix.platform == 'mac' && 'macos-signing') || '' }}
@@ -87,21 +87,25 @@ jobs:
             exit 1
           fi
 
-      - name: Build server executable
+      # A one-folder build: dist/loom-server/ holds the executable and an
+      # _internal/ folder with Python and the libraries.
+      - name: Build the server folder
         working-directory: server
         shell: bash
         run: |
           uv run --no-sync pyinstaller sigilweaver.spec
 
-      - name: Verify executable exists
+      - name: Verify the server folder
         working-directory: server
         shell: bash
         run: |
-          if [ -f "dist/${{ matrix.executable-name }}" ]; then
-            echo "Server executable built successfully"
-            ls -lh dist/${{ matrix.executable-name }}
+          exe="dist/loom-server/${{ matrix.executable-name }}"
+          if [ -f "$exe" ] && [ -d dist/loom-server/_internal ]; then
+            echo "Server folder built successfully"
+            ls -lh "$exe"
+            du -sh dist/loom-server
           else
-            echo "ERROR: Server executable not found"
+            echo "ERROR: $exe or dist/loom-server/_internal not found"
             exit 1
           fi
 
@@ -111,13 +115,18 @@ jobs:
         if: runner.os == 'macOS'
         working-directory: server
         shell: bash
-        run: otool -l dist/server | grep -E -A3 'LC_BUILD_VERSION|LC_VERSION_MIN_MACOSX' | grep -E 'minos|version' | head -n 4
+        run: otool -l dist/loom-server/loom-server | grep -E -A3 'LC_BUILD_VERSION|LC_VERSION_MIN_MACOSX' | grep -E 'minos|version' | head -n 4
 
-      # Signed builds: the standalone server downloads are signed too. On macOS
-      # it gets the Developer ID signature with the hardened runtime and the
-      # Studio entitlements (the same PyInstaller needs), then notarization. A
-      # bare binary cannot hold a stapled ticket; Gatekeeper checks it online.
-      - name: Sign and notarize the server (macOS)
+      # Signed builds: every Mach-O file in the server folder (the executable,
+      # Python and each extension library) gets the Developer ID signature with
+      # the hardened runtime and a timestamp, because notarization of the app
+      # rejects unsigned code anywhere in it and Tauri signs only its own
+      # binaries. Libraries are signed first, the executable last, with the
+      # Studio entitlements (the ones PyInstaller needs). The folder is then
+      # notarized on its own, which checks every file before the app build
+      # bundles it. The signatures live in the files, so they survive the
+      # artifact (packed as a tar) and the copy into the app.
+      - name: Sign and notarize the server folder (macOS)
         if: matrix.platform == 'mac' && inputs.sign
         working-directory: server
         shell: bash
@@ -142,13 +151,24 @@ jobs:
           security import "$RUNNER_TEMP/cert.p12" -k "$kc" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
           security set-key-partition-list -S apple-tool:,apple: -s -k "$kcpw" "$kc" > /dev/null
           security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
-          codesign --force --timestamp --options runtime \
-            --entitlements ../studio/tauri/entitlements.plist \
-            --keychain "$kc" --sign "$APPLE_SIGNING_IDENTITY" dist/server
-          codesign --verify --strict --verbose=2 dist/server
-          codesign -d --verbose=2 dist/server 2>&1 | grep -E '^(Authority=Developer ID Application|TeamIdentifier|flags)'
+          exe="dist/loom-server/loom-server"
+          sign() {
+            codesign --force --timestamp --options runtime --keychain "$kc" \
+              --sign "$APPLE_SIGNING_IDENTITY" "$@"
+          }
+          # Regular files only: a symbolic link points at a file signed here.
+          libs=()
+          while IFS= read -r -d '' f; do
+            [ "$f" = "$exe" ] && continue
+            if file -b "$f" | grep -q 'Mach-O'; then libs+=("$f"); fi
+          done < <(find dist/loom-server -type f -print0)
+          echo "Signing ${#libs[@]} libraries"
+          for f in "${libs[@]}"; do sign "$f"; done
+          sign --entitlements ../studio/tauri/entitlements.plist "$exe"
+          for f in "${libs[@]}" "$exe"; do codesign --verify --strict "$f"; done
+          codesign -d --verbose=2 "$exe" 2>&1 | grep -E '^(Authority=Developer ID Application|TeamIdentifier|flags)'
           printf '%s' "$APPLE_API_KEY_P8" > "$key"
-          ditto -c -k dist/server "$zip"
+          ditto -c -k --keepParent dist/loom-server "$zip"
           for i in 1 2 3; do
             if out="$(xcrun notarytool submit "$zip" --key "$key" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" --wait --timeout 90m 2>&1)"; then
               echo "$out"
@@ -174,13 +194,20 @@ jobs:
           AZURE_CODE_SIGNING_ENDPOINT: ${{ secrets.AZURE_CODE_SIGNING_ENDPOINT }}
           AZURE_CODE_SIGNING_ACCOUNT: ${{ secrets.AZURE_CODE_SIGNING_ACCOUNT }}
           AZURE_CERT_PROFILE_NAME: ${{ secrets.AZURE_CERT_PROFILE_NAME }}
-        run: ./scripts/sign-windows.ps1 server/dist/server.exe
+        run: ./scripts/sign-windows.ps1 server/dist/loom-server/loom-server.exe
+
+      # A tar keeps the executable bits and symbolic links, which an artifact
+      # upload of the bare folder would lose.
+      - name: Pack the server folder
+        working-directory: server/dist
+        shell: bash
+        run: tar -cf loom-server.tar loom-server
 
       - name: Upload server artifact
         uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact-name }}
-          path: server/dist/${{ matrix.executable-name }}
+          path: server/dist/loom-server.tar
           if-no-files-found: error
           # Manual runs have no retention-days input, hence the fallback.
           retention-days: ${{ inputs.retention-days || 7 }}

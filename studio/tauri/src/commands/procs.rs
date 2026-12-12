@@ -1,8 +1,9 @@
 //! Process control for the bundled server.
 //!
-//! The server is a PyInstaller one-file executable: a small bootloader process
-//! that runs the real Python process as its child. Stopping "the server"
-//! therefore means stopping a process tree, not a single pid:
+//! The server is a PyInstaller one-folder build, which runs Python in its own
+//! process, but it can start processes of its own (and an older one-file build
+//! ran Python as a child of a bootloader). Stopping "the server" therefore
+//! means stopping a process tree, not a single pid:
 //!
 //! - **Unix**: the server is started as the leader of its own process group,
 //!   and the whole group is signalled (SIGTERM, then SIGKILL).
@@ -431,7 +432,7 @@ mod tests {
             let dir = std::env::temp_dir().join(format!("loom-procs-{}", std::process::id()));
             std::fs::create_dir_all(&dir).unwrap();
             let pidfile = dir.join("grandchild.pid");
-            // Like the PyInstaller bootloader: a leader that runs a child.
+            // A leader that runs a child, like a server that starts a process.
             let pgid = spawn_group(&format!(
                 "sleep 300 & echo $! > {}; wait",
                 pidfile.display()

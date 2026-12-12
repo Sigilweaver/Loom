@@ -136,7 +136,7 @@ jobs:
 
   # Builds the Full installers on every desktop platform and launches each one
   # (scripts/smoke_desktop.py). The Client variant differs only by leaving the
-  # sidecar out; releases build both.
+  # server folder out; releases build both.
   package-studio:
     name: Package Studio
     needs: [changes, build-server]

@@ -23,7 +23,7 @@ The release workflow builds only when the tag is a semver tag (`vMAJOR.MINOR.PAT
 
 Pushing a `v*` tag runs `release.yml`:
 
-1. **Server**: PyInstaller executables for Linux, Windows, macOS on Apple silicon and macOS on Intel (`build-server.yml`). They are bundled into the Full installers, not attached to the release on their own.
+1. **Server**: PyInstaller one-folder builds for Linux, Windows, macOS on Apple silicon and macOS on Intel (`build-server.yml`). They are bundled into the Full installers, not attached to the release on their own.
 2. **Studio Full**: Tauri installers with the bundled Server (`build-studio-tauri.yml`): AppImage, deb and rpm for Linux, an NSIS installer for Windows, and a DMG each for Apple silicon and Intel Macs.
 3. **Studio Client**: the same installers without a Server.
 4. **Web**: a zip of the static Studio build.
@@ -36,7 +36,7 @@ Review the draft's assets and notes, then publish it in the GitHub UI. Publishin
 
 A pre-release is mirrored to its versioned path only. It never updates the stable download index or the `latest` Docker tag.
 
-Release builds are signed. Windows installers, app executables and the Server sidecar are signed with Azure Artifact Signing. macOS apps are signed with a Developer ID certificate, notarized and stapled. Linux packages are not signed. See [Packaging](./packaging.md#code-signing).
+Release builds are signed. Windows installers, app executables and the Server executable are signed with Azure Artifact Signing. macOS apps are signed with a Developer ID certificate, notarized and stapled, and every library in the bundled Server is signed too. Linux packages are not signed. See [Packaging](./packaging.md#code-signing).
 
 Every Studio build is launched by `scripts/smoke_desktop.py` on its platform before it is uploaded.
 

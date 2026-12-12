@@ -33,12 +33,12 @@ Studio's **Settings > Execution** chooses one of three modes (`executionMode` in
 flowchart TB
     subgraph Shell["Tauri desktop shell (Full build)"]
         Studio["Studio"]
-        Server["Bundled Server<br/>(PyInstaller binary)"]
+        Server["Bundled Server<br/>(PyInstaller folder)"]
     end
     Studio -->|"HTTP localhost:25811"| Server
 ```
 
-The desktop app comes in a **Full** variant that bundles the Server and a **Client** variant that does not. The Full build ships the Server as a Tauri sidecar and is selected at compile time by the `bundled-server` Cargo feature. The [Packaging](../building/packaging.md) page has the build details.
+The desktop app comes in a **Full** variant that bundles the Server and a **Client** variant that does not. The Full build ships the Server as a folder in the app's resources and is selected at compile time by the `bundled-server` Cargo feature. The [Packaging](../building/packaging.md) page has the build details.
 
 How it works:
 
