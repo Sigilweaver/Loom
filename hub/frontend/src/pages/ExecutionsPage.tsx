@@ -1,30 +1,41 @@
 /**
- * Executions: history of workflow runs with filtering, live status updates,
- * cancellation and failure details.
+ * Executions: history of workflow runs with filtering, search, sorting,
+ * export, live status updates, cancellation, run details and re-runs.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, Play, RefreshCw, XCircle } from "lucide-react";
+import { Play, RefreshCw, Search, X } from "lucide-react";
 import {
   cancelExecution,
   listExecutions,
   listServers,
   listWorkflows,
   streamExecutions,
+  triggerExecution,
+  type ExecutionListParams,
   type ExecutionListResponse,
   type ExecutionResponse,
+  type ExecutionSortKey,
 } from "@api";
+import { useAuthStore } from "@state/authStore";
+import { useDebouncedValue } from "@hooks/useDebouncedValue";
 import { errorMessage } from "@utils/errors";
-import { formatDateTime, formatDuration, formatRelativeTime } from "@utils/format";
+import { formatDateTime, formatRelativeTime } from "@utils/format";
+import { medianByWorkflow } from "@utils/durations";
+import { collectPages, downloadRows, type ExportColumn, type ExportFormat } from "@utils/exportData";
+import { dayEnd, dayStart } from "@utils/dateRange";
 import { ExecutionStatusBadge, TriggerBadge } from "@components/ExecutionStatus";
+import { DurationBadge } from "@components/DurationBadge";
+import { ExportMenu } from "@components/ExportMenu";
+import { SortableTh, type SortState } from "@components/SortableTh";
 import {
   Button,
   Checkbox,
   EmptyState,
   ErrorState,
+  Input,
   LoadingState,
-  Modal,
   Page,
   PageHeader,
   Pagination,
@@ -38,8 +49,10 @@ import {
   useConfirm,
   useToast,
 } from "@components/ui";
+import { RunDetailsDialog } from "./executions/RunDetailsDialog";
 
 const PAGE_SIZE = 20;
+const TYPICAL_DAYS = 30;
 
 const STATUS_OPTIONS = [
   { value: "queued", label: "Queued" },
@@ -49,36 +62,81 @@ const STATUS_OPTIONS = [
   { value: "cancelled", label: "Cancelled" },
 ];
 
+const FINISHED = new Set(["completed", "failed", "cancelled"]);
+
+const DEFAULT_SORT: SortState<ExecutionSortKey> = { key: "queued_at", order: "desc" };
+
+const EXPORT_COLUMNS: ExportColumn<ExecutionResponse>[] = [
+  { header: "Execution ID", value: (e) => e.id },
+  { header: "Workflow", value: (e) => e.workflow_name },
+  { header: "Workflow ID", value: (e) => e.workflow_id },
+  { header: "Server", value: (e) => e.server_name },
+  { header: "Status", value: (e) => e.status },
+  { header: "Trigger", value: (e) => e.trigger_type },
+  { header: "Triggered by", value: (e) => e.triggered_by },
+  { header: "Queued at", value: (e) => e.queued_at },
+  { header: "Started at", value: (e) => e.started_at },
+  { header: "Completed at", value: (e) => e.completed_at },
+  { header: "Duration (seconds)", value: (e) => e.duration_seconds },
+  { header: "Error", value: (e) => e.error_message },
+];
+
 export function ExecutionsPage() {
   const queryClient = useQueryClient();
   const confirm = useConfirm();
   const toast = useToast();
+  // Only the user role may start runs; admins and auditors look on.
+  const canRun = useAuthStore((state) => state.user?.role === "user");
 
   const [workflowId, setWorkflowId] = useState("");
   const [serverId, setServerId] = useState("");
   const [status, setStatus] = useState("");
+  const [fromDay, setFromDay] = useState("");
+  const [toDay, setToDay] = useState("");
+  const [searchText, setSearchText] = useState("");
+  const search = useDebouncedValue(searchText.trim(), 300);
+  const [sort, setSort] = useState(DEFAULT_SORT);
   const [page, setPage] = useState(0);
   const [live, setLive] = useState(true);
-  const [viewingError, setViewingError] = useState<ExecutionResponse | null>(null);
+  const [viewing, setViewing] = useState<ExecutionResponse | null>(null);
 
-  const listKey = ["executions", { workflowId, serverId, status, page }] as const;
+  const filters = useMemo<ExecutionListParams>(
+    () => ({
+      workflow_id: workflowId || undefined,
+      server_id: serverId || undefined,
+      status: status || undefined,
+      since: dayStart(fromDay),
+      until: dayEnd(toDay),
+      search: search || undefined,
+      sort: sort.key,
+      order: sort.order,
+    }),
+    [workflowId, serverId, status, fromDay, toDay, search, sort]
+  );
+
+  const listKey = useMemo(() => ["executions", { ...filters, page }] as const, [filters, page]);
 
   const executions = useQuery({
     queryKey: listKey,
-    queryFn: () =>
-      listExecutions({
-        workflow_id: workflowId || undefined,
-        server_id: serverId || undefined,
-        status: status || undefined,
-        limit: PAGE_SIZE,
-        offset: page * PAGE_SIZE,
-      }),
+    queryFn: () => listExecutions({ ...filters, limit: PAGE_SIZE, offset: page * PAGE_SIZE }),
     placeholderData: keepPreviousData,
   });
 
   // Filter choices. Users without group assignments have no servers, which is fine.
   const workflows = useQuery({ queryKey: ["executions", "workflows"], queryFn: () => listWorkflows() });
   const servers = useQuery({ queryKey: ["executions", "servers"], queryFn: () => listServers(), retry: false });
+
+  // Recent completed runs, for the "fast" and "slow" labels on durations.
+  const typicalRuns = useQuery({
+    queryKey: ["executions", "typical-durations"],
+    queryFn: () => {
+      const since = new Date();
+      since.setDate(since.getDate() - TYPICAL_DAYS);
+      return listExecutions({ status: "completed", since: since.toISOString(), limit: 200 });
+    },
+    staleTime: 60_000,
+  });
+  const typical = useMemo(() => medianByWorkflow(typicalRuns.data?.executions ?? []), [typicalRuns.data]);
 
   const refetch = executions.refetch;
 
@@ -100,13 +158,14 @@ export function ExecutionsPage() {
     const unsubscribe = streamExecutions({
       onUpdate: (execution) => {
         queryClient.setQueryData<ExecutionListResponse>(
-          ["executions", { workflowId, serverId, status, page }],
+          listKey,
           (current) =>
             current && {
               ...current,
               executions: current.executions.map((e) => (e.id === execution.id ? execution : e)),
             }
         );
+        setViewing((current) => (current?.id === execution.id ? execution : current));
         reconcile();
       },
       // On disconnect, one refresh keeps the list from going stale.
@@ -117,9 +176,13 @@ export function ExecutionsPage() {
       unsubscribe();
       if (timer) clearTimeout(timer);
     };
-  }, [live, refetch, queryClient, workflowId, serverId, status, page]);
+  }, [live, refetch, queryClient, listKey]);
 
   const resetPage = useCallback(() => setPage(0), []);
+  // A new search goes back to the first page once it is sent.
+  useEffect(() => {
+    setPage(0);
+  }, [search]);
 
   const handleCancel = async (execution: ExecutionResponse) => {
     const ok = await confirm({
@@ -138,17 +201,60 @@ export function ExecutionsPage() {
     }
   };
 
-  const copyError = async (message: string) => {
+  const handleRerun = async (execution: ExecutionResponse) => {
+    const ok = await confirm({
+      title: "Run again?",
+      message: `"${execution.workflow_name}" will run again on ${execution.server_name}, using its current saved version.`,
+      confirmLabel: "Run again",
+      tone: "primary",
+    });
+    if (!ok) return;
     try {
-      await navigator.clipboard.writeText(message);
-      toast.success("Error copied to clipboard.");
-    } catch {
-      toast.error("Could not copy. Select the text and copy it manually.");
+      const started = await triggerExecution({
+        workflow_id: execution.workflow_id,
+        server_id: execution.server_id,
+      });
+      toast.success(`"${started.workflow_name}" is queued.`);
+      setViewing(null);
+      await refetch();
+    } catch (err) {
+      toast.error(err, "Could not start the run");
     }
   };
 
-  const filtered = Boolean(workflowId || serverId || status);
+  const handleExport = async (format: ExportFormat) => {
+    try {
+      const { rows, total, truncated } = await collectPages(async (offset, limit) => {
+        const result = await listExecutions({ ...filters, offset, limit });
+        return { items: result.executions, total: result.total };
+      });
+      downloadRows(rows, EXPORT_COLUMNS, format, "executions");
+      toast.success(
+        truncated
+          ? `Exported the first ${rows.length} of ${total} executions.`
+          : `Exported ${rows.length} ${rows.length === 1 ? "execution" : "executions"}.`
+      );
+    } catch (err) {
+      toast.error(err, "Export failed");
+    }
+  };
+
+  const clearFilters = () => {
+    setWorkflowId("");
+    setServerId("");
+    setStatus("");
+    setFromDay("");
+    setToDay("");
+    setSearchText("");
+    resetPage();
+  };
+
+  const filtered = Boolean(workflowId || serverId || status || fromDay || toDay || search);
   const rows = executions.data?.executions ?? [];
+  const onSort = (next: SortState<ExecutionSortKey>) => {
+    setSort(next);
+    resetPage();
+  };
 
   return (
     <Page>
@@ -158,6 +264,11 @@ export function ExecutionsPage() {
         actions={
           <>
             <Checkbox label="Live updates" checked={live} onChange={(e) => setLive(e.target.checked)} />
+            <ExportMenu
+              noun="executions"
+              onExport={handleExport}
+              disabled={!executions.data || executions.data.total === 0}
+            />
             <Button
               variant="ghost"
               icon={<RefreshCw className={`h-4 w-4 ${executions.isFetching ? "animate-spin" : ""}`} />}
@@ -170,7 +281,21 @@ export function ExecutionsPage() {
         }
       />
 
-      <div className="mb-6 flex flex-wrap gap-3">
+      <div className="mb-6 flex flex-wrap items-end gap-3" role="search" aria-label="Filter executions">
+        <label className="relative block w-full sm:w-64">
+          <span className="sr-only">Search executions</span>
+          <Search
+            className="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-ink-subtle"
+            aria-hidden="true"
+          />
+          <Input
+            type="search"
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+            placeholder="Search workflow, server or user"
+            className="pl-8"
+          />
+        </label>
         <Select
           aria-label="Filter by workflow"
           value={workflowId}
@@ -219,6 +344,37 @@ export function ExecutionsPage() {
             </option>
           ))}
         </Select>
+        <label className="flex items-center gap-2 text-sm text-ink-muted">
+          From
+          <Input
+            type="date"
+            value={fromDay}
+            max={toDay || undefined}
+            onChange={(e) => {
+              setFromDay(e.target.value);
+              resetPage();
+            }}
+            className="w-auto"
+          />
+        </label>
+        <label className="flex items-center gap-2 text-sm text-ink-muted">
+          To
+          <Input
+            type="date"
+            value={toDay}
+            min={fromDay || undefined}
+            onChange={(e) => {
+              setToDay(e.target.value);
+              resetPage();
+            }}
+            className="w-auto"
+          />
+        </label>
+        {filtered && (
+          <Button variant="ghost" icon={<X className="h-4 w-4" />} onClick={clearFilters}>
+            Clear filters
+          </Button>
+        )}
       </div>
 
       {executions.isPending ? (
@@ -253,12 +409,26 @@ export function ExecutionsPage() {
           <Table>
             <THead>
               <tr>
-                <Th>Workflow</Th>
+                <SortableTh column="workflow_name" sort={sort} onSort={onSort}>
+                  Workflow
+                </SortableTh>
                 <Th className="hidden md:table-cell">Server</Th>
-                <Th>Status</Th>
+                <SortableTh column="status" sort={sort} onSort={onSort}>
+                  Status
+                </SortableTh>
                 <Th className="hidden lg:table-cell">Trigger</Th>
-                <Th>Started</Th>
-                <Th className="hidden sm:table-cell">Duration</Th>
+                <SortableTh column="queued_at" sort={sort} onSort={onSort} firstOrder="desc">
+                  Started
+                </SortableTh>
+                <SortableTh
+                  column="duration"
+                  sort={sort}
+                  onSort={onSort}
+                  firstOrder="desc"
+                  className="hidden sm:table-cell"
+                >
+                  Duration
+                </SortableTh>
                 <Th className="text-right">Actions</Th>
               </tr>
             </THead>
@@ -281,7 +451,16 @@ export function ExecutionsPage() {
                   <Td className="whitespace-nowrap" title={formatDateTime(execution.started_at ?? execution.queued_at)}>
                     {formatRelativeTime(execution.started_at ?? execution.queued_at)}
                   </Td>
-                  <Td className="hidden whitespace-nowrap sm:table-cell">{formatDuration(execution.duration_seconds)}</Td>
+                  <Td className="hidden whitespace-nowrap sm:table-cell">
+                    {execution.duration_seconds === null ? (
+                      "-"
+                    ) : (
+                      <DurationBadge
+                        seconds={execution.duration_seconds}
+                        typical={typical.get(execution.workflow_id)}
+                      />
+                    )}
+                  </Td>
                   <Td className="text-right whitespace-nowrap">
                     {(execution.status === "running" || execution.status === "queued") && (
                       <Button
@@ -293,16 +472,24 @@ export function ExecutionsPage() {
                         Cancel
                       </Button>
                     )}
-                    {execution.status === "failed" && execution.error_message && (
+                    {canRun && FINISHED.has(execution.status) && (
                       <Button
                         size="sm"
                         variant="ghost"
-                        className="text-danger-ink"
-                        onClick={() => setViewingError(execution)}
+                        onClick={() => void handleRerun(execution)}
+                        aria-label={`Run ${execution.workflow_name} again`}
                       >
-                        View error
+                        Run again
                       </Button>
                     )}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className={execution.status === "failed" ? "text-danger-ink" : undefined}
+                      onClick={() => setViewing(execution)}
+                    >
+                      {execution.status === "failed" ? "View error" : "Details"}
+                    </Button>
                   </Td>
                 </Tr>
               ))}
@@ -313,52 +500,14 @@ export function ExecutionsPage() {
         </>
       )}
 
-      {viewingError && (
-        <Modal
-          open
-          onClose={() => setViewingError(null)}
-          size="lg"
-          title="Execution failed"
-          description={viewingError.workflow_name}
-          icon={<XCircle className="h-5 w-5 text-danger-ink" />}
-          footer={
-            <>
-              <Button
-                icon={<Copy className="h-4 w-4" />}
-                onClick={() => void copyError(viewingError.error_message ?? "")}
-              >
-                Copy error
-              </Button>
-              <Button variant="primary" onClick={() => setViewingError(null)}>
-                Close
-              </Button>
-            </>
-          }
-        >
-          <dl className="mb-4 grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
-            <Detail label="Server" value={viewingError.server_name} />
-            <Detail
-              label="Trigger"
-              value={`${viewingError.trigger_type}${viewingError.triggered_by ? ` by ${viewingError.triggered_by}` : ""}`}
-            />
-            <Detail label="Started" value={formatDateTime(viewingError.started_at)} />
-            <Detail label="Duration" value={formatDuration(viewingError.duration_seconds)} />
-          </dl>
-          <h3 className="mb-2 text-sm font-medium text-ink-muted">Error details</h3>
-          <pre className="max-h-72 overflow-auto rounded-lg border border-danger-line bg-danger-soft p-4 font-mono text-sm break-words whitespace-pre-wrap text-danger-ink">
-            {viewingError.error_message}
-          </pre>
-        </Modal>
+      {viewing && (
+        <RunDetailsDialog
+          execution={viewing}
+          typical={typical.get(viewing.workflow_id)}
+          onRerun={canRun ? handleRerun : undefined}
+          onClose={() => setViewing(null)}
+        />
       )}
     </Page>
-  );
-}
-
-function Detail({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <dt className="inline text-ink-subtle">{label}: </dt>
-      <dd className="inline font-medium text-ink">{value}</dd>
-    </div>
   );
 }
