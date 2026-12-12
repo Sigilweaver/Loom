@@ -203,12 +203,20 @@ export function PivotConfiguration({
       const newValues = e.target.value;
       // Remove from index if it was there
       const newIndex = selectedIndex.filter((c) => c !== newValues);
+      // A numbers-only aggregate (Sum, Mean, Median) cannot be used on a
+      // column that is not a number. The menu then shows First, so save First
+      // too, or the saved setting differs from the panel and the run fails.
+      const newDtype = inputColumns.find((c) => c.name === newValues)?.dtype;
+      const aggInfo = PIVOT_AGGREGATIONS.find((a) => a.value === aggregateFunction);
+      const aggStillValid =
+        !newValues || !aggInfo?.numericOnly || (!!newDtype && isNumericPolarsType(newDtype));
       updateFields({
         values: newValues,
         index: newIndex,
+        ...(aggStillValid ? {} : { aggregateFunction: "first" }),
       });
     },
-    [updateFields, selectedIndex]
+    [updateFields, selectedIndex, inputColumns, aggregateFunction]
   );
 
   // Handle aggregate function change

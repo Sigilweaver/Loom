@@ -318,6 +318,7 @@ export const CsvOutputConfiguration: React.FC<CsvOutputConfigurationProps> = ({
                 configKey="float_precision"
                 min={0}
                 max={17}
+                integerOnly
                 placeholder="Auto"
                 description="Number of decimal places for float values (empty = auto)"
               />
@@ -349,6 +350,7 @@ export const CsvOutputConfiguration: React.FC<CsvOutputConfigurationProps> = ({
                 }
                 configKey="batch_size"
                 min={1}
+                integerOnly
                 placeholder="1024"
                 description="Number of rows to write per batch"
               />
