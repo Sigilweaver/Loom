@@ -389,6 +389,33 @@ describe("commentGenerator", () => {
     });
   });
 
+  describe("Find Replace tool", () => {
+    it("should be empty until the three columns are chosen", () => {
+      expect(
+        generateComment("FindReplace", { column: "state", findColumn: "code", replaceColumn: "" })
+      ).toBe("");
+    });
+
+    it("should describe an in-place replace", () => {
+      const config: ToolConfig = { column: "state", findColumn: "code", replaceColumn: "name" };
+      expect(generateComment("FindReplace", config)).toBe("Replace state by code -> name");
+    });
+
+    it("should describe a new column, ignoring case and nulls for the rest", () => {
+      const config: ToolConfig = {
+        column: "state",
+        findColumn: "code",
+        replaceColumn: "name",
+        outputColumn: "state_name",
+        caseSensitive: false,
+        unmatched: "null",
+      };
+      expect(generateComment("FindReplace", config)).toBe(
+        "Replace state by code -> name into state_name (ignoring case, others null)"
+      );
+    });
+  });
+
   describe("Window tool", () => {
     it("should be empty without calculations", () => {
       expect(generateComment("Window", { group_by: [], order_by: [], operations: [] })).toBe("");

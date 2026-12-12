@@ -566,6 +566,48 @@ const JOIN_SCHEMA: ToolConfigSchema = {
   },
 };
 
+const FIND_REPLACE_SCHEMA: ToolConfigSchema = {
+  type: 'FindReplace',
+  description:
+    'Replace values in one column of the data (input, D) with values from a lookup table (input-lookup, L). Every data row is kept, in order; no lookup column is added.',
+  fields: {
+    column: {
+      description: 'Data column whose values are replaced',
+      type: 'string',
+      default: '',
+      required: true,
+    },
+    findColumn: {
+      description: 'Lookup column holding the values to find. If a value is listed more than once, the first row wins',
+      type: 'string',
+      default: '',
+      required: true,
+    },
+    replaceColumn: {
+      description: 'Lookup column holding the replacement values',
+      type: 'string',
+      default: '',
+      required: true,
+    },
+    outputColumn: {
+      description: 'Empty overwrites column in place; a name adds the result as a new column at the end (must not already exist)',
+      type: 'string',
+      default: '',
+    },
+    caseSensitive: {
+      description: 'false compares lowercase text',
+      type: 'boolean',
+      default: true,
+    },
+    unmatched: {
+      description: 'keep leaves values with no match unchanged; null sets them to null',
+      type: 'enum',
+      enum: ['keep', 'null'] as const,
+      default: 'keep',
+    },
+  },
+};
+
 const SUMMARIZE_SCHEMA: ToolConfigSchema = {
   type: 'Summarize',
   description: 'Group rows and compute aggregate statistics.',
@@ -676,6 +718,7 @@ const SCHEMAS: ToolConfigSchema[] = [
   CLEANSE_SCHEMA,
   UNION_SCHEMA,
   JOIN_SCHEMA,
+  FIND_REPLACE_SCHEMA,
   SUMMARIZE_SCHEMA,
   PIVOT_SCHEMA,
   UNPIVOT_SCHEMA,

@@ -256,6 +256,7 @@ class InputTool(BaseTool):
 | Sort | `True` | `True` | Always cached |
 | Summarize | `True` | `True` | Always cached |
 | Join | `True` | `True` | All 3 output sockets cached |
+| FindReplace | `True` | `True` | Always cached (reads the whole lookup table, like Join) |
 | Pivot | `True` | `True` | Always cached |
 | Unique | `True` | `True` | Always cached |
 | Input (file) | `False` | `False` | Polars scans lazily |

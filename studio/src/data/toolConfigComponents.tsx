@@ -32,6 +32,7 @@ import { TextInputConfiguration } from "@components/config/inout/TextInputConfig
 // Tool configuration components - Join
 import { UnionConfiguration } from "@components/config/join/UnionConfiguration";
 import { JoinConfiguration } from "@components/config/join/JoinConfiguration";
+import { FindReplaceConfiguration } from "@components/config/join/FindReplaceConfiguration";
 // Tool configuration components - Aggregate
 import { SummarizeConfiguration } from "@components/config/aggregate/SummarizeConfiguration";
 import { PivotConfiguration } from "@components/config/aggregate/PivotConfiguration";
@@ -140,6 +141,10 @@ export const TOOL_CONFIG_REGISTRY: Record<string, ToolConfigEntry> = {
   },
   Join: {
     component: JoinConfiguration,
+    needsWorkflowContext: true,
+  },
+  FindReplace: {
+    component: FindReplaceConfiguration,
     needsWorkflowContext: true,
   },
 

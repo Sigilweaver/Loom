@@ -17,9 +17,10 @@ import {
   BrushCleaning,
   Table2,
   Trophy,
+  Replace,
 } from 'lucide-react';
 import { SigilweaverIcon } from '../components/icons/SigilweaverIcon';
-import { CommonSockets, FilterSockets, JoinSockets, UnionSockets, UniqueSockets } from '../domain/workflow/constants/socketIds';
+import { CommonSockets, FilterSockets, FindReplaceSockets, JoinSockets, UnionSockets, UniqueSockets } from '../domain/workflow/constants/socketIds';
 import { TOOL_DEFAULT_CONFIGS } from '../domain/workflow/constants/toolDefaults';
 
 const DOCS_BASE_URL = 'https://sigilweaver.app/loom/docs/user';
@@ -229,6 +230,20 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
       { id: JoinSockets.OUTPUT_RIGHT, direction: 'output', type: 'R' }
     ],
     docsUrl: `${DOCS_BASE_URL}/tools/join/join-tool`,
+  },
+  {
+    type: 'FindReplace',
+    name: 'Find Replace',
+    icon: Replace,
+    category: 'combine',
+    blocking: true,
+    defaultConfig: TOOL_DEFAULT_CONFIGS.FindReplace,
+    sockets: [
+      { id: FindReplaceSockets.INPUT, direction: 'input', type: 'D' },
+      { id: FindReplaceSockets.INPUT_LOOKUP, direction: 'input', type: 'L' },
+      { id: FindReplaceSockets.OUTPUT, direction: 'output' }
+    ],
+    docsUrl: `${DOCS_BASE_URL}/tools/join/find-replace`,
   },
 
   // Reshape Tools

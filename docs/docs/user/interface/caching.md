@@ -16,6 +16,7 @@ Most tools stream data, so they need no cache. Some operations must read all the
 | **Sort**                                 | Must see every row to fix the order.                    |
 | **Aggregate** (`Summarize`)              | Must see every row in a group.                          |
 | **Join**                                 | Must compare both sides.                                |
+| **Find Replace**                         | Must read the whole lookup table.                       |
 | **Unique**                               | Must track values across all rows.                      |
 | **Pivot**                                | Must scan all rows to find the new column names.        |
 | **Window**                               | Must see every row in a group, in order.                |

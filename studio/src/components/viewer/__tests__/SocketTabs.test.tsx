@@ -191,6 +191,29 @@ describe("SocketTabs", () => {
     });
   });
 
+  describe("Find Replace tool (data and lookup inputs)", () => {
+    it("shows Data In and Lookup In", () => {
+      const input1 = createTool("input1", "Input");
+      const input2 = createTool("input2", "Input");
+      const tool = createTool("fr1", "FindReplace");
+
+      useWorkflowStore.setState({
+        tools: [input1, input2, tool],
+        wires: [
+          createWire("input1", "output", "fr1", "input"),
+          createWire("input2", "output", "fr1", "input-lookup"),
+        ],
+        selectedTool: tool,
+      });
+
+      renderSocketTabs();
+
+      expect(screen.getByRole("button", { name: "Data In" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Lookup In" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Left In" })).not.toBeInTheDocument();
+    });
+  });
+
   describe("tab selection", () => {
     it("highlights selected tab based on previewState", () => {
       const filterTool = createTool("filter1", "Filter");

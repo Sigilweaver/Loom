@@ -40,6 +40,7 @@ _SOCKETS: dict[str, tuple[list[str], list[str]]] = {
     "SplitText": (["input"], ["output"]),
     "Window": (["input"], ["output"]),
     "TopN": (["input"], ["output"]),
+    "FindReplace": (["input", "input-lookup"], ["output"]),
     "Cleanse": (["input"], ["output"]),
     "TextInput": ([], ["output"]),
 }
@@ -316,6 +317,68 @@ async def test_top_n_export_matches_engine(tmp_path: Path):
     ]
     await _run_both(
         _workflow(tools, wires), tmp_path, ["top_grp.csv", "top_all.csv", "top_nul.csv"]
+    )
+
+
+@pytest.mark.asyncio
+async def test_find_replace_export_matches_engine(tmp_path: Path):
+    """Embarked has nulls and the lookup repeats a code in another case; Pclass is a
+    whole number matched against text codes, so keys are compared as text."""
+    ports = {
+        "columns": [{"name": "code", "type": "String"}, {"name": "port", "type": "String"}],
+        "rows": [["s", "Southampton"], ["C", "Cherbourg"], ["S", "second S"], ["", "empty"]],
+    }
+    classes = {
+        "columns": [{"name": "class", "type": "String"}, {"name": "label", "type": "String"}],
+        "rows": [["1", "First"], ["2", "Second"], ["1", "duplicate"]],
+    }
+    tools = [
+        _csv_input("in1"),
+        _tool("ports", "TextInput", ports),
+        _tool("classes", "TextInput", classes),
+        _tool(
+            "emb",
+            "FindReplace",
+            {
+                "column": "Embarked",
+                "findColumn": "code",
+                "replaceColumn": "port",
+                "caseSensitive": False,
+            },
+        ),
+        _tool(
+            "cls",
+            "FindReplace",
+            {
+                "column": "Pclass",
+                "findColumn": "class",
+                "replaceColumn": "label",
+                "outputColumn": "class_name",
+                "unmatched": "null",
+            },
+        ),
+        _tool(
+            "num",
+            "FindReplace",
+            {"column": "Pclass", "findColumn": "class", "replaceColumn": "label"},
+        ),
+        _csv_output("out_e", tmp_path / "fr_emb.csv"),
+        _csv_output("out_c", tmp_path / "fr_cls.csv"),
+        _csv_output("out_n", tmp_path / "fr_num.csv"),
+    ]
+    wires = [
+        _wire("in1", "output", "emb"),
+        _wire("ports", "output", "emb", "input-lookup"),
+        _wire("in1", "output", "cls"),
+        _wire("classes", "output", "cls", "input-lookup"),
+        _wire("in1", "output", "num"),
+        _wire("classes", "output", "num", "input-lookup"),
+        _wire("emb", "output", "out_e"),
+        _wire("cls", "output", "out_c"),
+        _wire("num", "output", "out_n"),
+    ]
+    await _run_both(
+        _workflow(tools, wires), tmp_path, ["fr_emb.csv", "fr_cls.csv", "fr_num.csv"]
     )
 
 

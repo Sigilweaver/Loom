@@ -2,6 +2,7 @@
 
 from app.domain.tools.implementations.cleanse import CleanseTool
 from app.domain.tools.implementations.filter import FilterTool
+from app.domain.tools.implementations.find_replace import FindReplaceTool
 from app.domain.tools.implementations.formula import FormulaTool
 from app.domain.tools.implementations.input import InputTool
 from app.domain.tools.implementations.join import JoinTool
@@ -38,4 +39,5 @@ __all__ = [
     "CleanseTool",
     "TextInputTool",
     "TopNTool",
+    "FindReplaceTool",
 ]

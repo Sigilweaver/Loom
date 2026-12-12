@@ -31,6 +31,7 @@ Some tools have several sockets, and Studio labels them:
 | `U`, `D` | Unique rows and duplicate rows                  | Unique    |
 | `L`, `R` | Left and right inputs                           | Join      |
 | `L`, `J`, `R` | Unmatched left rows, joined rows, unmatched right rows | Join |
+| `D`, `L` | Data and lookup table inputs                  | Find Replace |
 | `M`     | Accepts many wires on one input                  | Concatenate |
 
 An output can feed many inputs. An input takes one wire unless it is marked `M`.
@@ -58,6 +59,7 @@ Studio's palette uses short names. Workflow files, exported code, the API and th
 | Cleanse      | `Cleanse`   | Compute          |
 | Concatenate  | `Union`     | Combine          |
 | Join         | `Join`      | Combine          |
+| Find Replace | `FindReplace` | Combine        |
 | Aggregate    | `Summarize` | Reshape          |
 | Pivot        | `Pivot`     | Reshape          |
 | Unpivot      | `Unpivot`   | Reshape          |

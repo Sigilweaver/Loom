@@ -78,6 +78,9 @@ const WINDOW_COLUMNLESS = new Set(['row_number']);
 const TOP_N_DEFAULT_N = 5;
 const TOP_N_TIES = new Set(['exact', 'include']);
 
+// Find Replace options (match the Server's FindReplaceTool).
+const FIND_REPLACE_UNMATCHED = new Set(['keep', 'null']);
+
 // Cleanse defaults (match the Server's CleanseTool).
 const CLEANSE_DEFAULT_TRIM = 'both';
 const CLEANSE_DEFAULT_CASE = 'none';
@@ -173,6 +176,27 @@ const CONFIG_RULES: Record<string, ConfigRule> = {
       return [error('The left and right inputs need the same number of key columns.')];
     }
     return [];
+  },
+
+  FindReplace: (config) => {
+    const issues = [];
+    if (!isNonEmptyString(config.column)) {
+      issues.push(error('Choose the data column to change.'));
+    }
+    if (!isNonEmptyString(config.findColumn) || !isNonEmptyString(config.replaceColumn)) {
+      issues.push(error('Choose the find and replace columns of the lookup table.'));
+    }
+    const output = config.outputColumn;
+    if (output !== undefined && output !== '' && !isNonEmptyString(output)) {
+      issues.push(error('The new column name is only spaces. Type a name, or leave it empty to change the column in place.'));
+    }
+    if (config.caseSensitive !== undefined && typeof config.caseSensitive !== 'boolean') {
+      issues.push(error('Match case must be true or false.'));
+    }
+    if (config.unmatched !== undefined && !FIND_REPLACE_UNMATCHED.has(String(config.unmatched))) {
+      issues.push(error('Values with no match must be keep or null.'));
+    }
+    return issues;
   },
 
   Summarize: (config) => {
@@ -314,6 +338,7 @@ const CONFIG_RULES: Record<string, ConfigRule> = {
 
 function socketNoun(tool: Tool, socketId: string): string {
   const socket = tool.sockets.find((s) => s.id === socketId);
+  if (tool.type === 'FindReplace') return socket?.type === 'L' ? 'lookup input' : 'data input';
   if (socket?.type === 'L') return 'left input';
   if (socket?.type === 'R') return 'right input';
   return 'input';

@@ -74,8 +74,15 @@ const SocketTabs = () => {
           case "F":
             label = "False";
             break;
+          case "D":
+            label = "Data In";
+            break;
           case "L":
-            label = socket.direction === "input" ? "Left In" : "Left Out";
+            if (toolDefinition.type === "FindReplace") {
+              label = "Lookup In";
+            } else {
+              label = socket.direction === "input" ? "Left In" : "Left Out";
+            }
             break;
           case "R":
             label = socket.direction === "input" ? "Right In" : "Right Out";

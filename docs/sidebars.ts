@@ -88,6 +88,7 @@ const sidebars: SidebarsConfig = {
               items: [
                 'user/tools/join/union',
                 'user/tools/join/join-tool',
+                'user/tools/join/find-replace',
               ],
             },
           ],

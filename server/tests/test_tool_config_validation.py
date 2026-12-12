@@ -167,6 +167,17 @@ class TestUnknownConfigKeys:
             ("Window", {"group_by": [], "order_by": [], "operations": []}),
             ("TopN", {"n": 5, "order_by": [], "group_by": [], "ties": "exact"}),
             (
+                "FindReplace",
+                {
+                    "column": "",
+                    "findColumn": "",
+                    "replaceColumn": "",
+                    "outputColumn": "",
+                    "caseSensitive": True,
+                    "unmatched": "keep",
+                },
+            ),
+            (
                 "Cleanse",
                 {
                     "columns": [],

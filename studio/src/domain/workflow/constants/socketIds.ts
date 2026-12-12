@@ -35,9 +35,16 @@ export const UniqueSockets = {
   OUTPUT_DUPLICATE: "output-duplicate",
 } as const;
 
+export const FindReplaceSockets = {
+  INPUT: "input",
+  INPUT_LOOKUP: "input-lookup",
+  OUTPUT: "output",
+} as const;
+
 // Type exports for use in TypeScript
 export type CommonSocketId = (typeof CommonSockets)[keyof typeof CommonSockets];
 export type FilterSocketId = (typeof FilterSockets)[keyof typeof FilterSockets];
 export type JoinSocketId = (typeof JoinSockets)[keyof typeof JoinSockets];
 export type UnionSocketId = (typeof UnionSockets)[keyof typeof UnionSockets];
 export type UniqueSocketId = (typeof UniqueSockets)[keyof typeof UniqueSockets];
+export type FindReplaceSocketId = (typeof FindReplaceSockets)[keyof typeof FindReplaceSockets];

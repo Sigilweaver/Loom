@@ -265,6 +265,7 @@ The `.swwf` workflow format includes these engine-related fields:
 | --------- | ---------------------------------- | --------------------------------------------------------------------------- |
 | **Union** | Combine multiple tables vertically | `input` (multiple) -> `output`                                               |
 | **Join**  | Join two tables on keys            | `input-left`, `input-right` -> `output-left`, `output-match`, `output-right` |
+| **FindReplace** (Find Replace) | Replace values from a lookup table | `input`, `input-lookup` -> `output` |
 
 ### Reshape
 
@@ -356,6 +357,21 @@ Modes: `ByName` (match by column name), `ByPosition` (match by column order).
 ```
 
 Join types: `inner`, `left`, `right`, `outer`. A Join with no keys is a cross join, limited by `SAFETY_MAX_CROSS_JOIN_ROWS`.
+
+### FindReplace
+
+```json
+{
+  "column": "state",
+  "findColumn": "code",
+  "replaceColumn": "name",
+  "outputColumn": "",
+  "caseSensitive": true,
+  "unmatched": "keep"
+}
+```
+
+Replaces values of `column` (from `input`) that equal a `findColumn` value (from `input-lookup`) with the `replaceColumn` value on that lookup row. The lookup is cut to its key and value, de-duplicated on the key keeping the first row (first match wins), and left-joined with `maintain_order="left"`, so the data's row count and order never change and no lookup column reaches the output. Nulls never match (`nulls_equal=False`). `caseSensitive: false` casts both keys to String and lowercases them; keys of different types are cast to String. `unmatched` is `keep` (default; the result takes the replace column's type when it equals the data column's type, and String otherwise) or `null` (the result takes the replace column's type). Empty `outputColumn` overwrites `column` in place; a name adds the result at the end and must not already be a data column. `column`, `findColumn` and `replaceColumn` are required, resolve case-insensitively like Join keys, and may not be List or Struct columns. A missing input on either socket is an error. Blocking and cached.
 
 ### Summarize
 

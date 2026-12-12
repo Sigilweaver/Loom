@@ -1650,3 +1650,163 @@ class TopNOperation:
             "    .drop(_pos, _block)",
             ")",
         ]
+
+
+FindReplaceUnmatched = Literal["keep", "null"]
+FIND_REPLACE_UNMATCHED: tuple[str, ...] = get_args(FindReplaceUnmatched)
+
+# Names of the temporary columns: the match key, the replacement value and a
+# flag that is true on rows that found a match.
+_FIND_REPLACE_KEY = "__find_replace_key"
+_FIND_REPLACE_VALUE = "__find_replace_value"
+_FIND_REPLACE_HIT = "__find_replace_hit"
+
+
+def find_replace_helper_names(names: list[str]) -> tuple[str, str, str]:
+    """Names for the key, value and match-flag columns that none of ``names`` has."""
+    return (
+        _free_name(_FIND_REPLACE_KEY, names),
+        _free_name(_FIND_REPLACE_VALUE, names),
+        _free_name(_FIND_REPLACE_HIT, names),
+    )
+
+
+@dataclass
+class FindReplaceOperation:
+    """Replace values of ``column`` that equal a find value with its replace value.
+
+    The lookup is cut to its find key and replace value, de-duplicated on the
+    key keeping the first row (first match wins), and left-joined to the data
+    on the key with the data's row order kept. A data row matches at most one
+    lookup row, so the row count and order of the data never change, and no
+    lookup column reaches the output.
+
+    Keys are compared as they are when ``column`` and ``find_column`` have the
+    same type, and as text (cast to String) when the types differ. Without
+    ``case_sensitive`` both keys are cast to String and lowercased. A null
+    never matches, not even a null find value.
+
+    ``unmatched``:
+    - ``keep``: rows with no match keep their value. The result has the
+      replace column's type when it is the data column's type, and is String
+      otherwise (both sides cast to text).
+    - ``null``: rows with no match get null. The result has the replace
+      column's type.
+
+    The result overwrites ``column`` in place, or is added at the end as
+    ``output_column`` when that is set.
+    """
+
+    column: str
+    find_column: str
+    replace_column: str
+    output_column: str = ""
+    case_sensitive: bool = True
+    unmatched: FindReplaceUnmatched = "keep"
+
+    def _target(self) -> str:
+        return self.output_column or self.column
+
+    def _key(self, name: str, cast: bool) -> pl.Expr:
+        expr = pl.col(name)
+        if cast or not self.case_sensitive:
+            expr = expr.cast(pl.String)
+        if not self.case_sensitive:
+            expr = expr.str.to_lowercase()
+        return expr
+
+    def execute(self, data: pl.LazyFrame, lookup: pl.LazyFrame) -> pl.LazyFrame:
+        """Replace the matched values, keeping the plan lazy."""
+        data_schema = data.collect_schema()
+        lookup_schema = lookup.collect_schema()
+        data_dtype = data_schema[self.column]
+        cast_keys = data_dtype != lookup_schema[self.find_column]
+        cast_result = self.unmatched == "keep" and lookup_schema[self.replace_column] != data_dtype
+
+        key, value, hit = find_replace_helper_names([*data_schema.names(), self._target()])
+        table = lookup.select(
+            self._key(self.find_column, cast_keys).alias(key),
+            pl.col(self.replace_column).alias(value),
+            pl.lit(True).alias(hit),
+        ).unique(subset=[key], keep="first", maintain_order=True)
+
+        if self.unmatched == "keep":
+            new, old = pl.col(value), pl.col(self.column)
+            if cast_result:
+                new, old = new.cast(pl.String), old.cast(pl.String)
+            result = pl.when(pl.col(hit)).then(new).otherwise(old)
+        else:
+            result = pl.col(value)
+
+        return (
+            data.with_columns(self._key(self.column, cast_keys).alias(key))
+            .join(table, on=key, how="left", nulls_equal=False, maintain_order="left")
+            .with_columns(result.alias(self._target()))
+            .drop(key, value, hit)
+        )
+
+    def to_code(self, data_var: str, lookup_var: str, output_var: str) -> list[str]:
+        """Generate Python code that does what execute() does.
+
+        The types decide how keys are compared and the result's type, so the
+        code reads them from the frames' schemas, as execute() does.
+        """
+        column, find, replace = _q(self.column), _q(self.find_column), _q(self.replace_column)
+        target = _q(self._target())
+        lines = [
+            f"_data_schema = {data_var}.collect_schema()",
+            f"_lookup_schema = {lookup_var}.collect_schema()",
+            f"_names = [*_data_schema.names(), {target}]",
+            f"_fr_key = {_q(_FIND_REPLACE_KEY)}",
+            "while _fr_key in _names:",
+            '    _fr_key = "_" + _fr_key',
+            f"_fr_value = {_q(_FIND_REPLACE_VALUE)}",
+            "while _fr_value in _names:",
+            '    _fr_value = "_" + _fr_value',
+            f"_fr_hit = {_q(_FIND_REPLACE_HIT)}",
+            "while _fr_hit in _names:",
+            '    _fr_hit = "_" + _fr_hit',
+        ]
+        if self.case_sensitive:
+            lines += [
+                "# Different types are compared as text",
+                f"_cast = _data_schema[{column}] != _lookup_schema[{find}]",
+                f"_data_key = pl.col({column}).cast(pl.String) if _cast else pl.col({column})",
+                f"_find_key = pl.col({find}).cast(pl.String) if _cast else pl.col({find})",
+            ]
+        else:
+            lines += [
+                "# Case-insensitive: compare lowercase text",
+                f"_data_key = pl.col({column}).cast(pl.String).str.to_lowercase()",
+                f"_find_key = pl.col({find}).cast(pl.String).str.to_lowercase()",
+            ]
+        if self.unmatched == "keep":
+            lines += [
+                "# Unmatched rows keep their value; mixed types become text",
+                "_new = pl.col(_fr_value)",
+                f"_old = pl.col({column})",
+                f"if _lookup_schema[{replace}] != _data_schema[{column}]:",
+                "    _new = _new.cast(pl.String)",
+                "    _old = _old.cast(pl.String)",
+                "_result = pl.when(pl.col(_fr_hit)).then(_new).otherwise(_old)",
+            ]
+        else:
+            lines.append("_result = pl.col(_fr_value)  # unmatched rows get null")
+        lines += [
+            "# First match wins: one lookup row per find value",
+            "_table = (",
+            f"    {lookup_var}.select(",
+            "        _find_key.alias(_fr_key),",
+            f"        pl.col({replace}).alias(_fr_value),",
+            "        pl.lit(True).alias(_fr_hit),",
+            "    )",
+            '    .unique(subset=[_fr_key], keep="first", maintain_order=True)',
+            ")",
+            f"{output_var} = (",
+            f"    {data_var}.with_columns(_data_key.alias(_fr_key))",
+            '    .join(_table, on=_fr_key, how="left", nulls_equal=False, maintain_order="left")',
+            f"    .with_columns(_result.alias({target}))",
+            "    .drop(_fr_key, _fr_value, _fr_hit)",
+            ")",
+        ]
+        return lines

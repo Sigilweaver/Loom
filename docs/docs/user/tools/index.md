@@ -55,6 +55,7 @@ Merge datasets.
 | --------------------------------------------------- | --------- | ------------------------------------------- |
 | [Concatenate](./join/union.md)                      | `Union`   | Stack datasets on top of each other         |
 | [Join](./join/join-tool.md)                         | `Join`    | Match rows on key columns                   |
+| [Find Replace](./join/find-replace.md)              | `FindReplace` | Replace values in a column using a lookup table |
 
 ## Which tool do I need?
 
@@ -79,6 +80,7 @@ Merge datasets.
 | Turn wide data into long data       | [Unpivot](./aggregate/unpivot.md)                           |
 | Stack two tables                    | [Concatenate](./join/union.md)                              |
 | Match rows between two tables       | [Join](./join/join-tool.md)                                 |
+| Replace codes with names from a lookup table | [Find Replace](./join/find-replace.md)             |
 
 ## Common concepts
 
@@ -88,7 +90,7 @@ Every tool has sockets. Inputs are on the left and outputs are on the right. Som
 
 ### Blocking tools
 
-Sort, Top N, Join, Aggregate, Pivot, Unique and Window show a warning triangle in Studio. Unpivot, Split Text and Cleanse stream their input. Blocking operations must read all their input before they produce output. The Server caches these results. See [Performance and Caching](../interface/caching.md).
+Sort, Top N, Join, Find Replace, Aggregate, Pivot, Unique and Window show a warning triangle in Studio. Unpivot, Split Text and Cleanse stream their input. Blocking operations must read all their input before they produce output. The Server caches these results. See [Performance and Caching](../interface/caching.md).
 
 ### Configuration
 
