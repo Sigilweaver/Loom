@@ -24,6 +24,9 @@ export function EmptyCanvasHint({ toolCount, onOpenSample }: EmptyCanvasHintProp
         <p>
           Drag a tool from the palette to start, or open a workflow ({formatShortcut(["Mod", "O"])})
         </p>
+        <p className="mt-2 text-xs">
+          Press {formatShortcut(["Mod", "K"])} to find a tool and add it.
+        </p>
         {onOpenSample && (
           <div className="mt-4">
             <p id="sample-workflows-label" className="mb-2">

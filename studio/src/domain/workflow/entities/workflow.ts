@@ -24,6 +24,35 @@ export interface WorkflowMeta {
   created: string;
   /** Default engine for all tools in this workflow. Omit to use DEFAULT_ENGINE. */
   defaultEngine?: string;
+  /**
+   * Visual tool containers on the canvas. Studio-only layout data: the Server
+   * and Hub ignore it. Omitted when the workflow has none.
+   */
+  containers?: ToolContainer[];
+}
+
+/** Color keys for tool containers; Studio maps each to a fixed hue. */
+export type ToolContainerColor =
+  | 'gray' | 'blue' | 'teal' | 'green' | 'amber' | 'orange' | 'red' | 'pink' | 'purple';
+
+/**
+ * A titled, resizable frame that groups tools on the canvas.
+ * Position and size are in flow coordinates; the frame's top-left is (x, y).
+ */
+export interface ToolContainer {
+  id: string;
+  title: string;
+  color: ToolContainerColor;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** Tools that belong to the container and move with it. */
+  toolIds: string[];
+  /** Collapsed containers show only their title bar and hide member tools. */
+  collapsed?: boolean;
+  /** Muted containers keep their tools but leave them out of Studio runs and Preview All. */
+  muted?: boolean;
 }
 
 /**

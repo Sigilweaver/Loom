@@ -10,6 +10,11 @@ import SocketTabs from "@components/viewer/SocketTabs";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@components/ui/Tabs";
 import { X } from "lucide-react";
 
+/** Keyboard step for the resize handle; Shift moves four steps. */
+const PANE_RESIZE_STEP = 16;
+/** Height restored by double-clicking the resize handle. */
+const DEFAULT_PANE_HEIGHT = 300;
+
 const BottomPane = () => {
   const {
     bottomPaneOpen,
@@ -31,6 +36,21 @@ const BottomPane = () => {
 
   const handleTouchStart = (e: React.TouchEvent) => {
     setIsResizing(true);
+    e.preventDefault();
+  };
+
+  // Re-apply the height limit when the window shrinks.
+  useEffect(() => {
+    const onResize = () => setBottomPaneHeight(useUIStore.getState().bottomPaneHeight);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [setBottomPaneHeight]);
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    const step = e.shiftKey ? PANE_RESIZE_STEP * 4 : PANE_RESIZE_STEP;
+    if (e.key === "ArrowUp") setBottomPaneHeight(bottomPaneHeight + step);
+    else if (e.key === "ArrowDown") setBottomPaneHeight(bottomPaneHeight - step);
+    else return;
     e.preventDefault();
   };
 
@@ -84,9 +104,17 @@ const BottomPane = () => {
     >
       {/* Resize Handle */}
       <div
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="Resize results panel"
+        aria-valuenow={Math.round(bottomPaneHeight)}
+        tabIndex={0}
+        title="Drag to resize. Double-click to reset."
         onMouseDown={handleMouseDown}
         onTouchStart={handleTouchStart}
-        className={`h-1 cursor-row-resize transition-colors ${
+        onKeyDown={handleKeyDown}
+        onDoubleClick={() => setBottomPaneHeight(DEFAULT_PANE_HEIGHT)}
+        className={`h-1 shrink-0 cursor-row-resize transition-colors focus-visible:outline-none focus-visible:bg-theme-border-focus ${
           isResizing
             ? "bg-theme-border-focus"
             : "bg-transparent hover:bg-theme-border-secondary"

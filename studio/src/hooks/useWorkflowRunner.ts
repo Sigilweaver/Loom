@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from "react";
+import { excludeMutedTools } from "@domain/workflow/services/containers";
 import { WorkflowSerializer } from "@domain/workflow/services/WorkflowSerializer";
 import { useUIStore } from "@state/uiStore";
 import { useWorkflowStore } from "@state/workflowStore";
@@ -88,7 +89,13 @@ export function useWorkflowRunner() {
       // serialization and cache work starts.
       await nextPaint();
 
-      const workflow = JSON.parse(WorkflowSerializer.toJSON(tools, wires, workflowMeta));
+      // Tools in muted containers are left out of Preview All.
+      const active = excludeMutedTools(tools, wires, workflowMeta.containers);
+      if (active.tools.length === 0) {
+        showNotification("Every tool is in a muted container", "info");
+        return;
+      }
+      const workflow = JSON.parse(WorkflowSerializer.toJSON(active.tools, active.wires, workflowMeta));
 
       // Resolve database connections before preview all
       const resolvedWorkflow = await resolveWorkflowConnections(workflow);
@@ -129,11 +136,14 @@ export function useWorkflowRunner() {
     const executionTabId = activeTabId;
     if (!executionTabId) return;
     try {
-      const { tools, wires } = useWorkflowStore.getState();
-      if (tools.length === 0) {
+      const { tools: allTools, wires: allWires } = useWorkflowStore.getState();
+      if (allTools.length === 0) {
         showNotification("Cannot execute empty workflow", "error");
         return;
       }
+
+      // Tools in muted containers are left out of the run.
+      const { tools, wires, mutedCount } = excludeMutedTools(allTools, allWires, workflowMeta.containers);
 
       if (!tools.some((t) => t.type === "Output")) {
         showNotification("Add a Write tool before running the workflow", "error");
@@ -158,6 +168,15 @@ export function useWorkflowRunner() {
         { level: "info", message: `Executing ${tools.length} tools with ${wires.length} connections` },
         executionTabId
       );
+      if (mutedCount > 0) {
+        addLog(
+          {
+            level: "info",
+            message: `Skipping ${mutedCount} ${mutedCount === 1 ? "tool" : "tools"} in muted containers`,
+          },
+          executionTabId
+        );
+      }
 
       await execute(workflow, undefined, {
         tabId: executionTabId,

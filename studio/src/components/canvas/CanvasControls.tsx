@@ -11,16 +11,20 @@ interface Props {
   minimapButtonRef: React.RefObject<HTMLDivElement | null>;
   actionsButtonRef?: React.RefObject<HTMLDivElement | null>;
   onActionsClick?: (e: React.MouseEvent) => void;
+  arrangeButtonRef?: React.RefObject<HTMLDivElement | null>;
+  onArrangeClick?: (e: React.MouseEvent) => void;
   children?: React.ReactNode;
 }
 
-export const CanvasControls: React.FC<Props> = ({ minimapVisible, minimapPosition, snapToGrid, onToggleMinimap, onToggleSnap, onContextMenuMinimap, minimapButtonRef, actionsButtonRef, onActionsClick, children }) => (
+export const CanvasControls: React.FC<Props> = ({ minimapVisible, minimapPosition, snapToGrid, onToggleMinimap, onToggleSnap, onContextMenuMinimap, minimapButtonRef, actionsButtonRef, onActionsClick, arrangeButtonRef, onArrangeClick, children }) => (
   <Controls showInteractive={false} position={minimapPosition}>
     <div ref={minimapButtonRef}>
       <ControlButton
         onClick={onToggleMinimap}
         onContextMenu={onContextMenuMinimap}
         title={minimapVisible ? 'Hide minimap (Right-click for position)' : 'Show minimap (Right-click for position)'}
+        aria-label={minimapVisible ? 'Hide minimap' : 'Show minimap'}
+        aria-pressed={minimapVisible}
         style={{
           backgroundColor: minimapVisible ? 'var(--color-canvas-controls-btn-bg-active)' : undefined,
           color: minimapVisible ? 'var(--color-canvas-controls-btn-text-active)' : undefined,
@@ -49,12 +53,28 @@ export const CanvasControls: React.FC<Props> = ({ minimapVisible, minimapPositio
       <ControlButton
         onClick={onActionsClick}
         title="Actions (Copy, Cut, Paste, Delete)"
+        aria-label="Canvas actions"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
           <path d="M3 6h18v2H3V6zm0 5h18v2H3v-2zm0 5h18v2H3v-2z" />
         </svg>
       </ControlButton>
     </div>
+    {onArrangeClick && (
+      <div ref={arrangeButtonRef}>
+        <ControlButton
+          onClick={onArrangeClick}
+          title="Arrange: align, distribute, auto layout"
+          aria-label="Arrange tools"
+        >
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" stroke="currentColor" strokeWidth="1.25">
+            <path d="M3 2v12" />
+            <rect x="5" y="4" width="8" height="3" />
+            <rect x="5" y="9" width="5" height="3" />
+          </svg>
+        </ControlButton>
+      </div>
+    )}
     {children}
   </Controls>
 );

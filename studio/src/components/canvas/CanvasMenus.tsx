@@ -15,6 +15,12 @@ interface Props {
   onPaste: () => void;
   onDelete: () => void;
   onAutoLayout: () => void;
+  /** Open the arrange popover (align / distribute) at the menu position. */
+  onArrange?: () => void;
+  canArrange?: boolean;
+  onGroupIntoContainer?: () => void;
+  onRemoveFromContainer?: () => void;
+  selectionInContainer?: boolean;
 
   // Edge context menu
   edgeMenuOpen: boolean;
@@ -40,6 +46,11 @@ export const CanvasMenus: React.FC<Props> = ({
   onPaste,
   onDelete,
   onAutoLayout,
+  onArrange,
+  canArrange = false,
+  onGroupIntoContainer,
+  onRemoveFromContainer,
+  selectionInContainer = false,
   edgeMenuOpen,
   edgeMenuCoords,
   onCloseEdgeMenu,
@@ -61,6 +72,13 @@ export const CanvasMenus: React.FC<Props> = ({
       if (hasClipboard) items.push({ key: 'paste', label: 'Paste', onClick: onPaste, hint: `${mod}+V` });
       items.push({ key: 'delete', label: 'Delete', onClick: onDelete, hint: 'Del' });
       items.push({ key: 'auto-layout', label: 'Auto Layout', onClick: onAutoLayout });
+      if (onArrange && canArrange) items.push({ key: 'arrange', label: 'Align and distribute…', onClick: onArrange });
+      if (onGroupIntoContainer) {
+        items.push({ key: 'group', label: 'Group into container', onClick: onGroupIntoContainer, hint: `${mod}+G` });
+      }
+      if (onRemoveFromContainer && selectionInContainer) {
+        items.push({ key: 'ungroup-tools', label: 'Remove from container', onClick: onRemoveFromContainer });
+      }
     } else if (hasClipboard) {
       items.push({ key: 'paste', label: 'Paste', onClick: onPaste, hint: `${mod}+V` });
     }

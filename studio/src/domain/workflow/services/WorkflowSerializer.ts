@@ -10,6 +10,7 @@
 import { DEFAULT_ENGINE, Tool, ToolConfig, Wire, WorkflowMeta } from "@domain/workflow/entities/workflow";
 import { getToolDefaultConfig } from "@domain/workflow/constants/toolDefaults";
 import { configValuesEqual, emitMapForLoadedConfig } from "@domain/workflow/services/emission";
+import { normalizeContainers, pruneContainers } from "@domain/workflow/services/containers";
 
 /**
  * Engine-specific configuration block.
@@ -179,9 +180,15 @@ export class WorkflowSerializer {
       return serialized;
     });
 
+    // Leave out an empty container list so workflows without containers
+    // serialize exactly as before.
+    const { containers, ...metaWithoutContainers } = meta;
+    const serializedMeta: WorkflowMeta =
+      containers && containers.length > 0 ? { ...metaWithoutContainers, containers } : metaWithoutContainers;
+
     const workflow: WorkflowJSON = {
       version: this.VERSION,
-      meta,
+      meta: serializedMeta,
       tools: cleanTools as unknown as Tool[],
       wires,
     };
@@ -193,6 +200,18 @@ export class WorkflowSerializer {
 
     // Pretty print with 2-space indentation for readability
     return JSON.stringify(workflow, null, 2);
+  }
+
+  /**
+   * Keep valid tool containers from a loaded file and drop malformed ones,
+   * so a hand-edited layout block never stops a workflow from opening.
+   */
+  private static withLoadedContainers(meta: WorkflowMeta, toolIds: ReadonlySet<string>): WorkflowMeta {
+    if (meta.containers === undefined) return meta;
+    const { containers, ...rest } = meta;
+    const normalized = normalizeContainers(containers);
+    const pruned = normalized ? pruneContainers(normalized, toolIds) : undefined;
+    return pruned && pruned.length > 0 ? { ...rest, containers: [...pruned] } : rest;
   }
 
   /**
@@ -223,15 +242,17 @@ export class WorkflowSerializer {
         );
       }
 
+      const loadedTools = data.tools.map((tool) => this.withLoadedEmitMap(tool));
+      const toolIds = new Set(loadedTools.map((tool) => tool.id));
       const result: {
         tools: Tool[];
         wires: Wire[];
         meta: WorkflowMeta;
         engines?: Record<string, EngineConfig>;
       } = {
-        tools: data.tools.map((tool) => this.withLoadedEmitMap(tool)),
+        tools: loadedTools,
         wires: data.wires,
-        meta: data.meta,
+        meta: this.withLoadedContainers(data.meta, toolIds),
       };
 
       if (data.engines) {

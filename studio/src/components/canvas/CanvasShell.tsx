@@ -1,4 +1,5 @@
 import { useClipboardStore } from "@state/clipboardStore";
+import { useWorkflowStore } from "@state/workflowStore";
 import {
   useEdgesState,
   useNodesState,
@@ -6,10 +7,16 @@ import {
   type Connection,
   type Node,
 } from "@xyflow/react";
-import { forwardRef, useCallback, useEffect } from "react";
+import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import WorkflowNode from "@components/workflow/WorkflowNode";
 import AutoConnectPreviewEdge from "./AutoConnectPreviewEdge";
 import { CanvasControls } from "./CanvasControls";
+import { CanvasArrangeMenu } from "./CanvasArrangeMenu";
+import { CanvasCommandPalette } from "./CanvasCommandPalette";
+import { TOOL_DEFINITIONS } from "@data/tools";
+import { generateUniqueId } from "@utils/id";
+import { useRevealTool } from "@hooks/useRevealTool";
+import CanvasContainers from "./CanvasContainers";
 import { CLEAR_CANVAS_SELECTION_EVENT } from "./events";
 import { EmptyCanvasHint } from "./EmptyCanvasHint";
 import { sampleToolsAndWires, type SampleWorkflow } from "@data/sampleWorkflows";
@@ -24,6 +31,7 @@ import { useBrowserDetection } from "./hooks/useBrowserDetection";
 import { useCanvasAlignment } from "./hooks/useCanvasAlignment";
 import { useCanvasClipboard } from "./hooks/useCanvasClipboard";
 import { useCanvasConnection } from "./hooks/useCanvasConnection";
+import { useCanvasContainers, useContainers } from "./hooks/useCanvasContainers";
 import { useCanvasConnectEnd } from "./hooks/useCanvasConnectEnd";
 import { useCanvasContextMenu } from "./hooks/useCanvasContextMenu";
 import { useCanvasDrag } from "./hooks/useCanvasDrag";
@@ -55,7 +63,7 @@ export type { CanvasRef };
 const nodeTypes = { workflow: WorkflowNode };
 
 export const CanvasShell = forwardRef<CanvasRef>((_props, ref) => {
-  const { screenToFlowPosition, fitView, getNodes } = useReactFlow();
+  const { screenToFlowPosition, fitView, fitBounds, getNodes } = useReactFlow();
 
   // Grid and snapping configuration
   const snapGrid: [number, number] = [20, 20];
@@ -86,7 +94,8 @@ export const CanvasShell = forwardRef<CanvasRef>((_props, ref) => {
   const edges = useWorkflowEdges();
 
   // === Build React Flow nodes from tools ===
-  const nodes = useCanvasNodes({ tools, onToolMove: handleToolMove });
+  const containers = useContainers();
+  const nodes = useCanvasNodes({ tools, onToolMove: handleToolMove, containers });
 
   // === React Flow state ===
   const [flowNodes, setNodes, onNodesChange] = useNodesState(nodes);
@@ -222,8 +231,25 @@ export const CanvasShell = forwardRef<CanvasRef>((_props, ref) => {
     baseOnConnect(connection);
   }, [onConnectionMade, baseOnConnect]);
 
+  // === Tool containers ===
+  const containerActions = useCanvasContainers({ getNodes, setNodes: setNodesWrapper });
+  const [renameRequest, setRenameRequest] = useState<string | null>(null);
+  const clearRenameRequest = useCallback(() => setRenameRequest(null), []);
+  const groupSelection = useCallback(() => {
+    const id = containerActions.groupSelected();
+    if (id) setRenameRequest(id);
+  }, [containerActions]);
+  const selectedIds = useMemo(
+    () => flowNodes.filter((n) => n.selected && !n.hidden).map((n) => n.id),
+    [flowNodes]
+  );
+  const selectionInContainer = useMemo(
+    () => selectedIds.some((id) => containers.some((c) => c.toolIds.includes(id))),
+    [selectedIds, containers]
+  );
+
   // === Drag hook ===
-  const { onNodeDragStart, onNodeDragStop } = useCanvasDrag({
+  const { onNodeDragStart, onNodeDragStop: baseOnNodeDragStop } = useCanvasDrag({
     getNodes,
     snap,
     onToolMove: handleToolMove,
@@ -231,14 +257,38 @@ export const CanvasShell = forwardRef<CanvasRef>((_props, ref) => {
     onCommitTransaction: handleCommitTransaction,
   });
 
+  // Dropping tools into or out of a container updates its members.
+  const onNodeDragStop = useCallback(
+    (e: MouseEvent | TouchEvent, n: Node) => {
+      baseOnNodeDragStop(e, n);
+      containerActions.onToolsDropped();
+    },
+    [baseOnNodeDragStop, containerActions]
+  );
+
   // === Alignment hook ===
   const {
     autoLayout,
+    align,
+    distribute,
   } = useCanvasAlignment({
     onToolMove: handleToolMove,
     onBeginTransaction: handleBeginTransaction,
     onCommitTransaction: handleCommitTransaction,
+    getNodes,
   });
+
+  // === Arrange popover (align / distribute) ===
+  const arrangeButtonRef = useRef<HTMLDivElement>(null);
+  const [arrangeCoords, setArrangeCoords] = useState<{ x: number; y: number } | null>(null);
+  const closeArrange = useCallback(() => setArrangeCoords(null), []);
+  const openArrangeFromControls = useCallback(() => {
+    const rect = arrangeButtonRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const width = 168;
+    const left = rect.right + 8 + width > window.innerWidth ? rect.left - width - 8 : rect.right + 8;
+    setArrangeCoords({ x: Math.max(8, left), y: Math.max(8, Math.min(rect.top, window.innerHeight - 260)) });
+  }, []);
 
   // === Lasso selection visual state ===
   useCanvasLasso();
@@ -274,6 +324,8 @@ export const CanvasShell = forwardRef<CanvasRef>((_props, ref) => {
     doCut,
     doPaste,
     moveSelectedNodes,
+    onGroup: groupSelection,
+    onUngroup: containerActions.removeSelectedFromContainers,
   });
 
   // Clear the selection when another part of the UI asks (for example the
@@ -300,6 +352,60 @@ export const CanvasShell = forwardRef<CanvasRef>((_props, ref) => {
 
   // === Focus and pointer management ===
   const { keyScopeRef, onMouseDown, onTouchStart } = useCanvasFocus({ isPointerDownRef });
+
+  // === Command palette (Ctrl/Cmd+K) ===
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const revealTool = useRevealTool();
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+      if (e.key !== "k" && e.key !== "K") return;
+      const target = e.target as HTMLElement | null;
+      // The code editor uses Ctrl+K chords of its own.
+      if (target?.closest?.(".monaco-editor")) return;
+      if (!paletteOpen) {
+        const tag = target?.tagName;
+        if (
+          tag === "INPUT" ||
+          tag === "TEXTAREA" ||
+          tag === "SELECT" ||
+          target?.isContentEditable ||
+          target?.closest?.('[role="dialog"]')
+        ) {
+          return;
+        }
+      }
+      e.preventDefault();
+      setPaletteOpen((open) => !open);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [paletteOpen]);
+  const jumpToContainer = useCallback(
+    (id: string) => {
+      const c = (useWorkflowStore.getState().workflowMeta.containers ?? []).find((x) => x.id === id);
+      if (!c) return;
+      void fitBounds(
+        { x: c.x, y: c.y, width: c.width, height: c.collapsed ? 28 : c.height },
+        { padding: 0.2, duration: 300 }
+      );
+    },
+    [fitBounds]
+  );
+  const insertToolAtCenter = useCallback(
+    (type: string) => {
+      const rect = keyScopeRef.current?.getBoundingClientRect();
+      const center = rect
+        ? screenToFlowPosition({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 })
+        : { x: 0, y: 0 };
+      // Center the 60px node on the view, then snap like a dropped tool.
+      const pos = snap(center.x - 30, center.y - 30);
+      const id = generateUniqueId(new Set(useWorkflowStore.getState().tools.map((t) => t.id)));
+      handleAddTool(type, pos.x, pos.y, id);
+      requestAnimationFrame(() => revealTool(id));
+    },
+    [keyScopeRef, screenToFlowPosition, snap, handleAddTool, revealTool]
+  );
 
   return (
     <div
@@ -356,6 +462,16 @@ export const CanvasShell = forwardRef<CanvasRef>((_props, ref) => {
               minimapButtonRef={minimapButtonRef}
               actionsButtonRef={actionsButtonRef}
               onActionsClick={openActionsMenu}
+              arrangeButtonRef={arrangeButtonRef}
+              onArrangeClick={openArrangeFromControls}
+            />
+            <CanvasContainers
+              actions={containerActions}
+              getNodes={getNodes}
+              setNodes={setNodesWrapper}
+              snap={snap}
+              renameRequest={renameRequest}
+              onRenameRequestHandled={clearRenameRequest}
             />
             <CanvasMinimap
               visible={minimapVisible}
@@ -384,6 +500,11 @@ export const CanvasShell = forwardRef<CanvasRef>((_props, ref) => {
           onPaste={doPaste}
           onDelete={doDelete}
           onAutoLayout={autoLayout}
+          onArrange={() => actionsCoords && setArrangeCoords(actionsCoords)}
+          canArrange={selectedIds.length >= 2}
+          onGroupIntoContainer={groupSelection}
+          onRemoveFromContainer={containerActions.removeSelectedFromContainers}
+          selectionInContainer={selectionInContainer}
           edgeMenuOpen={edgeMenuOpen && !!edgeMenuEdge}
           edgeMenuCoords={edgeMenuCoords}
           onCloseEdgeMenu={closeEdgeMenu}
@@ -394,6 +515,25 @@ export const CanvasShell = forwardRef<CanvasRef>((_props, ref) => {
           onRemoveWire={handleRemoveWire}
           onBeginTransaction={handleBeginTransaction}
           onCommitTransaction={handleCommitTransaction}
+        />
+        <CanvasCommandPalette
+          open={paletteOpen}
+          onOpenChange={setPaletteOpen}
+          tools={tools}
+          containers={containers}
+          definitions={TOOL_DEFINITIONS}
+          onJumpToTool={revealTool}
+          onJumpToContainer={jumpToContainer}
+          onInsertTool={insertToolAtCenter}
+        />
+        <CanvasArrangeMenu
+          open={!!arrangeCoords}
+          coords={arrangeCoords}
+          selectedCount={selectedIds.length}
+          onAlign={align}
+          onDistribute={distribute}
+          onAutoLayout={autoLayout}
+          onClose={closeArrange}
         />
         <CanvasToolSelectionMenu
           open={toolSelectionMenuOpen}

@@ -4,6 +4,7 @@ import {
   ToolConfig,
   Wire,
   WorkflowMeta,
+  ToolContainer,
 } from "@domain/workflow/entities/workflow";
 import { v4 as uuidv4 } from "uuid";
 import { create } from "zustand";
@@ -54,6 +55,11 @@ interface WorkflowState {
   // Lifecycle operations
   newWorkflow: (meta?: Partial<WorkflowMeta>) => void;
   loadWorkflow: (tools: Tool[], wires: Wire[], meta: WorkflowMeta) => void;
+  /**
+   * Replace the canvas tool containers (no history). Callers that make an
+   * undoable change push history first, as with other edits.
+   */
+  setContainers: (containers: ToolContainer[]) => void;
   clear: () => void;
 
   // Validation
@@ -111,6 +117,12 @@ export const useWorkflowStore = create<WorkflowState>()(
           state.wires = state.wires.filter(
             (w) => w.from.tool !== toolId && w.to.tool !== toolId
           );
+          const containers = state.workflowMeta.containers;
+          if (containers?.some((c) => c.toolIds.includes(toolId))) {
+            for (const c of containers) {
+              c.toolIds = c.toolIds.filter((id) => id !== toolId);
+            }
+          }
           if (state.selectedTool?.id === toolId) {
             state.selectedTool = null;
           }
@@ -267,6 +279,15 @@ export const useWorkflowStore = create<WorkflowState>()(
           state.selectedTool = null;
         });
       },
+
+      setContainers: (containers) =>
+        set((state) => {
+          if (containers.length > 0) {
+            state.workflowMeta.containers = containers;
+          } else {
+            delete state.workflowMeta.containers;
+          }
+        }),
 
       clear: () =>
         set((state) => {

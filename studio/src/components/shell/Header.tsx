@@ -120,27 +120,27 @@ const Header = forwardRef<HeaderRef, object>((_, ref) => {
   return (
     <header className="border-b shadow-lg bg-theme-header-bg border-theme-border-primary">
       <div className="px-4 py-3">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-4">
           {/* Left side - App title and workflow info */}
-          <div className="flex items-center gap-6">
-            <div className="flex items-center gap-3">
+          <div className="flex items-center min-w-0 gap-6">
+            <div className="flex items-center gap-3 shrink-0">
               <SigilWeaverLogo
                 className="opacity-75 text-theme-header-logo-icon"
                 size="md"
               />
-              <h1 className="text-xl font-bold text-theme-header-title-text">
+              <h1 className="text-xl font-bold whitespace-nowrap text-theme-header-title-text">
                 Loom Studio
               </h1>
             </div>
-            <div className="text-sm opacity-75 text-theme-header-metadata-text">
-              <div className="font-medium" title={workflowMeta.name}>
+            <div className="min-w-0 text-sm opacity-75 text-theme-header-metadata-text">
+              <div className="font-medium truncate" title={workflowMeta.name}>
                 {truncate(workflowMeta.name, 60)}
               </div>
             </div>
           </div>
 
           {/* Right side - Action buttons */}
-          <div className="flex items-center gap-2">
+          <div role="group" aria-label="Workflow actions" className="flex items-center gap-2 shrink-0">
             <button
               onClick={handleImportWorkflow}
               className={IMPORT_BUTTON}

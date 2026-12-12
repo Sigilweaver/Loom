@@ -19,7 +19,13 @@ export function useNodeResync(nodes: Node[], setNodes: (updater: (curr: Node[]) 
           const selected = sel.get(n.id) || false;
           const samePos = prev.position.x === n.position.x && prev.position.y === n.position.y;
           const sameType = prev.type === n.type;
-          return (samePos && sameType) ? { ...prev, data: n.data, selected } : { ...n, selected };
+          if (!(samePos && sameType)) return { ...n, selected };
+          // Keep React Flow's own node state (measured size and so on) but take
+          // the container-driven visibility and styling from the new node.
+          const kept: Node = { ...prev, data: n.data, selected: selected && !n.hidden };
+          if (n.hidden) kept.hidden = true; else delete kept.hidden;
+          if (n.className) kept.className = n.className; else delete kept.className;
+          return kept;
         }
         return { ...n, selected: false };
       });

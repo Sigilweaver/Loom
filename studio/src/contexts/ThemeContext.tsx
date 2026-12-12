@@ -3,9 +3,10 @@ import React, {
   ReactNode,
   useContext,
   useEffect,
+  useMemo,
   useState,
 } from "react";
-import { availableThemes, getThemeById, sigilweaverTheme } from "../themes";
+import { availableThemes, resolveTheme, buildCustomTheme, getThemeById, sigilweaverTheme } from "../themes";
 import { Theme, ThemeContextType } from "../types/theme";
 import { useSettingsStore } from "../state/settingsStore";
 
@@ -850,14 +851,25 @@ const applyThemeVariables = (theme: Theme) => {
 export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
   const [currentTheme, setCurrentTheme] = useState<Theme>(sigilweaverTheme);
   const settingsThemeId = useSettingsStore((s) => s.theme.id);
+  const customThemes = useSettingsStore((s) => s.customThemes);
   const updateSettingsTheme = useSettingsStore((s) => s.updateTheme);
 
-  // Load theme from settings store on mount and when settings change
+  // Load theme from settings store on mount and when settings change.
+  // Custom themes are rebuilt when their definitions change so edits to the
+  // active custom theme show up straight away.
   useEffect(() => {
-    const theme = getThemeById(settingsThemeId);
+    const theme = resolveTheme(settingsThemeId, customThemes);
     setCurrentTheme(theme);
     applyThemeVariables(theme);
-  }, [settingsThemeId]);
+  }, [settingsThemeId, customThemes]);
+
+  const allThemes = useMemo(
+    () => [
+      ...availableThemes,
+      ...customThemes.map((def) => buildCustomTheme(def, getThemeById(def.baseThemeId))),
+    ],
+    [customThemes],
+  );
 
   const setTheme = (themeId: string) => {
     // Update settings store - this will trigger the useEffect above
@@ -866,7 +878,7 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
 
   const contextValue: ThemeContextType = {
     currentTheme,
-    availableThemes,
+    availableThemes: allThemes,
     setTheme,
   };
 

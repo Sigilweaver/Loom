@@ -59,6 +59,13 @@ export interface ThemeConfig {
   /** Whether this is a dark theme (affects some defaults) */
   isDark?: boolean;
   /**
+   * Canvas background override. Defaults to palette.gray[100] for dark
+   * themes and palette.gray[50] for light ones. Wire colors are re-checked
+   * for contrast against whichever background is used. Custom themes set
+   * this so the canvas can differ from the page surface.
+   */
+  canvasBackground?: string;
+  /**
    * Per-theme override of dark-theme header button color indices, as
    * [default, hover, active]. A few dark palettes have light mid-grays or
    * pastel brand tints, so the default neutral/secondary/primary buttons
@@ -168,7 +175,7 @@ export function createTheme(config: ThemeConfig): Theme {
   // Ensure every wire color meets ≥ 4.5:1 (AA-normal) against the canvas.
   // This exceeds the 3:1 WCAG minimum for graphical objects (1.4.11) to
   // keep wires clearly visible on the pipeline canvas.
-  const canvasBg = p.gray[isDark ? 100 : 50];
+  const canvasBg = config.canvasBackground ?? p.gray[isDark ? 100 : 50];
   const canvasL = luminance(canvasBg);
 
   const EDGE_CONTRAST = 4.5;
@@ -221,7 +228,7 @@ export function createTheme(config: ThemeConfig): Theme {
         panel: p.gray[100],
         elevated: p.gray[isDark ? 200 : 50],
         overlay: `rgba(0,0,0,${overlayAlpha})`,
-        canvas: p.gray[isDark ? 100 : 50],
+        canvas: canvasBg,
       },
       
       text: {
@@ -336,7 +343,7 @@ export function createTheme(config: ThemeConfig): Theme {
       },
       
       canvas: {
-        background: p.gray[isDark ? 100 : 50],
+        background: canvasBg,
         grid: { primary: p.gray[isDark ? 500 : 400], secondary: p.gray[isDark ? 400 : 300] },
         minimap: { background: p.gray[200], border: p.gray[300], viewport: accent, mask: `${accent}40` },
         controls: {

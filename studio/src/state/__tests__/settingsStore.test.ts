@@ -371,3 +371,60 @@ describe("SettingsStore", () => {
     });
   });
 });
+
+describe("SettingsStore custom themes", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    useSettingsStore.setState({ ...DEFAULT_SETTINGS, loaded: true });
+  });
+
+  const def = (id: string, name = id) => ({
+    id,
+    name,
+    baseThemeId: "nord",
+    overrides: { accent: "#ff0000" },
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  });
+
+  it("starts with no custom themes", () => {
+    expect(useSettingsStore.getState().customThemes).toEqual([]);
+  });
+
+  it("adds, replaces and persists a custom theme", async () => {
+    await useSettingsStore.getState().saveCustomTheme(def("custom-a", "First"));
+    await useSettingsStore.getState().saveCustomTheme(def("custom-a", "Renamed"));
+    const themes = useSettingsStore.getState().customThemes;
+    expect(themes).toHaveLength(1);
+    expect(themes[0]!.name).toBe("Renamed");
+    const stored = JSON.parse(localStorage.getItem("application-settings") ?? "{}");
+    expect(stored.customThemes[0].name).toBe("Renamed");
+  });
+
+  it("switches to the base theme when the active custom theme is deleted", async () => {
+    await useSettingsStore.getState().saveCustomTheme(def("custom-a"));
+    await useSettingsStore.getState().updateTheme("custom-a");
+    await useSettingsStore.getState().deleteCustomTheme("custom-a");
+    const state = useSettingsStore.getState();
+    expect(state.customThemes).toEqual([]);
+    expect(state.theme.id).toBe("nord");
+  });
+
+  it("keeps the active theme when another custom theme is deleted", async () => {
+    await useSettingsStore.getState().addCustomThemes([def("custom-a"), def("custom-b")]);
+    await useSettingsStore.getState().updateTheme("custom-b");
+    await useSettingsStore.getState().deleteCustomTheme("custom-a");
+    const state = useSettingsStore.getState();
+    expect(state.customThemes.map((t) => t.id)).toEqual(["custom-b"]);
+    expect(state.theme.id).toBe("custom-b");
+  });
+
+  it("drops malformed custom themes when loading", async () => {
+    localStorage.setItem(
+      "application-settings",
+      JSON.stringify({ ...DEFAULT_SETTINGS, customThemes: [def("custom-ok"), { id: "bad" }, 3] }),
+    );
+    await useSettingsStore.getState().loadSettings();
+    expect(useSettingsStore.getState().customThemes.map((t) => t.id)).toEqual(["custom-ok"]);
+  });
+});
