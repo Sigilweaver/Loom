@@ -71,6 +71,11 @@ export const TOOL_DEFAULT_CONFIGS = {
     outputColumn: "Bin",
     leftClosed: false,
   },
+  JSONParse: {
+    column: "",
+    fields: [],
+    keep_original: true,
+  },
   Unique: {
     columns: [],
     mode: "First",

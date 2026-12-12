@@ -258,6 +258,7 @@ The `.swwf` workflow format includes these engine-related fields:
 | **Bin** | Add the bin or tile of a number column, per group | `input` -> `output` |
 | **Unique**  | Deduplicate rows              | `input` -> `output-unique`, `output-duplicate` |
 | **SplitText** (Split Text) | Split a text column into columns or rows | `input` -> `output` |
+| **JSONParse** (JSON Parse) | Pull fields out of a column of JSON text | `input` -> `output` |
 | **Window**  | Running totals, lag/lead, rank and moving windows per group | `input` -> `output` |
 | **Cleanse** | Clean many columns in place (whitespace, characters, case, nulls) | `input` -> `output` |
 
@@ -457,6 +458,21 @@ Modes: `First` (the first occurrence is unique) and `Strict` (only values that a
 ```
 
 Modes: `columns` adds `count` (1 to 100) String columns `<column>_1` to `<column>_N` after the column (in its place when `keep_original` is false); missing pieces are null, and `extra` is `drop` or `keep_in_last` for pieces past N. `rows` makes one row per piece, keeps the column name and repeats the other columns; `skip_empty` drops empty pieces. The delimiter is literal text, never a regex. Defaults are the values shown, except `column` (`""`, required). A generated name that already exists in the input is an error from `get_output_schema` and `execute`. Rows mode is limited by `SAFETY_MAX_SPLIT_ROWS`.
+
+### JSONParse
+
+```json
+{
+  "column": "data",
+  "fields": [
+    { "path": "address.city", "name": "city", "type": "string" },
+    { "path": "items.0.price", "type": "float" }
+  ],
+  "keep_original": true
+}
+```
+
+`column` must be a String column. `fields` holds 1 to 200 entries; unknown keys inside an entry are errors. `path` is split on dots; each part must match `[A-Za-z0-9_-]+`, and a digits-only part (at most 9 digits) is an array index. The Server builds the JSONPath for `str.json_path_match` from these parts (`$['items'][0]['price']`), so user text is never passed through as JSONPath. `name` defaults to the path with dots replaced by `_`. `type` is `string` (default), `integer` (Int64), `float` (Float64), `boolean` or `json`: the matched text is cast with `strict=False`, so a value that does not fit is null; `boolean` is true for the text `true`, false for `false` and null otherwise; `string` and `json` keep the text (objects and arrays as compact JSON, strings without quotes). Invalid JSON, a missing path and a JSON null give null per row; `json_path_match` returns null for them in Polars 2.2 rather than raising. New columns follow the JSON column (in its place when `keep_original` is false). Duplicate output names are errors from `validate_config`; a non-String column and a new name that already exists in the input (including the JSON column itself) are errors from `get_output_schema` and `execute`. Streaming, not cached; `execute` stays lazy and never uses `json_decode`, which would need a schema.
 
 ### Window
 

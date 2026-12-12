@@ -20,6 +20,7 @@ import {
   Replace,
   ChartColumn,
   ListOrdered,
+  Braces,
 } from 'lucide-react';
 import { SigilweaverIcon } from '../components/icons/SigilweaverIcon';
 import { CommonSockets, FilterSockets, FindReplaceSockets, JoinSockets, UnionSockets, UniqueSockets } from '../domain/workflow/constants/socketIds';
@@ -197,6 +198,18 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
       { id: CommonSockets.OUTPUT, direction: 'output' }
     ],
     docsUrl: `${DOCS_BASE_URL}/tools/preparation/split-text`,
+  },
+  {
+    type: 'JSONParse',
+    name: 'JSON Parse',
+    icon: Braces,
+    category: 'compute',
+    defaultConfig: TOOL_DEFAULT_CONFIGS.JSONParse,
+    sockets: [
+      { id: CommonSockets.INPUT, direction: 'input' },
+      { id: CommonSockets.OUTPUT, direction: 'output' }
+    ],
+    docsUrl: `${DOCS_BASE_URL}/tools/preparation/json-parse`,
   },
   {
     type: 'Window',

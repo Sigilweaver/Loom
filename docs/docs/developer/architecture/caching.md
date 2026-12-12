@@ -268,6 +268,7 @@ class InputTool(BaseTool):
 | Union | `False` | `False` | Streaming-compatible |
 | Unpivot | `False` | `False` | Streaming-compatible |
 | SplitText | `False` | `False` | Streaming-compatible (rows mode uses `explode`) |
+| JSONParse | `False` | `False` | Streaming-compatible (one expression per row) |
 | Window | `True` | `True` | Always cached (each group needs all its rows, in order) |
 | TopN | `True` | `True` | Always cached (the top rows are known only after every row) |
 | Bin | Conditional | Conditional | Blocking for `equalWidth` and `quantile` (the range or quantiles need every value); streaming for `breaks` |

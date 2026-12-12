@@ -71,6 +71,7 @@ const sidebars: SidebarsConfig = {
                 'user/tools/preparation/bin',
                 'user/tools/preparation/unique',
                 'user/tools/preparation/split-text',
+                'user/tools/preparation/json-parse',
                 'user/tools/preparation/window',
                 'user/tools/preparation/cleanse',
               ],

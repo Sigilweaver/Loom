@@ -11,6 +11,7 @@ import type { Tool, Wire, ToolConfig } from '@domain/workflow/entities/workflow'
 import { textInputProblems } from './textInput';
 import { binConfigProblems } from './bin';
 import { checkGenerateRows } from './generateRows';
+import { jsonFieldProblems } from './jsonParse';
 import { wouldCreateCycle } from '@domain/workflow/services/loopDetection';
 
 export type IssueSeverity = 'error' | 'warning';
@@ -251,6 +252,15 @@ const CONFIG_RULES: Record<string, ConfigRule> = {
         );
       }
     }
+    return issues;
+  },
+
+  JSONParse: (config) => {
+    const issues = [];
+    if (!isNonEmptyString(config.column)) {
+      issues.push(error('Choose the column that holds the JSON text.'));
+    }
+    for (const problem of jsonFieldProblems(config.fields)) issues.push(error(problem));
     return issues;
   },
 

@@ -401,6 +401,66 @@
       "title": "InputToolConfig",
       "type": "object"
     },
+    "JSONParse": {
+      "$defs": {
+        "JsonParseFieldConfig": {
+          "additionalProperties": false,
+          "description": "One field to pull out. Unknown keys are rejected.",
+          "properties": {
+            "name": {
+              "default": "",
+              "title": "Name",
+              "type": "string"
+            },
+            "path": {
+              "minLength": 1,
+              "title": "Path",
+              "type": "string"
+            },
+            "type": {
+              "default": "string",
+              "enum": [
+                "string",
+                "integer",
+                "float",
+                "boolean",
+                "json"
+              ],
+              "title": "Type",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "title": "JsonParseFieldConfig",
+          "type": "object"
+        }
+      },
+      "additionalProperties": true,
+      "description": "Typed config for JSON Parse. Defaults match Studio's defaultConfig.",
+      "properties": {
+        "column": {
+          "default": "",
+          "title": "Column",
+          "type": "string"
+        },
+        "fields": {
+          "items": {
+            "$ref": "#/$defs/JsonParseFieldConfig"
+          },
+          "title": "Fields",
+          "type": "array"
+        },
+        "keep_original": {
+          "default": true,
+          "title": "Keep Original",
+          "type": "boolean"
+        }
+      },
+      "title": "JsonParseToolConfig",
+      "type": "object"
+    },
     "Join": {
       "additionalProperties": true,
       "description": "Typed config for Join.",
@@ -1114,6 +1174,7 @@
     "Formula": [],
     "GenerateRows": [],
     "Input": [],
+    "JSONParse": [],
     "Join": [],
     "Output": [],
     "Pivot": [],
@@ -1247,6 +1308,7 @@
     "Formula": false,
     "GenerateRows": false,
     "Input": true,
+    "JSONParse": false,
     "Join": false,
     "Output": true,
     "Pivot": false,
@@ -1270,6 +1332,7 @@
     "Formula",
     "GenerateRows",
     "Input",
+    "JSONParse",
     "Join",
     "Output",
     "Pivot",

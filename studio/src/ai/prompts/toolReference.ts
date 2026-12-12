@@ -125,6 +125,21 @@ export const TOOL_CONFIG_EXAMPLES: ToolConfigExample[] = [
     listEnums: ['mode', 'extra'],
   },
   {
+    type: 'JSONParse',
+    examples: [
+      {
+        column: 'payload',
+        fields: [
+          { path: 'customer.id', name: 'customer_id', type: 'integer' },
+          { path: 'items.0.price', type: 'float' },
+          { path: 'tags', type: 'json' },
+        ],
+        keep_original: false,
+      },
+    ],
+    notes: 'column must be a String column of JSON text. path is dotted (letters, digits, underscores, hyphens; digit-only parts are array indexes), never JSONPath syntax. name defaults to the path with dots as underscores and must not match an input column. Invalid JSON, missing keys and values that do not fit the type give null. New columns go right after the JSON column. fields[].type is string (default), integer, float, boolean or json.',
+  },
+  {
     type: 'Window',
     examples: [
       {

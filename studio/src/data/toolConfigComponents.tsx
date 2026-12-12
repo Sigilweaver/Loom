@@ -26,6 +26,7 @@ import { TopNConfiguration } from "@components/config/prepare/TopNConfiguration"
 import { BinConfiguration } from "@components/config/prepare/BinConfiguration";
 import { UniqueConfiguration } from "@components/config/prepare/UniqueConfiguration";
 import { SplitTextConfiguration } from "@components/config/prepare/SplitTextConfiguration";
+import { JSONParseConfiguration } from "@components/config/prepare/JSONParseConfiguration";
 import { WindowConfiguration } from "@components/config/prepare/WindowConfiguration";
 import { CleanseConfiguration } from "@components/config/prepare/CleanseConfiguration";
 // Tool configuration components - Connect
@@ -133,6 +134,10 @@ export const TOOL_CONFIG_REGISTRY: Record<string, ToolConfigEntry> = {
   },
   SplitText: {
     component: SplitTextConfiguration,
+    needsWorkflowContext: true,
+  },
+  JSONParse: {
+    component: JSONParseConfiguration,
     needsWorkflowContext: true,
   },
   Window: {

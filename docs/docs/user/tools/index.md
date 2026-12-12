@@ -36,6 +36,7 @@ Clean and transform rows and columns.
 | [Bin](./preparation/bin.md)                         | `Bin`     | Number each row's bin: equal width, quantile or break points    |
 | [Unique](./preparation/unique.md)                   | `Unique`  | Split unique rows from duplicates                              |
 | [Split Text](./preparation/split-text.md)           | `SplitText` | Split a text column into columns or rows on a delimiter      |
+| [JSON Parse](./preparation/json-parse.md)           | `JSONParse` | Pull fields out of a column of JSON text into new columns    |
 | [Window](./preparation/window.md)                   | `Window`  | Running totals, previous and next values, ranks and moving averages per group |
 | [Cleanse](./preparation/cleanse.md)                 | `Cleanse` | Trim, tidy and change the case of many columns at once, and fill or clear nulls |
 
@@ -77,6 +78,7 @@ Merge datasets.
 | Put numbers into bands or quartiles | [Bin](./preparation/bin.md)                                 |
 | Find or remove duplicates           | [Unique](./preparation/unique.md)                           |
 | Split text into columns or rows     | [Split Text](./preparation/split-text.md)                   |
+| Read values out of JSON text        | [JSON Parse](./preparation/json-parse.md)                   |
 | Running total, rank or moving average | [Window](./preparation/window.md)                         |
 | Trim spaces, fix case or fill nulls in many columns | [Cleanse](./preparation/cleanse.md)        |
 | Total, count or average by group    | [Aggregate](./aggregate/summarize.md)                       |
@@ -94,7 +96,7 @@ Every tool has sockets. Inputs are on the left and outputs are on the right. Som
 
 ### Blocking tools
 
-Sort, Top N, Bin, Join, Find Replace, Aggregate, Pivot, Unique and Window show a warning triangle in Studio. Unpivot, Split Text and Cleanse stream their input, and so does Bin with break points. Blocking operations must read all their input before they produce output. The Server caches these results. See [Performance and Caching](../interface/caching.md).
+Sort, Top N, Bin, Join, Find Replace, Aggregate, Pivot, Unique and Window show a warning triangle in Studio. Unpivot, Split Text, JSON Parse and Cleanse stream their input, and so does Bin with break points. Blocking operations must read all their input before they produce output. The Server caches these results. See [Performance and Caching](../interface/caching.md).
 
 ### Configuration
 

@@ -5,6 +5,7 @@ This module provides a way to define Polars transformations once
 and use them for both runtime execution and Python code generation.
 """
 
+import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from itertools import pairwise
@@ -2159,5 +2160,152 @@ class GenerateRowsOperation:
         return [
             f"{output_var} = pl.LazyFrame().select(",
             f"    {self._range_code()}.alias({name})",
+            ")",
+        ]
+
+
+JsonFieldType = Literal["string", "integer", "float", "boolean", "json"]
+JSON_FIELD_TYPES: tuple[str, ...] = get_args(JsonFieldType)
+
+# A path segment is a key made of ASCII letters, digits, underscores and
+# hyphens, or (all digits) an array index. Nothing else ever reaches the
+# JSONPath given to Polars, so no quote, bracket, wildcard, filter or "$" can.
+_JSON_SEGMENT = re.compile(r"[A-Za-z0-9_-]+", re.ASCII)
+_JSON_INDEX = re.compile(r"[0-9]+", re.ASCII)
+JSON_PATH_MAX_LENGTH = 500
+JSON_INDEX_MAX_DIGITS = 9
+
+
+def json_path_error(path: object) -> str | None:
+    """Why ``path`` is not a valid dotted field path, or None when it is."""
+    if not isinstance(path, str) or path == "":
+        return "enter a field path, such as address.city"
+    if len(path) > JSON_PATH_MAX_LENGTH:
+        return f"the path is longer than {JSON_PATH_MAX_LENGTH} characters"
+    for segment in path.split("."):
+        if segment == "":
+            return (
+                f"'{path}' has an empty part. Separate keys with single dots, with no dot at "
+                "the start or end"
+            )
+        if not _JSON_SEGMENT.fullmatch(segment):
+            return (
+                f"'{path}' can only use letters, digits, underscores, hyphens and dots "
+                "(for example items.0.price)"
+            )
+        if _JSON_INDEX.fullmatch(segment) and len(segment) > JSON_INDEX_MAX_DIGITS:
+            return f"'{path}' has an array index longer than {JSON_INDEX_MAX_DIGITS} digits"
+    return None
+
+
+def json_path_query(path: str) -> str:
+    """The JSONPath for a dotted field path checked by ``json_path_error``.
+
+    Keys become ``['key']`` and digit-only segments become ``[index]``.
+    """
+    error = json_path_error(path)
+    if error is not None:
+        raise ToolError(f"JSON Parse: {error}")
+    parts = []
+    for segment in path.split("."):
+        if _JSON_INDEX.fullmatch(segment):
+            parts.append(f"[{int(segment)}]")
+        else:
+            parts.append(f"['{segment}']")
+    return "$" + "".join(parts)
+
+
+def json_default_name(path: str) -> str:
+    """The output column name for a field with no name: dots become underscores."""
+    return path.replace(".", "_")
+
+
+@dataclass
+class JsonField:
+    """One value to pull out of the JSON text."""
+
+    path: str
+    name: str
+    type: JsonFieldType = "string"
+
+
+_JSON_CASTS: dict[str, tuple[pl.DataType, str]] = {
+    "integer": (pl.Int64(), "pl.Int64"),
+    "float": (pl.Float64(), "pl.Float64"),
+}
+
+
+@dataclass
+class JsonParseOperation:
+    """Pull fields out of a String column of JSON text into new columns.
+
+    Each field is ``str.json_path_match`` with a JSONPath built from its
+    checked dotted path, so the value comes back as text: objects and arrays
+    as JSON text, strings without their quotes. It is then cast:
+    ``integer`` (Int64) and ``float`` (Float64) with ``strict=False``, so text
+    that is not such a number becomes null; ``boolean`` is true for the text
+    ``true``, false for ``false`` and null otherwise; ``string`` and ``json``
+    keep the text. Invalid JSON, a missing key or index and a JSON null all
+    give null for that row; json_path_match never fails on a row. New columns
+    are placed after the JSON column, or in its place when ``keep_original``
+    is false.
+    """
+
+    column: str
+    fields: list[JsonField]
+    keep_original: bool = True
+
+    def output_names(self) -> list[str]:
+        return [f.name for f in self.fields]
+
+    def _field_expr(self, json_field: JsonField) -> pl.Expr:
+        matched = pl.col(self.column).str.json_path_match(json_path_query(json_field.path))
+        if json_field.type in _JSON_CASTS:
+            matched = matched.cast(_JSON_CASTS[json_field.type][0], strict=False)
+        elif json_field.type == "boolean":
+            matched = pl.when(matched == "true").then(True).when(matched == "false").then(False)
+        return matched.alias(json_field.name)
+
+    def _field_code(self, json_field: JsonField) -> str:
+        matched = f"_json.str.json_path_match({_q(json_path_query(json_field.path))})"
+        if json_field.type in _JSON_CASTS:
+            matched += f".cast({_JSON_CASTS[json_field.type][1]}, strict=False)"
+        elif json_field.type == "boolean":
+            matched = (
+                f'pl.when({matched} == "true").then(True).when({matched} == "false").then(False)'
+            )
+        return f"{matched}.alias({_q(json_field.name)})"
+
+    def field_exprs(self) -> list[pl.Expr]:
+        """The new columns, in order."""
+        return [self._field_expr(f) for f in self.fields]
+
+    def execute(self, lf: pl.LazyFrame) -> pl.LazyFrame:
+        """Add the field columns, keeping the plan lazy."""
+        names = lf.collect_schema().names()
+        pos = names.index(self.column)
+        selection: list[pl.Expr] = [pl.col(c) for c in names[:pos]]
+        if self.keep_original:
+            selection.append(pl.col(self.column))
+        selection.extend(self.field_exprs())
+        selection.extend(pl.col(c) for c in names[pos + 1 :])
+        return lf.select(selection)
+
+    def to_code(self, input_var: str, output_var: str) -> list[str]:
+        """Generate Python code for the parse."""
+        col = _q(self.column)
+        keep = [f"    + [pl.col({col})]"] if self.keep_original else []
+        return [
+            f"_json = pl.col({col})",
+            "_json_fields = [",
+            *(f"    {self._field_code(f)}," for f in self.fields),
+            "]",
+            f"_names = {input_var}.collect_schema().names()",
+            f"_pos = _names.index({col})",
+            f"{output_var} = {input_var}.select(",
+            "    [pl.col(c) for c in _names[:_pos]]",
+            *keep,
+            "    + _json_fields",
+            "    + [pl.col(c) for c in _names[_pos + 1 :]]",
             ")",
         ]

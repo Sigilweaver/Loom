@@ -44,6 +44,8 @@ export function generateComment(toolType: string, config: ToolConfig): string {
       return generateUniqueComment(config);
     case "SplitText":
       return generateSplitTextComment(config);
+    case "JSONParse":
+      return generateJSONParseComment(config);
     case "Window":
       return generateWindowComment(config);
     case "Cleanse":
@@ -333,6 +335,17 @@ function generateSplitTextComment(config: ToolConfig): string {
   }
   const count = typeof config.count === "number" ? config.count : 2;
   return `Split ${column} on ${shown} into ${count} column${count === 1 ? "" : "s"}`;
+}
+
+function generateJSONParseComment(config: ToolConfig): string {
+  const column = safeString(config.column);
+  const fields = Array.isArray(config.fields) ? config.fields : [];
+  const paths = fields
+    .map((f) => safeString((f as Record<string, unknown> | null)?.path))
+    .filter(Boolean);
+  if (!column || paths.length === 0) return "";
+  const more = paths.length > 2 ? ` +${paths.length - 2} more` : "";
+  return `Parse ${paths.slice(0, 2).join(", ")}${more} from ${column}`;
 }
 
 const WINDOW_LABELS: Record<string, string> = {

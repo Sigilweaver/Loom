@@ -462,6 +462,27 @@ describe("commentGenerator", () => {
     });
   });
 
+  describe("JSON Parse tool", () => {
+    it("should be empty without a column or a field", () => {
+      expect(generateComment("JSONParse", { column: "", fields: [], keep_original: true })).toBe("");
+      expect(generateComment("JSONParse", { column: "data", fields: [] })).toBe("");
+      expect(generateComment("JSONParse", { column: "", fields: [{ path: "a" }] })).toBe("");
+    });
+
+    it("should name the fields and the column", () => {
+      const config: ToolConfig = { column: "payload", fields: [{ path: "address.city" }, { path: "id" }] };
+      expect(generateComment("JSONParse", config)).toBe("Parse address.city, id from payload");
+    });
+
+    it("should count the fields past two", () => {
+      const config: ToolConfig = {
+        column: "payload",
+        fields: [{ path: "a" }, { path: "b" }, { path: "c" }, { path: "" }, { path: "d" }],
+      };
+      expect(generateComment("JSONParse", config)).toBe("Parse a, b +2 more from payload");
+    });
+  });
+
   describe("Window tool", () => {
     it("should be empty without calculations", () => {
       expect(generateComment("Window", { group_by: [], order_by: [], operations: [] })).toBe("");
