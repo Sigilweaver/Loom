@@ -78,6 +78,8 @@ and documentation checked against the code.
 
 ### Fixed
 - **Stop pressed as a step finishes** - When Stop was pressed while a step's query was finishing, the run could carry on to the next tool as if nothing had been pressed. The run now stops. A file being written is still finished whole first
+- **Pivot aggregate after changing the values column** - Choosing Sum, Mean or Median and then a values column that is not a number left that aggregate saved, while the menu showed First, so the run failed. The panel now saves First as well when the new values column cannot use the chosen aggregate.
+- **CSV write: whole numbers for float precision and batch size** - The Write CSV panel accepted fractions such as 2.5 for **Float Precision** and **Batch Size**, and the write then failed. Both now ask for a whole number.
 - **No more "Coming soon" in Studio** - The source picker marked MariaDB and Oracle "Coming Soon" and two fallback messages said "Coming soon...", promising work nobody has planned. The badge now says **Not supported yet**, the fallbacks say that this version of Studio cannot edit those settings, and new Input and Output tools no longer carry a hidden "Configuration coming soon..." setting
 
 - **Server and Hub error messages** - Studio showed "[object Object]" for errors whose detail is not plain text: run timeouts, unexpected Server errors and rejected requests. It now shows the message, with the error id the Server logged when there is one, and lists which request fields were rejected
