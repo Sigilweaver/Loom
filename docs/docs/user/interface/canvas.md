@@ -93,11 +93,11 @@ Under each tool's name the canvas shows a one-line summary of what the tool is s
 | --------- | -------------------------------- |
 | Read      | `sales.csv`                      |
 | Filter    | `[Amount] > 100`                 |
-| Select    | `6 of 12 columns, 2 renamed`     |
+| Schema    | `6 of 12 columns, 2 renamed`     |
 | Sort      | `Region ↑, Amount ↓`             |
 | Join      | `Inner join on CustomerID`       |
-| Summarize | `Group by Region · Sum(Amount)`  |
-| Formula   | `Total = [Qty] * [Price]`        |
+| Aggregate | `Group by Region · Sum(Amount)`  |
+| Calculate | `Total = [Qty] * [Price]`        |
 | Write     | `out.parquet`                    |
 
 A tool that is not set up yet shows **Not set up**. A long summary ends with an ellipsis; hover the tool to see it in full. Screen readers read the full text with the tool.
@@ -107,6 +107,8 @@ Turn summaries on or off with the summaries button in the canvas controls, or wi
 ## Comments
 
 Every tool can carry a short comment of your own that appears under its name, above the settings summary. Edit the comment at the top of the configuration pane. Until you write one, the pane shows the generated summary; you can replace it, clear it or reset it to the generated text. Clearing it hides both the comment and the summary for that tool. Show, hide and size comments in **Settings > Comments**.
+
+The AI assistant saves a comment only when it writes one; otherwise the tool shows its summary like any other. Workflows from earlier versions may hold generated text saved as a comment (such as `by Region ASC` or `First 100 rows`). Loom treats text that matches what it would have generated for the tool's settings as generated, so it is not shown twice; anything else is shown as your comment.
 
 ## Undo and redo
 

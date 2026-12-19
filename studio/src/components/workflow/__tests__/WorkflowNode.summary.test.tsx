@@ -54,6 +54,18 @@ describe("WorkflowNode settings summary", () => {
     expect(container.querySelector(".sig-node")!.getAttribute("title")).toBe("Filter\nLarge orders");
   });
 
+  it("sets no tooltip that would only repeat the tool's name", () => {
+    const { container } = renderNode();
+    act(() => {
+      useSettingsStore.setState({
+        ui: { ...DEFAULT_SETTINGS.ui, showToolSummaries: false },
+        comments: { ...DEFAULT_SETTINGS.comments, visible: false },
+      });
+    });
+    expect(container.querySelector(".sig-node")!.hasAttribute("title")).toBe(false);
+    expect(screen.getByTestId("tool-node-description").textContent).toBe("Filter");
+  });
+
   it("keeps its 60 px size whatever the summary", () => {
     const { container } = renderNode();
     const node = container.querySelector<HTMLElement>(".sig-node")!;

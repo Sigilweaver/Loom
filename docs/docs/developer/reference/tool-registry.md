@@ -598,7 +598,7 @@ See [Adding Tools](../contributing/adding-tools) for a complete guide. The key s
 
 1. Add `ToolDefinition` to `studio/src/data/tools.ts` (and its icon to the `lucide-react` mock in `studio/src/test-setup.ts`)
 2. Create config panel component in `studio/src/components/config/` and register it in `studio/src/data/toolConfigComponents.tsx`
-3. Add the AI schema (`toolConfigSchemas.ts`), prompt example (`ai/prompts/toolReference.ts`), validation rule (`workflowValidation.ts`) and comment (`commentGenerator.ts`)
+3. Add the AI schema (`toolConfigSchemas.ts`), prompt example (`ai/prompts/toolReference.ts`), validation rule (`workflowValidation.ts`), the type in `TOOL_TYPES` (`toolTypes.ts`) and its settings summary (`toolSummary.ts`)
 4. Create implementation in `server/app/domain/tools/implementations/` with a config model
 5. Register with `@register_tool("YourTool")` decorator
 6. Export it from `implementations/__init__.py` and import it in `server/app/domain/tools/register.py`

@@ -105,6 +105,11 @@ export function truncateSummary(text: string, max: number = SUMMARY_MAX_LENGTH):
 // Connect tools
 // ---------------------------------------------------------------------------
 
+/**
+ * Database source types, by the `type` key of an Input or Output. Matches the
+ * Server's database sources plus the ones the data source picker lists, so a
+ * database tool is recognised even when its `category` is missing.
+ */
 const DATABASE_LABELS: Record<string, string> = {
   postgresql: "PostgreSQL",
   postgres: "PostgreSQL",
@@ -112,7 +117,15 @@ const DATABASE_LABELS: Record<string, string> = {
   mariadb: "MariaDB",
   mssql: "SQL Server",
   sqlite: "SQLite",
+  oracle: "Oracle",
 };
+
+/** A database tool: its source is a connection URI, never shown. */
+function isDatabaseConfig(config: ToolConfig): boolean {
+  if (config.category === "database") return true;
+  const type = safeString(config.type).toLowerCase();
+  return Object.prototype.hasOwnProperty.call(DATABASE_LABELS, type);
+}
 
 function databaseLabel(config: ToolConfig): string {
   const named = safeString(config.connectionName);
@@ -122,7 +135,7 @@ function databaseLabel(config: ToolConfig): string {
 }
 
 function summarizeInput(config: ToolConfig): string {
-  if (config.category === "database") {
+  if (isDatabaseConfig(config)) {
     // Never show the source here: a database URI can carry a password.
     const query = firstLine(safeString(config.query));
     const table = safeString(config.table);
@@ -139,7 +152,7 @@ function summarizeInput(config: ToolConfig): string {
 }
 
 function summarizeOutput(config: ToolConfig): string {
-  if (config.category === "database") {
+  if (isDatabaseConfig(config)) {
     const table = safeString(config.tableName) || safeString(config.table);
     const label = databaseLabel(config);
     return table ? `${label}: ${table}` : "";
@@ -202,22 +215,25 @@ function summarizeFilter(config: ToolConfig): string {
 
   // Basic mode: the condition tree, or the older flat list of conditions.
   const group = asRecord(config.conditionGroup);
+  let described: string;
   if (group && Array.isArray(group.children) && group.children.length > 0) {
-    return describeFilterGroup(group.children, group.combinator, false);
+    described = describeFilterGroup(group.children, group.combinator, false);
+  } else {
+    const conditions = Array.isArray(config.conditions) ? config.conditions : [];
+    const groups = Array.isArray(config.groups) ? config.groups : [];
+    const children: unknown[] = [
+      ...conditions,
+      ...groups.map((g) => {
+        const sub = asRecord(g);
+        return { type: "group", combinator: sub?.combinator, children: sub?.conditions };
+      }),
+    ];
+    described = describeFilterGroup(children, config.combinator, false);
   }
-  const conditions = Array.isArray(config.conditions) ? config.conditions : [];
-  const groups = Array.isArray(config.groups) ? config.groups : [];
-  const children: unknown[] = [
-    ...conditions,
-    ...groups.map((g) => {
-      const sub = asRecord(g);
-      return { type: "group", combinator: sub?.combinator, children: sub?.conditions };
-    }),
-  ];
-  if (children.length > 0) return describeFilterGroup(children, config.combinator, false);
 
-  // No mode and no conditions: a workflow from before Basic mode existed.
-  return mode ? "" : readableExpression(expression);
+  // No finished conditions (a tool set up by the assistant or an older file
+  // has only an expression): the Server runs the expression, so show it.
+  return described || readableExpression(expression);
 }
 
 function describeFilterGroup(children: unknown, combinator: unknown, nested: boolean): string {
@@ -240,8 +256,11 @@ function describeFilterItem(item: unknown): string {
   const operator = safeString(node.operator) || "eq";
   const symbol = FILTER_OPERATORS[operator] ?? operator;
   if (VALUELESS_OPERATORS.has(operator)) return `[${column}] ${symbol}`;
+  // A condition still waiting for its value is left out, as the panel leaves
+  // it out of the expression it sends.
   const value = node.value === undefined || node.value === null ? "" : String(node.value);
-  return value ? `[${column}] ${symbol} ${quoteValue(value)}` : `[${column}] ${symbol}`;
+  if (value.trim() === "") return "";
+  return `[${column}] ${symbol} ${quoteValue(value)}`;
 }
 
 function summarizeSelect(config: ToolConfig): string {
@@ -355,7 +374,7 @@ function summarizeBin(config: ToolConfig): string {
     how = `at ${breaks.map(safeString).join(", ")}`;
   } else {
     const count = typeof config.count === "number" ? config.count : 4;
-    how = config.method === "quantile" ? `into ${count} tiles${per}` : `into ${count} bins${per}`;
+    how = config.method === "quantile" ? `into ${count} quantiles${per}` : `into ${count} bins${per}`;
   }
   return `Bin ${column} ${how}`;
 }
@@ -396,8 +415,8 @@ const WINDOW_LABELS: Record<string, string> = {
   running_mean: "Running average",
   running_count: "Running count",
   row_number: "Row number",
-  lag: "Previous",
-  lead: "Next",
+  lag: "Previous value",
+  lead: "Next value",
   rank: "Rank",
   moving_average: "Moving average",
   moving_sum: "Moving total",
@@ -595,9 +614,22 @@ function asRecord(val: unknown): Record<string, unknown> | null {
     : null;
 }
 
+/** `scheme://`, as in a URL or a connection URI (not a `C:` drive letter). */
+const URI_SCHEME = /^[a-z][a-z0-9+.-]+:\/\//i;
+
+/**
+ * The file name at the end of a path or URL. A URL loses its ?query and
+ * #fragment, which can carry access tokens. Anything that carries a user
+ * name or password (`scheme://user:pass@host/...` or `user:pass@host`)
+ * gives "", so credentials never reach the canvas.
+ */
 function extractFilename(path: string): string {
-  const parts = path.replace(/\\/g, "/").split("/");
-  return parts[parts.length - 1] || path;
+  const isUri = URI_SCHEME.test(path);
+  if (isUri && /^[^:]+:\/\/[^/?#]*@/.test(path)) return "";
+  if (!isUri && /^[^/\\\s:@]+:[^/\\\s@]*@/.test(path)) return "";
+  const clean = isUri ? path.replace(/[?#].*$/, "") : path;
+  const parts = clean.replace(/\\/g, "/").split("/");
+  return parts[parts.length - 1] || (isUri ? "" : clean);
 }
 
 function capitalize(s: string): string {
@@ -628,9 +660,19 @@ function quoteValue(value: string): string {
 }
 
 /**
+ * One pass over an expression: `pl.col("x")`, `pl.lit(...)` or a whole
+ * string literal, so text inside a string is matched as part of the
+ * literal and left as it is.
+ */
+const EXPRESSION_TOKENS =
+  /pl\.col\(\s*(["'])(.*?)\1\s*\)|pl\.lit\(\s*((?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^()"'])*?)\s*\)|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g;
+
+/**
  * Make a Polars expression easier to read at a glance: drop comment lines,
  * put it on one line, and show `pl.col("Amount")` as `[Amount]` and
- * `pl.lit(100)` as `100`.
+ * `pl.lit(100)` as `100`. Text inside string literals is never rewritten.
+ * Whole-line `#` comments are dropped; a `#` after code on the same line is
+ * kept, since it may sit inside a string.
  */
 function readableExpression(expression: string): string {
   const code = expression
@@ -638,8 +680,10 @@ function readableExpression(expression: string): string {
     .filter((line) => !line.trim().startsWith("#"))
     .join(" ");
   return oneLine(
-    code
-      .replace(/pl\.col\(\s*(["'])(.*?)\1\s*\)/g, "[$2]")
-      .replace(/pl\.lit\(\s*([^()]*?)\s*\)/g, "$1")
+    code.replace(EXPRESSION_TOKENS, (match, _quote, column, literal) => {
+      if (column !== undefined) return `[${column}]`;
+      if (literal !== undefined) return literal;
+      return match;
+    })
   );
 }

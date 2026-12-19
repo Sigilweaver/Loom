@@ -82,6 +82,17 @@ describe("CanvasComments", () => {
     expect(view.summaries()).toEqual(["Region ↑, Amount ↓"]);
   });
 
+  it("does not show text an older version saved as the comment next to the summary", () => {
+    // Older versions saved the generated text as the comment of tools the
+    // assistant built ("by Region ASC" for this Sort).
+    const view = renderLabels([tool("s", "Sort", { sortColumns: [{ column: "Region", direction: "asc" }] }, "by Region ASC")]);
+    expect(view.comments()).toEqual([]);
+    expect(view.summaries()).toEqual(["Region ↑"]);
+    // Anything else is the user's own comment and always shows.
+    const own = renderLabels([tool("s2", "Sort", sort.config, "by Region ASC, then amount")]);
+    expect(own.comments()).toEqual(["by Region ASC, then amount"]);
+  });
+
   it("shows nothing under a tool whose comment was cleared", () => {
     const view = renderLabels([tool("s", "Sort", sort.config, "")]);
     expect(view.comments()).toEqual([]);

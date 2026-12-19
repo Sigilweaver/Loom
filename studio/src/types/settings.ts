@@ -174,5 +174,20 @@ export function mergeWithDefaults(stored: Record<string, unknown>): AppSettings 
       merged[key] = storedVal;
     }
   }
+  // Settings saved before tool summaries existed: hiding comments used to
+  // hide the generated text under each tool too, so start with summaries
+  // off for anyone who had comments hidden.
+  const storedUi = stored.ui;
+  const storedComments = stored.comments;
+  const hadSummarySetting =
+    storedUi !== null && typeof storedUi === 'object' && 'showToolSummaries' in storedUi;
+  if (
+    !hadSummarySetting &&
+    storedComments !== null &&
+    typeof storedComments === 'object' &&
+    (storedComments as Record<string, unknown>).visible === false
+  ) {
+    merged.ui = { ...(merged.ui as AppSettings['ui']), showToolSummaries: false };
+  }
   return merged as unknown as AppSettings;
 }

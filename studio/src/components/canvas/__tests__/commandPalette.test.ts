@@ -83,3 +83,21 @@ describe('rankPaletteItems', () => {
     expect(ranked).toHaveLength(PALETTE_RESULT_LIMIT);
   });
 });
+
+describe('buildPaletteItems with older generated comments', () => {
+  it('lists text an older version saved as a comment as the summary, not as a comment', () => {
+    const sorted: Tool = {
+      id: 's1',
+      type: 'Sort',
+      x: 0,
+      y: 0,
+      config: { sortColumns: [{ column: 'Region', direction: 'asc' }] },
+      sockets: [],
+      comment: 'by Region ASC',
+    };
+    const items = buildPaletteItems([sorted], [], TOOL_DEFINITIONS);
+    expect(items.some((i) => i.kind === 'comment')).toBe(false);
+    const item = items.find((i) => i.kind === 'tool')!;
+    expect(item.detail).toBe('Region ↑');
+  });
+});

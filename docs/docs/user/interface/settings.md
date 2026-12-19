@@ -39,7 +39,7 @@ Shows your Hub connections (in Hub mode, when logged in) and your local connecti
 | **Snap to grid**               | Snap tools to a 20 px grid.                                        |
 | **Show minimap**               | Show the overview map. Choose its corner with **Minimap Position**. |
 | **Show blocking indicators**   | Show the warning triangle on blocking tools.                       |
-| **Show settings summaries**    | Show a one-line summary of each tool's settings under it. Default on. Also a button in the canvas controls. See [Canvas](./canvas.md#settings-summaries). |
+| **Show settings summaries**    | Show a one-line summary of each tool's settings under it. Default on, or off if you had comments hidden before summaries existed. Also a button in the canvas controls. See [Canvas](./canvas.md#settings-summaries). |
 | **Edge Style**                 | Wire shape: Bezier (curved), Straight, Step (sharp corners) or Smooth Step. |
 
 ## Behavior

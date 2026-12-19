@@ -161,6 +161,43 @@ describe("tool summaries", () => {
       expect(summarizeTool("Input", {})).toBe("");
       expect(summarizeTool("Input", { category: "database", type: "mysql" })).toBe("");
     });
+
+    it("treats a database type as a database even without its category", () => {
+      expect(summarizeTool("Input", { type: "postgresql", source: "postgresql://bob:hunter2@db.example" })).toBe(
+        "PostgreSQL"
+      );
+      for (const type of ["postgres", "mysql", "mariadb", "mssql", "sqlite", "oracle", "Oracle"]) {
+        const text = summarizeTool("Input", { type, source: `${type}://bob:hunter2@db.example/sales` });
+        expect(text, type).not.toContain("hunter2");
+        expect(text, type).not.toContain("bob");
+      }
+      expect(summarizeTool("Input", { type: "oracle", source: "oracle://u:p@h/x", table: "T" })).toBe("Oracle: T");
+      expect(summarizeTool("Output", { type: "mysql", destination: "mysql://u:p@h/x", tableName: "t" })).toBe(
+        "MySQL: t"
+      );
+    });
+
+    it("drops the query and fragment of a URL, which can carry a token", () => {
+      expect(
+        summarizeTool("Input", { type: "csv", source: "https://files.example/data/sales.csv?X-Amz-Signature=abc&token=x" })
+      ).toBe("sales.csv");
+      expect(summarizeTool("Input", { type: "csv", source: "https://files.example/sales.csv#access_token=x" })).toBe(
+        "sales.csv"
+      );
+      expect(summarizeTool("Input", { type: "csv", source: "https://files.example/?token=secret" })).toBe("");
+      // A local file name may contain "#".
+      expect(summarizeTool("Input", { type: "csv", source: "/data/report#2.csv" })).toBe("report#2.csv");
+    });
+
+    it("shows nothing for a source that carries a user name or password", () => {
+      expect(summarizeTool("Input", { type: "csv", source: "https://bob:hunter2@files.example/sales.csv" })).toBe("");
+      expect(summarizeTool("Input", { type: "csv", source: "s3://bob@bucket/sales.csv" })).toBe("");
+      expect(summarizeTool("Input", { type: "csv", source: "bob:hunter2@files.example/sales.csv" })).toBe("");
+      expect(summarizeTool("Output", { type: "csv", destination: "ftp://bob:pw@host/out.csv" })).toBe("");
+      // An "@" in a plain file name is fine.
+      expect(summarizeTool("Input", { type: "csv", source: "/data/me@2x.csv" })).toBe("me@2x.csv");
+      expect(summarizeTool("Input", { type: "csv", source: "C:\\data\\sales.csv" })).toBe("sales.csv");
+    });
   });
 
   describe("Output tool", () => {
@@ -231,6 +268,50 @@ describe("tool summaries", () => {
 
     it("says nothing without conditions", () => {
       expect(summarizeTool("Filter", { mode: "Basic", conditions: [], expression: "" })).toBe("");
+    });
+
+    it("shows the expression the Server runs when there are no conditions, whatever the mode", () => {
+      expect(summarizeTool("Filter", { mode: "Basic", expression: "pl.col('age') > 18" })).toBe("[age] > 18");
+      expect(summarizeTool("Filter", { mode: "Basic", conditions: [], expression: "pl.col('age') > 18" })).toBe(
+        "[age] > 18"
+      );
+      const emptyTree = { mode: "Basic", conditionGroup: { children: [] }, expression: 'pl.col("x").is_null()' };
+      expect(summarizeTool("Filter", emptyTree as unknown as ToolConfig)).toBe("[x].is_null()");
+    });
+
+    it("leaves out conditions still waiting for a value, as the panel does", () => {
+      const config: ToolConfig = {
+        mode: "Basic",
+        conditions: [
+          { column: "Amount", operator: "gt", value: "100" },
+          { column: "Region", operator: "eq", value: "" },
+          { column: "Name", operator: "contains", value: "   " },
+          { column: "Note", operator: "is_not_null", value: "" },
+        ],
+        combinator: "and",
+      };
+      expect(summarizeTool("Filter", config)).toBe("[Amount] > 100 AND [Note] is not null");
+      // Only half-finished conditions: falls back to the expression the panel sent.
+      const unfinished: ToolConfig = {
+        mode: "Basic",
+        conditions: [{ column: "Region", operator: "eq", value: "" }],
+        expression: "",
+      };
+      expect(summarizeTool("Filter", unfinished)).toBe("");
+    });
+
+    it("does not rewrite text inside string literals", () => {
+      const config: ToolConfig = {
+        mode: "Custom",
+        expression: `pl.col("Note") == "see pl.col('x') and pl.lit(1)"`,
+      };
+      expect(summarizeTool("Filter", config)).toBe(`[Note] == "see pl.col('x') and pl.lit(1)"`);
+      expect(summarizeTool("Filter", { mode: "Custom", expression: `pl.col("a") == pl.lit("it's (x)")` })).toBe(
+        `[a] == "it's (x)"`
+      );
+      expect(summarizeTool("Filter", { mode: "Custom", expression: `pl.col("a") == 'b \\' pl.col("c")'` })).toBe(
+        `[a] == 'b \\' pl.col("c")'`
+      );
     });
   });
 
@@ -571,9 +652,9 @@ describe("tool summaries", () => {
       );
     });
 
-    it("should describe quantile tiles", () => {
+    it("should describe quantiles", () => {
       expect(generateComment("Bin", { column: "sales", method: "quantile", count: 4, groupBy: ["store"] })).toBe(
-        "Bin sales into 4 tiles per store"
+        "Bin sales into 4 quantiles per store"
       );
     });
 
@@ -617,6 +698,15 @@ describe("tool summaries", () => {
         operations: [{ function: "running_sum", column: "sales", output_name: "t" }],
       };
       expect(generateComment("Window", config)).toBe("Running total of sales per store, region");
+    });
+
+    it("should name previous and next values", () => {
+      expect(generateComment("Window", { operations: [{ function: "lag", column: "sales", output_name: "p" }] })).toBe(
+        "Previous value of sales"
+      );
+      expect(generateComment("Window", { operations: [{ function: "lead", column: "sales", output_name: "n" }] })).toBe(
+        "Next value of sales"
+      );
     });
 
     it("should leave out the column for row number", () => {

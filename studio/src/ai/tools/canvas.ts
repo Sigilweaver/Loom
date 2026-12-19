@@ -15,7 +15,6 @@ import { formatAddToolResult } from '../format';
 import { shareableRows } from '../dataSharing';
 import { declinedResult, requestApproval } from '../approval';
 import { createLogger } from '../../utils/logger';
-import { generateComment } from '@domain/workflow/services/commentGenerator';
 import { OPERATIONS_BY_ID } from '@components/config/prepare/formulaOperations';
 import { useAIStore } from '@state/aiStore';
 import { useTabStore } from '@state/tabStore';
@@ -572,10 +571,11 @@ export const addTool = tool({
       return { success: false, error: `Upstream tool "${after}" not found; nothing was added. Tools on canvas: ${available}` };
     }
 
-    // Resolve comment: use agent-provided, or auto-generate from config
+    // Keep only a comment the agent wrote: the canvas already shows a live
+    // summary of the settings, so a saved copy of it would go stale.
     const resolvedConfig = config ? enrichToolConfig(def.type, config) : config;
     const finalConfig = { ...def.defaultConfig, ...resolvedConfig } as ToolConfig;
-    const resolvedComment = comment || generateComment(def.type, finalConfig) || undefined;
+    const resolvedComment = comment?.trim() || undefined;
 
     // Temporary position - auto-layout will fix it
     const newTool: Tool = {
@@ -864,7 +864,7 @@ export const insertToolBetween = tool({
     const existingIds = new Set(tools.map((t) => t.id));
     const resolvedConfig = config ? enrichToolConfig(def.type, config) : config;
     const finalConfig = { ...def.defaultConfig, ...resolvedConfig } as ToolConfig;
-    const resolvedComment = comment || generateComment(def.type, finalConfig) || undefined;
+    const resolvedComment = comment?.trim() || undefined;
     const newTool: Tool = {
       id: generateUniqueId(existingIds),
       type: def.type,
@@ -1144,7 +1144,7 @@ export const batchCanvasOps = tool({
 
             const resolvedConfig = operation.config ? enrichToolConfig(def.type, operation.config) : undefined;
             const finalConfig = { ...def.defaultConfig, ...resolvedConfig } as ToolConfig;
-            const resolvedComment = operation.comment || generateComment(def.type, finalConfig) || undefined;
+            const resolvedComment = operation.comment?.trim() || undefined;
 
             const newTool: Tool = {
               id: generateUniqueId(existingIds),

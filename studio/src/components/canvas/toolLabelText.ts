@@ -9,6 +9,7 @@
 
 import type { Tool } from '@domain/workflow/entities/workflow';
 import { getToolSummary } from '@domain/workflow/services/toolSummary';
+import { ownComment } from '@domain/workflow/services/commentGenerator';
 
 /** Shown in place of a summary when a tool is not set up yet. */
 export const NOT_SET_UP_TEXT = 'Not set up';
@@ -39,7 +40,9 @@ export function resolveToolLabelText(
   if (tool.comment === '') return { comment: null, summary: null };
 
   const summary = summariesVisible ? getToolSummary(tool.type, tool.config) : null;
-  const own = tool.comment?.trim() ?? '';
+  // Text the old generator saved as the comment counts as no comment: the
+  // summary says it now, and keeps up with the settings.
+  const own = ownComment(tool)?.trim() ?? '';
   // A comment that only repeats the summary would say the same thing twice.
   const comment = commentsVisible && own !== '' && own !== summary ? own : null;
   return { comment, summary };

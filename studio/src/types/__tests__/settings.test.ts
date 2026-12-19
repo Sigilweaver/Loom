@@ -75,4 +75,26 @@ describe("mergeWithDefaults", () => {
     expect(merged.ui.snapToGrid).toBe(false);
     expect(mergeWithDefaults({ ui: { showToolSummaries: false } }).ui.showToolSummaries).toBe(false);
   });
+
+  it("starts with summaries off when comments were hidden before summaries existed", () => {
+    const merged = mergeWithDefaults({ comments: { visible: false } });
+    expect(merged.ui.showToolSummaries).toBe(false);
+    expect(merged.ui.showBlockingIndicators).toBe(true);
+    expect(merged.comments.visible).toBe(false);
+
+    // Also with an older ui object that has no summary setting yet.
+    expect(
+      mergeWithDefaults({ ui: { snapToGrid: true }, comments: { visible: false } }).ui.showToolSummaries
+    ).toBe(false);
+
+    // A saved summary setting always wins.
+    expect(
+      mergeWithDefaults({ ui: { showToolSummaries: true }, comments: { visible: false } }).ui.showToolSummaries
+    ).toBe(true);
+
+    // Comments shown: summaries start on.
+    expect(mergeWithDefaults({ comments: { visible: true } }).ui.showToolSummaries).toBe(true);
+    // DEFAULT_SETTINGS itself is untouched.
+    expect(DEFAULT_SETTINGS.ui.showToolSummaries).toBe(true);
+  });
 });

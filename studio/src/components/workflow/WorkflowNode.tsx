@@ -145,7 +145,8 @@ function WorkflowNode({ data }: WorkflowNodeProps) {
       {/* Node container */}
       <div
         className="p-3 transition-shadow border-2 rounded-lg shadow-lg select-none sig-node bg-theme-node-default-bg hover:shadow-xl"
-        title={labelText}
+        // No tooltip when it would only repeat the tool's name.
+        title={labelText !== definition.name ? labelText : undefined}
         style={{
           width: `${nodeSize}px`,
           height: `${nodeSize}px`,
