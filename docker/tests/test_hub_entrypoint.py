@@ -15,6 +15,10 @@ ENTRYPOINT = REPO_ROOT / "hub" / "entrypoint.sh"
 
 FAKE_PYTHON = """#!/bin/bash
 echo "$*" >> "$CALLS"
+if [ "$1 $2 $3" = "-m app.cli setup-token" ]; then
+    echo "the-setup-token"
+    exit 0
+fi
 if [ "$1 $2 $3" = "-m app.cli check-schema" ]; then
     if [ "${CHECK_EXIT:-0}" != 0 ]; then
         echo "ERROR: This database was created or upgraded by a newer Hub" >&2
@@ -107,6 +111,36 @@ def test_help_lists_the_admin_commands(hub):
     assert result.returncode == 0
     for command in ("db-status", "create-owner", "reset-password", "unlock", "setup-token"):
         assert command in result.stdout
+
+
+@pytest.mark.parametrize("command", ["help", "--help", "-h"])
+def test_help_works_before_any_secret_is_set(hub, command):
+    result, calls = hub(
+        command,
+        DATABASE_URL="",
+        SESSION_SECRET="",
+        CONNECTION_ENCRYPTION_KEY="",
+        SERVER_REGISTRATION_SECRET="CHANGE_ME_IN_PRODUCTION",
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "create-owner" in result.stdout
+    assert "ERROR" not in result.stderr
+    assert _module_calls(calls) == []
+
+
+def test_setup_token_output_is_only_the_token(hub, tmp_path):
+    # TOKEN=$(docker compose run --rm -T hub setup-token) must capture the
+    # token alone, with the startup messages kept on stderr.
+    secret = tmp_path / "session_secret"
+    secret.write_text("from-a-file\n")
+
+    result, _ = hub("setup-token", SESSION_SECRET_FILE=str(secret))
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "the-setup-token\n"
+    assert "Loaded SESSION_SECRET from secret file" in result.stderr
+    assert "Validating configuration" in result.stderr
 
 
 def test_setup_token_can_come_from_a_file(hub, tmp_path):

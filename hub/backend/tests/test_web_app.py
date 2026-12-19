@@ -91,3 +91,31 @@ async def test_head_request_for_a_page(site):
         response = await client.head("/executions", headers=HTML)
 
     assert response.status_code == 200
+
+
+@pytest.mark.parametrize("path", ["/", "/index.html", "/workflows", "/admin/users"])
+async def test_the_page_is_revalidated_on_every_load(site, path):
+    # A cached index.html from before an upgrade would name scripts that are gone.
+    async with site as client:
+        response = await client.get(path, headers=HTML)
+
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-cache"
+
+
+async def test_an_unchanged_page_is_still_revalidated(site):
+    async with site as client:
+        first = await client.get("/", headers=HTML)
+        again = await client.get(
+            "/workflows", headers={**HTML, "If-None-Match": first.headers["etag"]}
+        )
+
+    assert again.status_code == 304
+    assert again.headers["cache-control"] == "no-cache"
+
+
+async def test_other_files_keep_their_default_caching(site):
+    async with site as client:
+        script = await client.get("/assets/app.js")
+
+    assert "cache-control" not in script.headers

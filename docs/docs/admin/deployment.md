@@ -143,7 +143,13 @@ You can also create the Owner from the command line, without the browser:
 docker compose run --rm hub create-owner
 ```
 
-`docker compose run --rm hub setup-token` prints the token again if the log has moved on. The token stays the same across restarts: Hub derives it from `session_secret`. To choose it yourself, set `SETUP_TOKEN` (or `SETUP_TOKEN_FILE`) in `hub.env`; see [Hub Configuration](./hub-configuration.md#first-run-setup-token).
+In a script, or without a terminal, give the username and pass the password on standard input. `-T` stops Compose from attaching a terminal, so the file reaches the command:
+
+```bash
+docker compose run --rm -T hub create-owner --username ada --password-stdin < owner-password.txt
+```
+
+`docker compose run --rm hub setup-token` prints the token again if the log has moved on. It prints only the token, so `TOKEN=$(docker compose run --rm -T hub setup-token)` captures it. The token stays the same across restarts because Hub derives it from `session_secret`. That holds only while `session_secret` is set: with `ALLOW_INSECURE_DEFAULTS`, Hub makes up a new secret, and so a new token, on every start and in every worker, and `setup-token` refuses to guess one. To choose the token yourself, set `SETUP_TOKEN` (or `SETUP_TOKEN_FILE`) in `hub.env`, at least 16 characters long; see [Hub Configuration](./hub-configuration.md#first-run-setup-token).
 
 The bundled Server registers itself within a minute of Hub becoming ready and shows as Online in **Admin > Servers**.
 
@@ -306,11 +312,13 @@ The Hub image has commands for the jobs the web app cannot do. Run them with `do
 | ------- | ------------ |
 | `db-status` | Shows the database's migration and the newest one this image ships, the number of accounts and who the Owner is. Exits non-zero unless the schema is current. |
 | `migrate` | Applies migrations and exits, as Hub does on start. |
-| `setup-token` | Prints the [setup token](#6-create-the-owner-account) while Hub has no users. |
+| `setup-token` | Prints the [setup token](#6-create-the-owner-account) while Hub has no users, and nothing else on standard output. It refuses when `SETUP_TOKEN` is not set and `session_secret` is empty or the placeholder, since Hub would not accept a token derived from that. |
 | `create-owner` | Creates the Owner account of a Hub that has none. In a terminal it asks for the username and password; leave the password empty to have one generated. Without a terminal, pass `--username` and either `--password-stdin` or nothing, and the generated password is printed. A Hub has only one Owner, so this refuses when an Owner exists. |
 | `reset-password <username>` | Sets a new password for any account, the Owner's included, and prints it once. `--password-stdin` reads the password instead. It also ends the account's sessions and any lock, as a reset by an Admin does; API tokens are kept. |
 | `unlock <username>` | Ends a lock after too many wrong passwords. |
-| `help` | Lists the commands. Add `--help` after a command for its options. |
+| `help` | Lists the commands, even before any secret is set. Add `--help` after a command for its options. |
+
+`create-owner`, `reset-password` and `unlock` need a database that Hub has migrated to the image's newest migration. On a new or partly migrated database they stop and ask you to run `migrate` or start Hub first; on a database a newer Hub migrated they stop with the same message as Hub. The containers' progress messages go to standard error, so standard output holds only what the command prints.
 
 For example, if the sole Owner forgets their password:
 

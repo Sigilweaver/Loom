@@ -44,7 +44,7 @@ While Hub has no users, creating the first account (the Owner) needs a setup tok
 
 | Variable      | Default | Meaning |
 | ------------- | ------- | ------- |
-| `SETUP_TOKEN` | empty   | The token to ask for. When empty, Hub derives one from `SESSION_SECRET`, so it stays the same across restarts and in every Hub process that shares the secret. |
+| `SETUP_TOKEN` | empty   | The token to ask for, at least 16 characters; Hub refuses to start with a shorter one. When empty, Hub derives one from `SESSION_SECRET`, so it stays the same across restarts and in every Hub process that shares the secret. That needs `SESSION_SECRET` to be set: with `ALLOW_INSECURE_DEFAULTS`, each start and each worker makes up its own secret, so the derived token changes too. |
 
 Hub logs the token at startup while it has no users, in a line that ends `Setup token: <token>`. In Docker, `docker compose run --rm hub setup-token` prints it, and `docker compose run --rm hub create-owner` creates the Owner without it. See [Deployment](./deployment.md#6-create-the-owner-account).
 

@@ -32,7 +32,7 @@ docker compose -f hub/docker-compose.yml up --build
 ```
 
 Open `http://localhost:25802` and register the first account with the setup
-token `dev-setup-token` - it becomes the owner. The execution Server auto-registers with the Hub. The dev secrets in that
+token `dev-hub-setup-token` - it becomes the owner. The execution Server auto-registers with the Hub. The dev secrets in that
 compose file are intentionally insecure; for production use
 `docker/docker-compose.yml` with real Docker secrets.
 

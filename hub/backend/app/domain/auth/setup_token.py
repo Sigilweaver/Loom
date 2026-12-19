@@ -29,6 +29,48 @@ logger = logging.getLogger(__name__)
 # Changing this label changes every derived token.
 _DERIVATION_LABEL = b"sigilweaver-loom-hub/first-run-setup-token/v1"
 
+# A configured token shorter than this is refused: it guards the Owner account.
+MIN_SETUP_TOKEN_LENGTH = 16
+
+# The value in the example .env files, which is as public as an empty one.
+_PLACEHOLDER = "CHANGE_ME_IN_PRODUCTION"
+
+_TOKEN_RECIPE = 'python3 -c "import secrets; print(secrets.token_urlsafe(32))"'
+
+
+def setup_token_problem() -> str | None:
+    """Why ``SETUP_TOKEN`` cannot be used as set, or None when it can."""
+    configured = settings.setup_token.strip()
+    if configured and len(configured) < MIN_SETUP_TOKEN_LENGTH:
+        return (
+            f"SETUP_TOKEN is {len(configured)} characters long; it must be at least "
+            f"{MIN_SETUP_TOKEN_LENGTH}. Generate one with: {_TOKEN_RECIPE}, or leave "
+            "SETUP_TOKEN unset to derive it from SESSION_SECRET"
+        )
+    return None
+
+
+def derived_token_unknown() -> str | None:
+    """Why the setup token cannot be worked out here, or None when it can.
+
+    With no ``SETUP_TOKEN``, the token comes from ``SESSION_SECRET``. When that
+    is empty or the placeholder, a running Hub either refused to start or
+    (with ``ALLOW_INSECURE_DEFAULTS``) made up a secret of its own, so a token
+    derived here would not be the one it accepts.
+    """
+    if settings.setup_token.strip():
+        return None
+    if settings.session_secret.strip() in ("", _PLACEHOLDER):
+        return (
+            "SETUP_TOKEN is not set and SESSION_SECRET is empty or still "
+            f"{_PLACEHOLDER}, so the setup token cannot be worked out. Set "
+            "SESSION_SECRET (with the Docker Compose files, run docker/init-secrets.sh; "
+            f"otherwise generate one with: {_TOKEN_RECIPE}) or set SETUP_TOKEN, and "
+            "restart Hub. A Hub started with ALLOW_INSECURE_DEFAULTS=1 logs its "
+            "setup token at startup instead."
+        )
+    return None
+
 
 def setup_token() -> str:
     """The token the first registration must present."""

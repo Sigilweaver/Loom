@@ -23,7 +23,7 @@ from app.config import settings
 from app.db.database import async_session_maker
 from app.domain.audit.requests import record_access_denied
 from app.domain.auth.sessions import SessionManager
-from app.domain.auth.setup_token import announce_setup_token
+from app.domain.auth.setup_token import announce_setup_token, setup_token_problem
 from app.domain.auth.tokens import init_token_store
 from app.domain.capabilities import init_issuer
 from app.domain.connections.health_poller import connection_health_poller
@@ -155,6 +155,9 @@ def validate_required_secrets() -> None:
             "For local development you may set ALLOW_INSECURE_DEFAULTS=1 to "
             "auto-generate ephemeral values (NOT for production)"
         )
+    setup_problem = setup_token_problem()
+    if setup_problem:
+        problems.append(setup_problem)
     key = settings.connection_encryption_key
     if "connection_encryption_key" not in missing and _invalid_fernet_key(key):
         problems.append(

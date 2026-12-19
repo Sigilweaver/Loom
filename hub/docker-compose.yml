@@ -7,7 +7,7 @@
 #   docker compose -f hub/docker-compose.yml up --build
 #
 # Then open http://localhost:25802 and register the first account, which
-# becomes the owner, with the setup token dev-setup-token. The execution
+# becomes the owner, with the setup token dev-hub-setup-token. The execution
 # Server auto-registers with the Hub.
 #
 # WARNING: the secrets below are fixed, well-known values for LOCAL DEVELOPMENT
@@ -62,7 +62,7 @@ services:
       <<: *dev-secrets
       ENVIRONMENT: development
       # Well-known token for creating the first account. Dev only.
-      SETUP_TOKEN: dev-setup-token
+      SETUP_TOKEN: dev-hub-setup-token
       DATABASE_URL: postgresql+asyncpg://sigilweaver_loom:sigilweaver_loom@postgres:5432/sigilweaver_loom_hub
       WORKFLOW_STORAGE_PATH: /app/data/workflows
       ARTIFACT_STORAGE_PATH: /app/data/artifacts

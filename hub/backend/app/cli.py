@@ -26,17 +26,21 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TextIO
 
-from sqlalchemy import func, select, text
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db import revisions
-from app.db.models import User
+from app.db.models import Session, User
+from app.db.utils import rows_affected
 from app.domain.audit import AuditService
 from app.domain.auth.password import hash_password
 from app.domain.auth.roles import Role
-from app.domain.auth.sessions import SessionManager
-from app.domain.auth.setup_token import setup_token
+from app.domain.auth.setup_token import (
+    derived_token_unknown,
+    setup_token,
+    setup_token_problem,
+)
 
 ACTOR_IDENTITY = "hub-cli"
 
@@ -53,6 +57,10 @@ EXIT_DATABASE_AHEAD = 3
 
 class CommandError(Exception):
     """A command could not do what was asked; the message says why."""
+
+    def __init__(self, message: str, exit_code: int = EXIT_FAILED) -> None:
+        super().__init__(message)
+        self.exit_code = exit_code
 
 
 @dataclass
@@ -156,6 +164,24 @@ async def _audit(db: AsyncSession, event_type: str, details: dict[str, object]) 
     )
 
 
+async def _require_current_schema(db: AsyncSession) -> None:
+    """Stop a command that changes accounts unless the schema is up to date."""
+    applied = await revisions.applied_revisions(db)
+    state = revisions.schema_state(applied)
+    if state == revisions.AHEAD:
+        raise CommandError(_ahead_message(applied or frozenset()), EXIT_DATABASE_AHEAD)
+    if state != revisions.OK:
+        what = (
+            "has no Hub tables yet"
+            if state == revisions.MISSING
+            else "has migrations this Hub has not applied yet"
+        )
+        raise CommandError(
+            f"The database {what}. Run `migrate` or start the Hub first, "
+            "then run this command again."
+        )
+
+
 def _is_locked(user: User) -> bool:
     return user.locked_until is not None and user.locked_until > datetime.now(UTC)
 
@@ -225,8 +251,12 @@ async def print_setup_token(
     async with maker() as db:
         users = await _user_count(db)
     if users:
-        console.say("This Hub already has users, so creating an account needs no setup token.")
+        # On stderr, so that TOKEN=$(... setup-token) does not take it for a token.
+        console.warn("This Hub already has users, so creating an account needs no setup token.")
         return EXIT_OK
+    problem = setup_token_problem() or derived_token_unknown()
+    if problem:
+        raise CommandError(problem.rstrip(".") + ".")
     console.say(setup_token())
     return EXIT_OK
 
@@ -234,6 +264,7 @@ async def print_setup_token(
 async def create_owner(args: argparse.Namespace, maker: SessionMaker, console: Console) -> int:
     """Create the Owner account of a Hub that has none."""
     async with maker() as db:
+        await _require_current_schema(db)
         owner = await _owner(db)
         if owner is not None:
             raise CommandError(
@@ -291,6 +322,7 @@ async def reset_password(
         password = _generated_password()
 
     async with maker() as db:
+        await _require_current_schema(db)
         user = await _find_user(db, args.username)
         was_locked = _is_locked(user)
         user.password_hash = hash_password(password)
@@ -304,10 +336,11 @@ async def reset_password(
         await _audit(db, "user.updated", details)
         if was_locked:
             await _audit(db, "user.unlocked", {"user_id": str(user.id), "username": user.username})
-        await db.commit()
         # Whoever was using the account is signed out, as when an admin sets
-        # a password in the web app. API tokens are kept.
-        ended = await SessionManager(db).invalidate_all_user_sessions(user.id)
+        # a password in the web app. API tokens are kept. In the same commit as
+        # the password, so the new password is never set without being shown.
+        ended = rows_affected(await db.execute(delete(Session).where(Session.user_id == user.id)))
+        await db.commit()
         disabled = user.disabled_at is not None
         username = user.username
 
@@ -324,6 +357,7 @@ async def reset_password(
 async def unlock(args: argparse.Namespace, maker: SessionMaker, console: Console) -> int:
     """End a sign-in lock after repeated wrong passwords."""
     async with maker() as db:
+        await _require_current_schema(db)
         user = await _find_user(db, args.username)
         was_locked = _is_locked(user)
         user.failed_login_count = 0
@@ -410,7 +444,7 @@ async def run(argv: list[str], maker: SessionMaker, console: Console | None = No
         return await handler(args, maker, console)
     except CommandError as exc:
         console.warn(f"ERROR: {exc}")
-        return EXIT_FAILED
+        return exc.exit_code
     except (SQLAlchemyError, OSError) as exc:
         console.warn(f"ERROR: could not use the database: {exc}")
         return EXIT_FAILED

@@ -5,11 +5,14 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select, text
+from sqlalchemy.exc import SQLAlchemyError
 
 from app import cli
+from app.config import settings
 from app.db.models import AuditEvent, Session, User
 from app.db.revisions import migration_heads
 from app.domain.auth.password import verify_password
+from app.domain.auth.setup_token import setup_token
 from tests.conftest import SETUP_TOKEN, TestSessionLocal, create_user_direct
 
 
@@ -74,7 +77,7 @@ async def alembic_version(setup_database):
 
 
 class TestCreateOwner:
-    async def test_creates_the_owner_from_flags(self, setup_database):
+    async def test_creates_the_owner_from_flags(self, alembic_version):
         code, console = await run(
             "create-owner",
             "--username",
@@ -93,7 +96,7 @@ class TestCreateOwner:
         assert event.actor_identity == cli.ACTOR_IDENTITY
         assert event.details["role"] == "owner"
 
-    async def test_prints_a_generated_password_without_a_terminal(self, setup_database):
+    async def test_prints_a_generated_password_without_a_terminal(self, alembic_version):
         code, console = await run("create-owner", "--username", "ada")
 
         assert code == cli.EXIT_OK, console.err
@@ -102,7 +105,7 @@ class TestCreateOwner:
         assert user is not None
         assert verify_password(password, user.password_hash)
 
-    async def test_asks_in_a_terminal(self, setup_database):
+    async def test_asks_in_a_terminal(self, alembic_version):
         console = FakeConsole(
             "ada\n", interactive=True, secrets=["typed-password", "typed-password"]
         )
@@ -113,7 +116,7 @@ class TestCreateOwner:
         user = await get_user("ada")
         assert user is not None and verify_password("typed-password", user.password_hash)
 
-    async def test_mismatched_passwords_change_nothing(self, setup_database):
+    async def test_mismatched_passwords_change_nothing(self, alembic_version):
         console = FakeConsole(
             "ada\n", interactive=True, secrets=["typed-password", "typo-password"]
         )
@@ -124,7 +127,7 @@ class TestCreateOwner:
         assert "do not match" in console.err
         assert await get_user("ada") is None
 
-    async def test_refuses_when_an_owner_exists(self, setup_database):
+    async def test_refuses_when_an_owner_exists(self, alembic_version):
         await create_user_direct("boss", "owner")
 
         code, console = await run("create-owner", "--username", "ada")
@@ -133,7 +136,7 @@ class TestCreateOwner:
         assert "reset-password boss" in console.err
         assert await get_user("ada") is None
 
-    async def test_refuses_a_taken_username(self, setup_database):
+    async def test_refuses_a_taken_username(self, alembic_version):
         await create_user_direct("ada", "user")
 
         code, console = await run("create-owner", "--username", "ada")
@@ -143,13 +146,13 @@ class TestCreateOwner:
         user = await get_user("ada")
         assert user is not None and user.role == "user"
 
-    async def test_needs_a_username_without_a_terminal(self, setup_database):
+    async def test_needs_a_username_without_a_terminal(self, alembic_version):
         code, console = await run("create-owner")
 
         assert code == cli.EXIT_FAILED
         assert "--username" in console.err
 
-    async def test_refuses_a_short_password(self, setup_database):
+    async def test_refuses_a_short_password(self, alembic_version):
         code, console = await run(
             "create-owner", "--username", "ada", "--password-stdin", console=FakeConsole("short\n")
         )
@@ -160,7 +163,7 @@ class TestCreateOwner:
 
 
 class TestResetPassword:
-    async def test_sets_a_new_password_and_signs_the_account_out(self, setup_database):
+    async def test_sets_a_new_password_and_signs_the_account_out(self, alembic_version):
         user, _token = await create_user_direct("ada", "owner")
         async with TestSessionLocal() as db:
             row = await db.get(User, user.id)
@@ -185,7 +188,28 @@ class TestResetPassword:
         assert changed.actor_identity == cli.ACTOR_IDENTITY
         assert len(await events("user.unlocked")) == 1
 
-    async def test_reads_the_password_from_stdin(self, setup_database):
+    async def test_the_password_and_sign_out_are_one_change(self, alembic_version, monkeypatch):
+        # A password that is set but never shown would lock the account out.
+        user, _token = await create_user_direct("ada", "owner")
+        async with TestSessionLocal() as db:
+            before = await db.get(User, user.id)
+            assert before is not None
+            old_hash = before.password_hash
+
+        def fail(_result):
+            raise SQLAlchemyError("connection lost")
+
+        monkeypatch.setattr(cli, "rows_affected", fail)
+
+        code, console = await run("reset-password", "ada")
+
+        assert code == cli.EXIT_FAILED
+        assert "New password" not in console.out
+        after = await get_user("ada")
+        assert after is not None and after.password_hash == old_hash
+        assert await events("user.updated") == []
+
+    async def test_reads_the_password_from_stdin(self, alembic_version):
         await create_user_direct("ada", "user")
 
         code, console = await run(
@@ -197,7 +221,7 @@ class TestResetPassword:
         assert user is not None and verify_password("chosen-password", user.password_hash)
         assert "chosen-password" not in console.out
 
-    async def test_warns_that_a_disabled_account_stays_disabled(self, setup_database):
+    async def test_warns_that_a_disabled_account_stays_disabled(self, alembic_version):
         user, _ = await create_user_direct("ada", "user")
         async with TestSessionLocal() as db:
             row = await db.get(User, user.id)
@@ -210,7 +234,7 @@ class TestResetPassword:
         assert code == cli.EXIT_OK
         assert "disabled" in console.err
 
-    async def test_names_an_unknown_user(self, setup_database):
+    async def test_names_an_unknown_user(self, alembic_version):
         code, console = await run("reset-password", "nobody")
 
         assert code == cli.EXIT_FAILED
@@ -218,7 +242,7 @@ class TestResetPassword:
 
 
 class TestUnlock:
-    async def test_unlocks_a_locked_account(self, setup_database):
+    async def test_unlocks_a_locked_account(self, alembic_version):
         user, _ = await create_user_direct("ada", "user")
         async with TestSessionLocal() as db:
             row = await db.get(User, user.id)
@@ -236,7 +260,7 @@ class TestUnlock:
         (event,) = await events("user.unlocked")
         assert event.actor_type == "system"
 
-    async def test_says_when_an_account_was_not_locked(self, setup_database):
+    async def test_says_when_an_account_was_not_locked(self, alembic_version):
         await create_user_direct("ada", "user")
 
         code, console = await run("unlock", "ada")
@@ -251,7 +275,7 @@ class TestSetupToken:
         code, console = await run("setup-token")
 
         assert code == cli.EXIT_OK
-        assert console.out.strip() == SETUP_TOKEN
+        assert console.out == SETUP_TOKEN + "\n"
 
     async def test_is_not_needed_once_there_are_users(self, setup_database):
         await create_user_direct("ada", "owner")
@@ -259,7 +283,81 @@ class TestSetupToken:
         code, console = await run("setup-token")
 
         assert code == cli.EXIT_OK
-        assert SETUP_TOKEN not in console.out
+        assert console.out == ""
+        assert "no setup token" in console.err
+
+    async def test_prints_the_derived_token(self, setup_database, monkeypatch):
+        monkeypatch.setattr(settings, "setup_token", "")
+        monkeypatch.setattr(settings, "session_secret", "a-session-secret")
+
+        code, console = await run("setup-token")
+
+        assert code == cli.EXIT_OK, console.err
+        assert console.out.strip() == setup_token()
+
+    @pytest.mark.parametrize("secret", ["", "CHANGE_ME_IN_PRODUCTION"])
+    async def test_refuses_to_derive_from_no_session_secret(
+        self, setup_database, monkeypatch, secret
+    ):
+        # A Hub with no SESSION_SECRET refused to start or made up its own,
+        # so a token derived from it here would never be accepted.
+        monkeypatch.setattr(settings, "setup_token", "")
+        monkeypatch.setattr(settings, "session_secret", secret)
+
+        code, console = await run("setup-token")
+
+        assert code == cli.EXIT_FAILED
+        assert console.out == ""
+        assert "SESSION_SECRET" in console.err
+        assert "init-secrets.sh" in console.err
+        assert "token_urlsafe" in console.err
+
+    async def test_refuses_a_short_configured_token(self, setup_database, monkeypatch):
+        monkeypatch.setattr(settings, "setup_token", "too-short")
+
+        code, console = await run("setup-token")
+
+        assert code == cli.EXIT_FAILED
+        assert console.out == ""
+        assert "at least 16" in console.err
+
+
+class TestNeedsACurrentSchema:
+    COMMANDS = [
+        ("create-owner", "--username", "ada"),
+        ("reset-password", "ada"),
+        ("unlock", "ada"),
+    ]
+
+    @pytest.mark.parametrize("argv", COMMANDS)
+    async def test_an_unmigrated_database_asks_for_migrate(self, setup_database, argv):
+        code, console = await run(*argv)
+
+        assert code == cli.EXIT_FAILED
+        assert "Run `migrate` or start the Hub first" in console.err
+        assert "could not use the database" not in console.err
+
+    @pytest.mark.parametrize("argv", COMMANDS)
+    async def test_pending_migrations_ask_for_migrate(self, alembic_version, argv):
+        await create_user_direct("ada", "user")
+        await alembic_version("001")
+
+        code, console = await run(*argv)
+
+        assert code == cli.EXIT_FAILED
+        assert "Run `migrate` or start the Hub first" in console.err
+        user = await get_user("ada")
+        assert user is not None and user.role == "user"
+
+    @pytest.mark.parametrize("argv", COMMANDS)
+    async def test_a_database_from_a_newer_hub_is_left_alone(self, alembic_version, argv):
+        await alembic_version("999_from_a_newer_build")
+
+        code, console = await run(*argv)
+
+        assert code == cli.EXIT_DATABASE_AHEAD
+        assert "newer Hub" in console.err
+        assert await get_user("ada") is None
 
 
 class TestSchemaChecks:

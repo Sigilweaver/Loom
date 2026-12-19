@@ -11,9 +11,17 @@
 #
 # Administration commands use the same secrets and DATABASE_URL as the Hub:
 #   docker compose run --rm hub help
+#
+# Progress messages go to stderr, so standard output carries only what a
+# command prints: TOKEN=$(docker compose run --rm -T hub setup-token) works.
 # =============================================================================
 
 set -e
+
+# Progress and information, kept off standard output.
+log() {
+    echo "$@" >&2
+}
 
 # =============================================================================
 # Signal Handling for Graceful Shutdown
@@ -23,17 +31,50 @@ set -e
 CHILD_PID=""
 
 cleanup() {
-    echo "Received shutdown signal, gracefully stopping..."
+    log "Received shutdown signal, gracefully stopping..."
     if [ -n "$CHILD_PID" ]; then
         kill -TERM "$CHILD_PID" 2>/dev/null || true
         wait "$CHILD_PID" 2>/dev/null || true
     fi
-    echo "Shutdown complete."
+    log "Shutdown complete."
     exit 0
 }
 
 # Trap SIGTERM and SIGINT for graceful shutdown
 trap cleanup SIGTERM SIGINT
+
+# =============================================================================
+# Help
+# =============================================================================
+# Answered before any secret is read or checked, so it works on a Hub that is
+# not configured yet.
+
+print_help() {
+    cat <<'HELP'
+Usage: docker compose run --rm hub COMMAND [ARGS]
+
+  serve                     Migrate the database and start Hub (the default)
+  migrate                   Migrate the database and exit
+  db-status                 Show the database's migration, users and Owner
+  setup-token               Print the token for creating the first account
+  create-owner              Create the Owner account of a Hub that has none
+                            [--username NAME] [--password-stdin]
+  reset-password USERNAME   Set a new password (printed, or --password-stdin),
+                            ending the account's sessions and any lock
+  unlock USERNAME           End a lock after repeated wrong passwords
+  shell                     Open a shell in the container
+  help                      Show this help
+
+Add --help after a command for its options.
+HELP
+}
+
+case "${1:-}" in
+    help|--help|-h)
+        print_help
+        exit 0
+        ;;
+esac
 
 # =============================================================================
 # Secret Loading from Docker Secrets
@@ -58,7 +99,7 @@ load_secret_from_file() {
         # Strip trailing newlines to avoid issues with cryptographic keys
         value="$(tr -d '\n' < "$file_path")"
         export "$var_name"="$value"
-        echo "Loaded $var_name from secret file"
+        log "Loaded $var_name from secret file"
     fi
 }
 
@@ -88,7 +129,7 @@ construct_database_url() {
         local encoded_password
         encoded_password=$(printf '%s' "$password" | python3 -c "import sys, urllib.parse; print(urllib.parse.quote(sys.stdin.read(), safe=''))" 2>/dev/null || printf '%s' "$password")
         export DATABASE_URL="${DATABASE_URL_TEMPLATE//__PASSWORD__/$encoded_password}"
-        echo "Constructed DATABASE_URL from template + secret"
+        log "Constructed DATABASE_URL from template + secret"
         return
     fi
 
@@ -105,7 +146,7 @@ construct_database_url() {
             local encoded_password
             encoded_password=$(printf '%s' "$POSTGRES_PASSWORD" | python3 -c "import sys, urllib.parse; print(urllib.parse.quote(sys.stdin.read(), safe=''))" 2>/dev/null || printf '%s' "$POSTGRES_PASSWORD")
             export DATABASE_URL="${scheme}://${user}:${encoded_password}@${host_and_rest}/${db_path}"
-            echo "Constructed DATABASE_URL with password from secret"
+            log "Constructed DATABASE_URL with password from secret"
         else
             echo "WARNING: DATABASE_URL has empty password and POSTGRES_PASSWORD not set" >&2
         fi
@@ -134,9 +175,9 @@ validate_required_env() {
     fi
 }
 
-echo "=== Sigilweaver Loom Hub Startup ==="
-echo "Version: $(python -c 'from app import __version__; print(__version__)' 2>/dev/null || echo 'unknown')"
-echo "Validating configuration..."
+log "=== Sigilweaver Loom Hub Startup ==="
+log "Version: $(python -c 'from app import __version__; print(__version__)' 2>/dev/null || echo 'unknown')"
+log "Validating configuration..."
 
 # Required variables
 validate_required_env "DATABASE_URL"
@@ -144,7 +185,7 @@ validate_required_env "SESSION_SECRET"
 validate_required_env "CONNECTION_ENCRYPTION_KEY"
 validate_required_env "SERVER_REGISTRATION_SECRET"
 
-echo "Configuration validated."
+log "Configuration validated."
 
 # =============================================================================
 # Database Migrations
@@ -172,11 +213,11 @@ async def check():
 
 asyncio.run(check())
 " 2>/dev/null; then
-            echo "Database connection successful."
+            log "Database connection successful."
             break
         fi
         
-        echo "Waiting for database... (attempt $attempt/$max_attempts)"
+        log "Waiting for database... (attempt $attempt/$max_attempts)"
         sleep 2
         attempt=$((attempt + 1))
     done
@@ -188,7 +229,7 @@ asyncio.run(check())
 }
 
 run_migrations() {
-    echo "Running database migrations..."
+    log "Running database migrations..."
     wait_for_database
 
     # A database that a newer Hub migrated cannot be migrated by this one
@@ -203,28 +244,9 @@ run_migrations() {
 
     # Run Alembic migrations (use python -m to avoid shebang path issues)
     python -m alembic upgrade head
-    echo "Migrations complete."
+    log "Migrations complete."
 }
 
-print_help() {
-    cat <<'HELP'
-Usage: docker compose run --rm hub COMMAND [ARGS]
-
-  serve                     Migrate the database and start Hub (the default)
-  migrate                   Migrate the database and exit
-  db-status                 Show the database's migration, users and Owner
-  setup-token               Print the token for creating the first account
-  create-owner              Create the Owner account of a Hub that has none
-                            [--username NAME] [--password-stdin]
-  reset-password USERNAME   Set a new password (printed, or --password-stdin),
-                            ending the account's sessions and any lock
-  unlock USERNAME           End a lock after repeated wrong passwords
-  shell                     Open a shell in the container
-  help                      Show this help
-
-Add --help after a command for its options.
-HELP
-}
 
 # =============================================================================
 # Commands
@@ -233,7 +255,7 @@ HELP
 case "${1:-serve}" in
     serve)
         run_migrations
-        echo "Starting Hub server on ${HOST:-0.0.0.0}:${PORT:-25802}..."
+        log "Starting Hub server on ${HOST:-0.0.0.0}:${PORT:-25802}..."
         python -m uvicorn app.main:application \
             --host "${HOST:-0.0.0.0}" \
             --port "${PORT:-25802}" \
@@ -248,9 +270,6 @@ case "${1:-serve}" in
     db-status|setup-token|create-owner|reset-password|unlock|check-schema)
         wait_for_database
         exec python -m app.cli "$@"
-        ;;
-    help|--help|-h)
-        print_help
         ;;
     shell)
         exec /bin/bash
