@@ -122,6 +122,8 @@ coverage/
 *.lcov
 .nyc_output/
 docker/.env
+docker/hub.env
+docker/server.env
 OpenYXDB/
 obsidian/
 sigilweaver.com/

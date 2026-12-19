@@ -5,7 +5,7 @@ title: Server Configuration
 
 # Server Configuration
 
-Reference for the Server's environment variables. Names are case-insensitive. Set them in the environment or in a `.env` file in the Server's working directory. List values (such as `CORS_ORIGINS`) must be JSON arrays.
+Reference for the Server's environment variables. Names are case-insensitive. Set them in the environment or in a `.env` file in the Server's working directory. With `docker/docker-compose.yml`, put them in `docker/server.env` (see [Deployment](./deployment.md#hub-and-server-settings)). List values (such as `CORS_ORIGINS`) must be JSON arrays.
 
 The defaults below are what the code ships with. The desktop app and the Docker images override some of them. Where that happens, the section says so.
 
@@ -24,7 +24,7 @@ The defaults below are what the code ships with. The desktop app and the Docker 
 | Variable              | Default                     | Meaning                                                                 |
 | --------------------- | --------------------------- | ----------------------------------------------------------------------- |
 | `SERVER_NAME`         | `server-<port>`             | Name shown in Hub                                                       |
-| `PUBLIC_ENDPOINT_URL` | `http://localhost:<port>`   | Address that Hub and Studio use to reach this Server. Set it whenever the Server is not on the same host as its clients. |
+| `PUBLIC_ENDPOINT_URL` | `http://localhost:<port>`   | Address that Hub and Studio use to reach this Server. Set it whenever the Server is not on the same host as its clients. `docker/docker-compose.yml` defaults it to `http://server:25811`, which only Hub can reach. |
 
 ## CORS
 
@@ -95,6 +95,8 @@ Used when `AUTH_MODE=hub`.
 | `HUB_URL`                 | empty   | Hub's base URL. Required in `hub` mode.                                 |
 | `HUB_SERVER_TOKEN`        | empty   | Identifies this Server to Hub. Choose a long random string.             |
 | `HUB_REGISTRATION_SECRET` | empty   | Must equal Hub's `SERVER_REGISTRATION_SECRET`                           |
+
+In the Docker image, `HUB_SERVER_TOKEN_FILE` and `HUB_REGISTRATION_SECRET_FILE` can name files that hold the values instead, such as Docker secrets. `docker/docker-compose.yml` uses the `server_token` and `server_registration_secret` files.
 
 The Server registers itself and repeats the registration every 30 seconds, but only when `HUB_URL` and `HUB_SERVER_TOKEN` are both set. See [Server Management](./servers.md).
 

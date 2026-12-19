@@ -83,13 +83,36 @@ _REQUIRED_SECRETS = (
     "server_registration_secret",
 )
 
+_TOKEN_RECIPE = 'python3 -c "import secrets; print(secrets.token_urlsafe(32))"'
+# A Fernet key is exactly 32 random bytes in url-safe base64.
+_FERNET_RECIPE = (
+    'python3 -c "from cryptography.fernet import Fernet; '
+    'print(Fernet.generate_key().decode())"'
+)
+
+
+def _recipe(name: str) -> str:
+    return _FERNET_RECIPE if name == "connection_encryption_key" else _TOKEN_RECIPE
+
+
+def _invalid_fernet_key(key: str) -> bool:
+    from cryptography.fernet import Fernet
+
+    try:
+        Fernet(key.encode())
+    except (ValueError, TypeError):
+        return True
+    return False
+
 
 def validate_required_secrets() -> None:
-    """Refuse to boot if required secrets are missing.
+    """Refuse to boot if required secrets are missing or malformed.
 
     The dev escape hatch (``ALLOW_INSECURE_DEFAULTS=1``) auto-generates
-    ephemeral values and logs them once. Tokens/sessions issued with these
-    values will not survive a restart.
+    ephemeral values for missing secrets and logs them once. Tokens/sessions
+    issued with these values will not survive a restart. A
+    CONNECTION_ENCRYPTION_KEY that is set but is not a Fernet key always stops
+    Hub, since replacing it would make stored credentials unreadable.
 
     Must run before FastAPI/middleware import the values.
     """
@@ -102,10 +125,8 @@ def validate_required_secrets() -> None:
         for name in _REQUIRED_SECRETS
         if getattr(settings, name) in ("", _INSECURE_DEFAULT)
     ]
-    if not missing:
-        return
 
-    if settings.allow_insecure_defaults:
+    if missing and settings.allow_insecure_defaults:
         for name in missing:
             if name == "connection_encryption_key":
                 from cryptography.fernet import Fernet
@@ -120,17 +141,31 @@ def validate_required_secrets() -> None:
                 "Do not use this in production.",
                 name.upper(),
             )
+        missing = []
+
+    problems = []
+    if missing:
+        recipes = "; ".join(f"{name.upper()}: {_recipe(name)}" for name in missing)
+        problems.append(
+            "the following secrets are unset or still "
+            f"{_INSECURE_DEFAULT}: {', '.join(s.upper() for s in missing)}. "
+            "With the Docker Compose files, run docker/init-secrets.sh to create "
+            f"the missing secret files. Otherwise generate each value - {recipes}. "
+            "For local development you may set ALLOW_INSECURE_DEFAULTS=1 to "
+            "auto-generate ephemeral values (NOT for production)"
+        )
+    key = settings.connection_encryption_key
+    if "connection_encryption_key" not in missing and _invalid_fernet_key(key):
+        problems.append(
+            "CONNECTION_ENCRYPTION_KEY is not a valid Fernet key (32 random "
+            "bytes in url-safe base64). Generate one with: "
+            f"{_FERNET_RECIPE}. If Hub already stores connections, restore the "
+            "key it used instead: a new key cannot decrypt them"
+        )
+    if not problems:
         return
 
-    msg = (
-        "FATAL: Hub refuses to start - the following secrets are unset or "
-        f"still {_INSECURE_DEFAULT}: "
-        f"{', '.join(s.upper() for s in missing)}. "
-        "Generate each with: "
-        'python3 -c "import secrets; print(secrets.token_urlsafe(32))". '
-        "For local development you may set ALLOW_INSECURE_DEFAULTS=1 to "
-        "auto-generate ephemeral values (NOT for production)."
-    )
+    msg = "FATAL: Hub refuses to start - " + ". Also, ".join(problems) + "."
     logger.critical(msg)
     raise SystemExit(msg)
 
