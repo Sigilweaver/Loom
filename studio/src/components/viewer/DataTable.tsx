@@ -139,7 +139,25 @@ const DataTable = () => {
   // returning a smaller result, e.g. after upstream filter changes). Without
   // this, isCellSelected() can return true for rows/columns that no longer
   // exist, leaving phantom highlights and out-of-bounds accesses in copyData.
-  const dataRowCount = previewState?.data ? filterRows(previewState.data, previewState.schema?.map((c) => c.name) ?? [], searchQuery).length : 0;
+  // Get column names (excluding row number column)
+  const columnNames = useMemo(() => {
+    return previewState?.schema?.map(col => col.name) || [];
+  }, [previewState?.schema]);
+  
+  // Rows after the quick search filter; every row index below refers to these.
+  const displayData = useMemo(
+    () => filterRows(previewState?.data ?? [], columnNames, searchQuery),
+    [previewState?.data, columnNames, searchQuery]
+  );
+
+  // Profile of the column whose header was clicked, over the filtered rows.
+  const columnProfile = useMemo(() => {
+    if (!profiledColumn) return null;
+    const col = previewState?.schema?.find((c) => c.name === profiledColumn.name);
+    return col ? { col, stats: profileColumn(displayData, col) } : null;
+  }, [profiledColumn, previewState?.schema, displayData]);
+
+  const dataRowCount = displayData.length;
   const dataColCount = previewState?.schema?.length ?? 0;
   useEffect(() => {
     if (!selection) return;
@@ -165,16 +183,6 @@ const DataTable = () => {
     });
   }, [dataRowCount, dataColCount, selection]);
   
-  // Get column names (excluding row number column)
-  const columnNames = useMemo(() => {
-    return previewState?.schema?.map(col => col.name) || [];
-  }, [previewState?.schema]);
-  
-  // Rows after the quick search filter; every row index below refers to these.
-  const displayData = useMemo(
-    () => filterRows(previewState?.data ?? [], columnNames, searchQuery),
-    [previewState?.data, columnNames, searchQuery]
-  );
 
   // Normalize selection to always have start <= end
   const normalizeSelection = useCallback((sel: CellSelection): CellSelection => {
@@ -762,6 +770,7 @@ const DataTable = () => {
           <select
             aria-label="Copy as"
             value=""
+            onKeyDown={(e) => e.stopPropagation()}
             onChange={(e) => {
               const format = e.target.value as CopyFormat;
               if (format) copyData(true, format);
@@ -1027,9 +1036,8 @@ const DataTable = () => {
       </div>
       
       {profiledColumn && (() => {
-        const col = schema.find((c) => c.name === profiledColumn.name);
-        if (!col) return null;
-        const p = profileColumn(displayData, col);
+        if (!columnProfile) return null;
+        const { col, stats: p } = columnProfile;
         const fmt = (n: number) => (Number.isInteger(n) ? n.toLocaleString() : n.toLocaleString(undefined, { maximumFractionDigits: 4 }));
         const maxCount = p.topValues[0]?.count ?? 1;
         return (
