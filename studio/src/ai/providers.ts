@@ -13,6 +13,7 @@ import { useAIStore, type AIProvider } from '@state/aiStore';
 import type { LanguageModel } from 'ai';
 import { classifyError } from './errors';
 import { getServerUrl } from '../api/serverUrl';
+import { DEFAULT_COMPATIBLE_BASE_URL } from './localModels';
 
 /** Header that tells the Server proxy where an OpenAI-compatible server lives. */
 export const UPSTREAM_BASE_URL_HEADER = 'x-loom-upstream-base-url';
@@ -112,7 +113,7 @@ export async function createLanguageModel(
       const openaiCompatible = createOpenAI({
         apiKey: apiKey || 'ollama',
         baseURL: `${getProxyBaseURL('openai-compatible')}/v1`,
-        headers: { [UPSTREAM_BASE_URL_HEADER]: normalizeCompatibleBaseUrl(baseUrl || 'http://localhost:11434') },
+        headers: { [UPSTREAM_BASE_URL_HEADER]: normalizeCompatibleBaseUrl(baseUrl || DEFAULT_COMPATIBLE_BASE_URL) },
       });
       // Chat Completions, not the Responses API (the SDK default), which
       // most OpenAI-compatible servers do not implement.
@@ -166,6 +167,10 @@ export async function fetchProviderModels(
   // Listing models calls the provider; never do that with the switch off.
   if (!useAIStore.getState().enabled) return { models: fallback };
 
+  // Only an OpenAI-compatible server has a Base URL. With none set it is
+  // looked for where chat requests look for it.
+  const upstream = provider === 'openai-compatible' ? baseUrl || DEFAULT_COMPATIBLE_BASE_URL : undefined;
+
   try {
     const resp = await fetch(`${serverUrl}/api/ai/models`, {
       method: 'POST',
@@ -173,7 +178,7 @@ export async function fetchProviderModels(
       body: JSON.stringify({
         provider,
         api_key: apiKey || null,
-        base_url: baseUrl ? normalizeCompatibleBaseUrl(baseUrl) : null,
+        base_url: upstream ? normalizeCompatibleBaseUrl(upstream) : null,
       }),
     });
 

@@ -535,3 +535,99 @@ class TestAllowedPrivateUpstreams:
                 json={},
             )
             assert resp.status_code == 400, upstream
+
+
+class TestPrivateUpstreamRefusalDetail:
+    """A refusal names the exact origin to allow, so Studio can show it."""
+
+    def test_refusal_names_the_refused_origin(self, client):
+        resp = client.post(
+            "/api/ai/proxy/openai-compatible/v1/chat/completions",
+            headers={"x-loom-upstream-base-url": "http://127.0.0.1:1234"},
+            json={},
+        )
+        assert resp.status_code == 400
+        assert "(http://127.0.0.1:1234) to AI_ALLOWED_PRIVATE_UPSTREAMS" in resp.json()["detail"]
+
+    def test_localhost_refusal_fills_in_the_default_port(self, client):
+        resp = client.post(
+            "/api/ai/proxy/openai-compatible/v1/chat/completions",
+            headers={"x-loom-upstream-base-url": "http://LOCALHOST"},
+            json={},
+        )
+        assert resp.status_code == 400
+        assert "(http://localhost:80) to AI_ALLOWED_PRIVATE_UPSTREAMS" in resp.json()["detail"]
+
+    def test_ipv6_refusal_brackets_the_host(self, client):
+        resp = client.post(
+            "/api/ai/proxy/openai-compatible/v1/chat/completions",
+            headers={"x-loom-upstream-base-url": "http://[::1]:11434"},
+            json={},
+        )
+        assert resp.status_code == 400
+        assert "(http://[::1]:11434) to AI_ALLOWED_PRIVATE_UPSTREAMS" in resp.json()["detail"]
+
+    def test_model_listing_keeps_the_refusal_status_and_detail(self, client):
+        resp = client.post(
+            "/api/ai/models",
+            json={"provider": "openai-compatible", "base_url": "http://127.0.0.1:11434"},
+        )
+        assert resp.status_code == 400
+        detail = resp.json()["detail"]
+        assert detail.startswith("Upstream URL must not target")
+        assert "(http://127.0.0.1:11434) to AI_ALLOWED_PRIVATE_UPSTREAMS" in detail
+
+    def test_model_listing_reaches_an_allowed_local_origin(self, client, monkeypatch):
+        from app.config import settings
+
+        monkeypatch.setattr(settings, "ai_allowed_private_upstreams", ["http://127.0.0.1:11434"])
+        upstream = MagicMock()
+        upstream.raise_for_status = MagicMock()
+        upstream.json = MagicMock(return_value={"data": [{"id": "llama3.2"}]})
+        with patch("app.api.routes.ai.httpx.AsyncClient") as mock_client_cls:
+            instance = MagicMock()
+            instance.__aenter__ = AsyncMock(return_value=instance)
+            instance.__aexit__ = AsyncMock(return_value=False)
+            instance.build_request = MagicMock(return_value=MagicMock(extensions={}))
+            instance.send = AsyncMock(return_value=upstream)
+            mock_client_cls.return_value = instance
+            resp = client.post(
+                "/api/ai/models",
+                json={"provider": "openai-compatible", "base_url": "http://127.0.0.1:11434"},
+            )
+        assert resp.status_code == 200
+        assert resp.json()["models"][0]["id"] == "llama3.2"
+        args, _ = instance.build_request.call_args
+        assert args == ("GET", "http://127.0.0.1:11434/v1/models")
+
+
+class TestModelListingUpstream:
+    """Model listing goes only where chat requests would go."""
+
+    def _mock_client(self, mock_client_cls):
+        upstream = MagicMock()
+        upstream.raise_for_status = MagicMock()
+        upstream.json = MagicMock(return_value={"data": []})
+        instance = MagicMock()
+        instance.__aenter__ = AsyncMock(return_value=instance)
+        instance.__aexit__ = AsyncMock(return_value=False)
+        instance.build_request = MagicMock(return_value=MagicMock(extensions={}))
+        instance.send = AsyncMock(return_value=upstream)
+        mock_client_cls.return_value = instance
+        return instance
+
+    @patch("app.api.routes.ai.httpx.AsyncClient")
+    def test_openai_ignores_a_caller_base_url(self, mock_client_cls, client):
+        instance = self._mock_client(mock_client_cls)
+        resp = client.post(
+            "/api/ai/models",
+            json={"provider": "openai", "api_key": "k", "base_url": "http://169.254.169.254"},
+        )
+        assert resp.status_code == 200
+        args, _ = instance.build_request.call_args
+        assert args == ("GET", "https://api.openai.com/v1/models")
+
+    def test_compatible_without_base_url_uses_the_default_and_its_guard(self, client):
+        resp = client.post("/api/ai/models", json={"provider": "openai-compatible"})
+        assert resp.status_code == 400
+        assert "(http://localhost:11434) to AI_ALLOWED_PRIVATE_UPSTREAMS" in resp.json()["detail"]

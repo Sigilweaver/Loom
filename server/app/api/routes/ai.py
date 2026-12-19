@@ -96,7 +96,7 @@ def _embedded_ipv4(
     return None
 
 
-def _reject_if_unsafe(addr: ipaddress.IPv4Address | ipaddress.IPv6Address) -> None:
+def _reject_if_unsafe(addr: ipaddress.IPv4Address | ipaddress.IPv6Address, url: str) -> None:
     """Raise if an IP falls in a range the proxy must never target.
 
     Anything that is not a globally routable address is refused. That covers the
@@ -119,7 +119,7 @@ def _reject_if_unsafe(addr: ipaddress.IPv4Address | ipaddress.IPv6Address) -> No
             raise HTTPException(
                 status_code=400,
                 detail="Upstream URL must not target private or internal networks."
-                + _PRIVATE_UPSTREAM_HINT,
+                + _private_upstream_hint(url),
             )
 
 
@@ -137,10 +137,26 @@ def _is_allowed_private_upstream(url: str) -> bool:
     return any(_origin(allowed) == origin for allowed in settings.ai_allowed_private_upstreams)
 
 
-_PRIVATE_UPSTREAM_HINT = (
-    " To use a model server on your own machine or network, the Server operator can add its"
-    " origin (for example http://localhost:11434) to AI_ALLOWED_PRIVATE_UPSTREAMS."
-)
+def _display_origin(url: str) -> str:
+    """scheme://host:port of a URL as a user would type it (IPv6 hosts bracketed)."""
+    parsed = urlparse(url.strip())
+    scheme = (parsed.scheme or "http").lower()
+    host = (parsed.hostname or "").lower()
+    if ":" in host:
+        host = f"[{host}]"
+    try:
+        port = parsed.port
+    except ValueError:
+        port = None
+    return f"{scheme}://{host}:{port or (443 if scheme == 'https' else 80)}"
+
+
+def _private_upstream_hint(url: str) -> str:
+    """How to allow a refused upstream. Studio reads the origin in brackets back out."""
+    return (
+        " To use a model server on your own machine or network, the Server operator can add"
+        f" its origin ({_display_origin(url)}) to AI_ALLOWED_PRIVATE_UPSTREAMS."
+    )
 
 
 def _validate_upstream_url(url: str) -> str:
@@ -200,7 +216,8 @@ def _validate_upstream_url(url: str) -> str:
     if hostname.lower() in _blocked_hostnames:
         raise HTTPException(
             status_code=400,
-            detail="Upstream URL must not target internal services." + _PRIVATE_UPSTREAM_HINT,
+            detail="Upstream URL must not target internal services."
+            + _private_upstream_hint(url),
         )
 
     # IP literal: validate directly.
@@ -209,7 +226,7 @@ def _validate_upstream_url(url: str) -> str:
     except ValueError:
         literal = None
     if literal is not None:
-        _reject_if_unsafe(literal)
+        _reject_if_unsafe(literal, url)
         return str(literal)
 
     # DNS name: resolve and validate EVERY answer. A single unsafe answer
@@ -226,7 +243,7 @@ def _validate_upstream_url(url: str) -> str:
     resolved: list[str] = []
     for info in infos:
         ip_str = str(info[4][0])
-        _reject_if_unsafe(ipaddress.ip_address(ip_str))
+        _reject_if_unsafe(ipaddress.ip_address(ip_str), url)
         resolved.append(ip_str)
 
     if not resolved:
@@ -290,6 +307,9 @@ async def list_models(req: ModelListRequest) -> ModelListResponse:
     try:
         models = await _fetch_models(req.provider, req.api_key, req.base_url)
         return ModelListResponse(models=models)
+    except HTTPException:
+        # A refused upstream (SSRF guard) keeps its own status and detail.
+        raise
     except httpx.HTTPStatusError as e:
         logger.warning(
             "model_list_failed provider=%s status=%d", req.provider, e.response.status_code
@@ -313,13 +333,16 @@ async def _fetch_models(
     """Fetch models from a provider API."""
     async with httpx.AsyncClient(timeout=15.0) as client:
         if provider == "openai" or provider == "openai-compatible":
-            base = base_url or "https://api.openai.com"
             sni: str | None = None
-            # openai-compatible base_url is caller-controlled: same SSRF guard
-            # and IP pinning as the streaming proxy.
-            if provider == "openai-compatible" and base_url:
+            if provider == "openai-compatible":
+                # Caller-controlled: same default, SSRF guard and IP pinning
+                # as the streaming proxy.
+                base = (base_url or settings.ollama_default_url).rstrip("/")
                 safe_ip = _validate_upstream_url(base)
                 base, sni = _pin_host(base, safe_ip)
+            else:
+                # OpenAI itself: a caller's base_url is never used.
+                base = "https://api.openai.com"
             url = f"{base}/v1/models"
             headers: dict[str, str] = {}
             if api_key:

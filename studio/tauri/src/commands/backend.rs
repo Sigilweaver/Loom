@@ -45,7 +45,7 @@ use tokio::net::TcpStream;
 use tokio::process::Command;
 
 use crate::commands::procs;
-use crate::commands::{credentials, settings};
+use crate::commands::{credentials, local_models, settings};
 
 /// Port the bundled server listens on when it is free. Matches the server
 /// default.
@@ -325,6 +325,56 @@ pub fn retry_backend(app: AppHandle) {
     });
 }
 
+/// Origins of the local model servers (Ollama, LM Studio and the like) the
+/// user allowed the bundled Server's AI proxy to reach.
+#[tauri::command]
+pub fn local_model_servers(app: AppHandle) -> Vec<String> {
+    settings::local_model_servers(&app)
+}
+
+/// Save the local model servers the bundled Server's AI proxy may reach, then,
+/// when the list changed and this shell runs the Server, restart it so the new
+/// list applies. Resolves with the Server's status once the restart is over
+/// (ready or failed). Refuses an entry that is not a plain origin, and a change
+/// while a start is under way.
+#[tauri::command]
+pub async fn set_local_model_servers(
+    app: AppHandle,
+    origins: Vec<String>,
+) -> Result<BackendStatus, String> {
+    let wanted = local_models::normalize_list(&origins)?;
+    let status = app.state::<BackendManager>().status();
+    if status == BackendStatus::Starting {
+        return Err("The Loom server is starting. Try again in a moment.".to_string());
+    }
+    let changed = wanted != settings::local_model_servers(&app);
+    settings::save_local_model_servers(&app, &wanted)?;
+    let runs_server = matches!(
+        status,
+        BackendStatus::Ready { .. } | BackendStatus::Failed { .. }
+    );
+    if !changed || !runs_server {
+        return Ok(status);
+    }
+
+    println!(
+        "[Backend] Restarting the server for {} allowed local model server(s)",
+        wanted.len()
+    );
+    app.state::<BackendManager>()
+        .set_status(BackendStatus::Starting);
+    let stopper = app.clone();
+    if let Err(e) =
+        tauri::async_runtime::spawn_blocking(move || stop_running(&stopper, false)).await
+    {
+        eprintln!("[Backend] Could not stop the server before restarting it: {e}");
+    }
+    if let Err(e) = start_backend(&app).await {
+        eprintln!("[Backend] Restart failed: {e}");
+    }
+    Ok(app.state::<BackendManager>().status())
+}
+
 /// Path of the server executable inside a resource directory:
 /// `<resources>/loom-server/loom-server[.exe]`.
 fn sidecar_path_in(resource_dir: &Path) -> PathBuf {
@@ -492,7 +542,15 @@ async fn spawn_and_wait(app: &AppHandle) -> Result<u16, String> {
     println!("[Backend] Server data directory: {}", data_dir.display());
     println!("[Backend] Auth mode: ephemeral");
 
-    let (mut child, running) = spawn_server(&path, &build_env(&token, &data_dir, port))?;
+    let local_model_servers = settings::local_model_servers(app);
+    if !local_model_servers.is_empty() {
+        println!(
+            "[Backend] AI proxy may reach local model servers: {}",
+            local_model_servers.join(", ")
+        );
+    }
+    let env = build_env(&token, &data_dir, port, &local_model_servers);
+    let (mut child, running) = spawn_server(&path, &env)?;
     let pid = running.pid;
     println!("[Backend] Spawned server (pid: {pid}, port: {port})");
     write_pid_file(&data_dir, pid, port);
@@ -775,7 +833,14 @@ fn server_data_dir(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 /// Build the environment block passed to the spawned server.
-fn build_env(token: &str, data_dir: &Path, port: u16) -> HashMap<String, String> {
+/// `local_model_servers` are the origins the AI proxy may reach although they
+/// are loopback or private addresses (see `local_models`).
+fn build_env(
+    token: &str,
+    data_dir: &Path,
+    port: u16,
+    local_model_servers: &[String],
+) -> HashMap<String, String> {
     let path_str = |p: PathBuf| p.to_string_lossy().into_owned();
     let mut env = HashMap::new();
     // Always set, so a PORT in the user's own environment cannot move it.
@@ -795,6 +860,12 @@ fn build_env(token: &str, data_dir: &Path, port: u16) -> HashMap<String, String>
     env.insert(
         "CONNECTION_STORE_PATH".to_string(),
         path_str(data_dir.join("connections.json")),
+    );
+    // Always set, so only the servers allowed in Settings -> AI apply, never
+    // a list from the user's own environment.
+    env.insert(
+        "AI_ALLOWED_PRIVATE_UPSTREAMS".to_string(),
+        local_models::env_value(local_model_servers),
     );
     env
 }
@@ -1082,7 +1153,7 @@ mod tests {
 
     #[test]
     fn build_env_sets_expected_keys() {
-        let env = build_env("tok-123", Path::new("/data"), 30000);
+        let env = build_env("tok-123", Path::new("/data"), 30000, &[]);
         assert_eq!(env.get("AUTH_MODE").map(String::as_str), Some("ephemeral"));
         assert_eq!(env.get("PORT").map(String::as_str), Some("30000"));
         assert_eq!(
@@ -1094,5 +1165,22 @@ mod tests {
             .get("CONNECTION_STORE_PATH")
             .unwrap()
             .ends_with("connections.json"));
+        assert_eq!(
+            env.get("AI_ALLOWED_PRIVATE_UPSTREAMS").map(String::as_str),
+            Some("[]")
+        );
+    }
+
+    #[test]
+    fn build_env_passes_only_the_allowed_local_model_servers() {
+        let allowed = vec![
+            "http://localhost:11434".to_string(),
+            "http://192.168.1.20:1234".to_string(),
+        ];
+        let env = build_env("tok-123", Path::new("/data"), 30000, &allowed);
+        assert_eq!(
+            env.get("AI_ALLOWED_PRIVATE_UPSTREAMS").map(String::as_str),
+            Some(r#"["http://localhost:11434","http://192.168.1.20:1234"]"#)
+        );
     }
 }

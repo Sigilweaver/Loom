@@ -6,6 +6,8 @@
  * falls back to scanning the message text when no status is available.
  */
 
+import { privateUpstreamMessage, privateUpstreamRefusal, usesBuiltInServer } from './localModels';
+
 export type AIErrorCategory =
   | 'auth'
   | 'rate-limit'
@@ -13,6 +15,7 @@ export type AIErrorCategory =
   | 'network'
   | 'model-not-found'
   | 'context-length'
+  | 'local-model-blocked'
   | 'unknown';
 
 export interface ClassifiedError {
@@ -84,6 +87,17 @@ function byStatus(status: number, message: string): ClassifiedError | null {
  * Helps users understand whether to fix config, wait, or retry.
  */
 export function classifyError(input: unknown): ClassifiedError {
+  // The Server refused a loopback or private model server (Ollama and the
+  // like): say how to allow it, which depends on whose Server it is.
+  const refusal = privateUpstreamRefusal(input);
+  if (refusal) {
+    return {
+      category: 'local-model-blocked',
+      displayMessage: privateUpstreamMessage(refusal.origin, usesBuiltInServer()),
+      retryable: false,
+    };
+  }
+
   const message = input instanceof Error ? input.message : String(input);
 
   const status = statusOf(input);

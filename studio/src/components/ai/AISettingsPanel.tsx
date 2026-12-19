@@ -13,6 +13,7 @@ import { testProviderConnection, fetchProviderModels, PROVIDER_MODELS, PROVIDER_
 import { Checkbox } from '@components/ui/Checkbox';
 import AIModesSection from './AIModesSection';
 import ExternalAgentPanel from './ExternalAgentPanel';
+import LocalModelServerAccess from './LocalModelServerAccess';
 import { Loader2, CheckCircle, XCircle, RefreshCw, ChevronDown, ChevronRight } from 'lucide-react';
 
 const AISettingsPanel: React.FC = () => {
@@ -262,6 +263,7 @@ const AISettingsPanel: React.FC = () => {
               <p className="mt-1 text-xs text-theme-text-tertiary">
                 Ollama: http://localhost:11434/v1 &middot; LM Studio: http://localhost:1234/v1
               </p>
+              <LocalModelServerAccess baseUrl={baseUrl} />
             </div>
           )}
 
@@ -358,7 +360,7 @@ const AISettingsPanel: React.FC = () => {
           {/* Privacy note */}
           <div className="pt-2 border-t border-theme-border-primary">
             <p className="text-xs text-theme-text-tertiary leading-relaxed">
-              AI calls are proxied through the Sigilweaver Loom Server to your chosen provider. No data is stored or logged. For full privacy, use a local model via Ollama or LM Studio.
+              AI calls are proxied through the Sigilweaver Loom Server to your chosen provider. No data is stored or logged. For full privacy, use a local model via Ollama or LM Studio: pick OpenAI-Compatible and set its Base URL.
             </p>
           </div>
         </>
@@ -570,6 +572,7 @@ const ExpressionModelSection: React.FC<ExpressionModelSectionProps> = ({
                     placeholder="http://localhost:11434/v1"
                     className="w-full px-2.5 py-1.5 text-xs border rounded focus:outline-none focus:ring-1 focus:ring-theme-border-focus bg-theme-bg-input border-theme-border-primary text-theme-text-primary placeholder:text-theme-text-tertiary"
                   />
+                  {expressionBaseUrl && <LocalModelServerAccess baseUrl={expressionBaseUrl} />}
                 </div>
               )}
             </>
@@ -798,6 +801,7 @@ const AuditModelSection: React.FC<AuditModelSectionProps> = ({
                         placeholder="http://localhost:11434/v1"
                         className="w-full px-2.5 py-1.5 text-xs border rounded focus:outline-none focus:ring-1 focus:ring-theme-border-focus bg-theme-bg-input border-theme-border-primary text-theme-text-primary placeholder:text-theme-text-tertiary"
                       />
+                      {auditBaseUrl && <LocalModelServerAccess baseUrl={auditBaseUrl} />}
                     </div>
                   )}
                 </>

@@ -45,10 +45,10 @@ What is partial:
   Kubernetes manifests.
 - Hub runs as one process. Live execution updates are kept in memory, so more
   than one replica is not supported.
-- Local AI models such as Ollama and LM Studio do not work in the desktop app
-  by default. The Server's AI proxy refuses loopback and private addresses
-  unless `AI_ALLOWED_PRIVATE_UPSTREAMS` lists them, and the app has no setting
-  for its bundled Server.
+- Local AI models such as Ollama and LM Studio need one step: in the desktop
+  app, allow the model server's address under Settings -> AI (the app restarts
+  its built-in Server). A Server you run yourself reaches them only if its
+  operator lists them in `AI_ALLOWED_PRIVATE_UPSTREAMS`.
 - Database, Excel, ODS, Avro and plain JSON inputs are read fully into memory
   instead of lazily. YXDB files are scanned lazily when a workflow runs, but
   the file preview reads the whole file.

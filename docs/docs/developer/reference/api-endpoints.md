@@ -799,7 +799,7 @@ List available models from an LLM provider.
 
 - `provider` *(required)*: One of the supported providers above
 - `api_key` *(optional)*: API key for authentication
-- `base_url` *(optional)*: Custom base URL (required for `openai-compatible`)
+- `base_url` *(optional)*: The server's base URL, used only for `openai-compatible` (default `OLLAMA_DEFAULT_URL`). Other providers always use their own API address.
 
 **Response:**
 ```json
@@ -819,8 +819,10 @@ Streaming reverse proxy for LLM API calls. Forwards the request to the provider,
 - `provider`: Provider name (e.g., `anthropic`, `openai`)
 - `path`: The upstream API path (e.g., `v1/messages`, `v1/chat/completions`)
 
-**Query Parameters:**
-- `base_url` *(optional)*: Required for `openai-compatible` provider (e.g., `http://localhost:11434`)
+**Headers:**
+- `x-loom-upstream-base-url` *(optional)*: For `openai-compatible`, the server's base URL (e.g., `http://my-llm.example.com:8000`; default `OLLAMA_DEFAULT_URL`). The older `base_url` query parameter is still accepted.
+
+A loopback or private upstream that `AI_ALLOWED_PRIVATE_UPSTREAMS` does not list is refused with `400` on both endpoints. The `detail` names the origin to allow, in the form `... add its origin (http://localhost:11434) to AI_ALLOWED_PRIVATE_UPSTREAMS.`, and Studio reads it from there.
 
 **Usage:**
 Instead of calling `https://api.anthropic.com/v1/messages`, call:
