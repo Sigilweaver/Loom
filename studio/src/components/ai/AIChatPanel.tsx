@@ -18,9 +18,14 @@ import ApprovalPrompt from './ApprovalPrompt';
 import PromptInput from './PromptInput';
 import SuggestedPrompts from './SuggestedPrompts';
 import ThreadPicker from './ThreadPicker';
+import { PinMenu, PinnedToolChips } from './PinnedTools';
 import { diagnoseWithAI, explainWithAI } from '../../ai/assistantActions';
 import type { ExplainOptions } from '../../ai/explain';
-import { Trash2, Sparkles, PlayCircle, Bot, Wrench, X, Info, Bug, Download, BookOpen } from 'lucide-react';
+import { downloadConversationMarkdown } from '../../ai/conversationExport';
+import { Trash2, Sparkles, PlayCircle, Bot, Wrench, X, Info, Bug, Download, BookOpen, FileDown } from 'lucide-react';
+import { createLogger } from '@utils/logger';
+
+const logger = createLogger('AIChatPanel');
 
 interface AIChatPanelProps {
   onClose: () => void;
@@ -98,11 +103,14 @@ const AIChatPanel: React.FC<AIChatPanelProps> = ({ onClose, embedded = false }) 
     <div className="flex flex-col h-full bg-theme-surface-page">
       {!embedded && <PanelHeader onClose={onClose} onClear={clearChat} sessionUsage={sessionUsage} />}
 
-      {/* Conversations of this tab, and Explain and document */}
+      {/* Conversations of this tab, Explain and document, pins and export */}
       <div className="flex items-center gap-1 px-3 py-1 border-b border-theme-border-primary bg-theme-surface-page">
         <ThreadPicker />
         <ExplainMenu disabled={isGenerating} />
+        <PinMenu />
+        <ExportConversationButton disabled={messages.length === 0} />
       </div>
+      <PinnedToolChips />
 
       {/* Sub-header: debug toggle, export, token usage, clear */}
       {embedded && (
@@ -364,6 +372,37 @@ const ExplainMenu: React.FC<{ disabled: boolean }> = ({ disabled }) => {
         </div>
       )}
     </div>
+  );
+};
+
+// ---------------------------------------------------------------------------
+// Export conversation as Markdown
+// ---------------------------------------------------------------------------
+
+const ExportConversationButton: React.FC<{ disabled: boolean }> = ({ disabled }) => {
+  const [error, setError] = React.useState<string | null>(null);
+  return (
+    <>
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => {
+          try {
+            downloadConversationMarkdown();
+            setError(null);
+          } catch (err) {
+            logger.warn('Could not export the conversation:', err);
+            setError(err instanceof Error ? err.message : String(err));
+          }
+        }}
+        aria-label="Export conversation as Markdown"
+        title={disabled ? 'Nothing to export yet' : (error ?? 'Export conversation as Markdown')}
+        className="p-1 rounded hover:bg-theme-surface-hover disabled:opacity-50"
+      >
+        <FileDown aria-hidden className="w-3 h-3 text-theme-text-tertiary" />
+      </button>
+      {error && <span role="alert" className="sr-only">{error}</span>}
+    </>
   );
 };
 

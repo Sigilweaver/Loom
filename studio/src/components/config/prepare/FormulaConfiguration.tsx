@@ -584,6 +584,7 @@ export function FormulaConfiguration({
                               toolType="Formula"
                               onExpressionGenerated={(expr) => handleExpressionChange(op.id, expr)}
                               polarsFunctions={functions?.table_level?.map((f) => f.name)}
+                              currentExpression={op.expression}
                             />
                           </div>
                         </div>
