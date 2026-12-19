@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TOOL_DEFINITIONS } from '@data/tools';
-import { scoreTool, searchTools } from '@data/toolSearch';
+import { scoreTool, scoreToolWord, searchTools, type SearchableTool } from '@data/toolSearch';
 
 const top = (query: string) => searchTools(TOOL_DEFINITIONS, query)[0]?.type;
 const types = (query: string) => searchTools(TOOL_DEFINITIONS, query).map((t) => t.type);
@@ -54,6 +54,28 @@ describe('searchTools', () => {
     expect(lookup).toContain('Join');
     expect(lookup).toContain('FindReplace');
     expect(types('join').slice(0, 2)).toEqual(['Join', 'NearestJoin']);
+  });
+
+  it('ranks the usual tool first for short, general words', () => {
+    expect(top('group')).toBe('Summarize');
+    expect(top('max')).toBe('Summarize');
+    expect(top('min')).toBe('Summarize');
+    expect(top('rank')).toBe('Window');
+    expect(top('yxdb')).toBe('Input');
+    expect(top('ods')).toBe('Input');
+  });
+
+  it('scores a keyword that starts with the word above one with an inner word that does', () => {
+    const tool = (keywords: string[]): SearchableTool => ({
+      type: 'T',
+      name: 'Tool',
+      category: 'compute',
+      description: 'A tool.',
+      keywords,
+    });
+    expect(scoreToolWord(tool(['group numbers']), 'group')).toBeGreaterThan(
+      scoreToolWord(tool(['limit per group']), 'group'),
+    );
   });
 
   it('needs every word to match', () => {

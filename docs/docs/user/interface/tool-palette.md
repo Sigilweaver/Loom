@@ -15,7 +15,8 @@ Type in the search box at the top of the palette to find a tool by what it does,
 | ---------------------------- | ----------------------- |
 | `group by`, `totals`, `sum`  | Aggregate               |
 | `dedupe`, `distinct`         | Unique                  |
-| `vlookup`, `merge`, `lookup` | Join (and Find Replace) |
+| `vlookup`, `lookup`          | Join and Find Replace   |
+| `merge`                      | Join (and Concatenate)  |
 | `append`, `stack`            | Concatenate             |
 | `rename`, `cast`             | Schema                  |
 | `running total`, `lag`       | Window                  |
@@ -28,8 +29,8 @@ From the keyboard:
 | -------------------- | ------------------------------------- | ------------------------- |
 | `Enter`              | Add the first result to the canvas    | Add that tool             |
 | Down arrow           | Move to the first result              | Move to the next result   |
-| Up arrow             |                                       | Move to the previous result |
-| `Escape`             | Clear the search (again to leave the box) | Go back to the search box |
+| Up arrow             |                                       | Move to the previous result, or from the first back to the search box |
+| `Escape`             | Clear the search (again to leave the box for the palette) | Go back to the search box |
 
 You can drag, double-click and star a result just like a tool in its category.
 

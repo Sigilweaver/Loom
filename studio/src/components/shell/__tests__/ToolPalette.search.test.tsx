@@ -44,10 +44,29 @@ describe("ToolPalette search", () => {
     expect(names).toContain("Add Find Replace to the canvas");
   });
 
-  it("shows an empty state", () => {
+  it("announces the number of matches, or that none match, in one live region", () => {
     render(<ToolPalette />);
+    fireEvent.change(search(), { target: { value: "dedupe" } });
+    const live = screen.getByRole("status");
+    expect(live).toHaveAttribute("aria-live", "polite");
+    expect(live).toHaveTextContent(/^1 tool$/);
     fireEvent.change(search(), { target: { value: "zzzzqq" } });
-    expect(screen.getByRole("status")).toHaveTextContent("No tools match “zzzzqq”.");
+    expect(screen.getByRole("status")).toBe(live);
+    expect(live).toHaveTextContent("No tools match “zzzzqq”.");
+  });
+
+  it("describes each result with the tool's description", () => {
+    render(<ToolPalette />);
+    fireEvent.change(search(), { target: { value: "dedupe" } });
+    const row = results().getByRole("button", { name: "Add Unique to the canvas" });
+    expect(row).toHaveAccessibleDescription(/^Remove duplicate rows by the columns you choose/);
+  });
+
+  it("leaves the empty search box for the palette with Escape", () => {
+    const { container } = render(<ToolPalette />);
+    search().focus();
+    fireEvent.keyDown(search(), { key: "Escape" });
+    expect(document.activeElement).toBe(container.firstElementChild);
   });
 
   it("clears with Escape and brings the categories back", () => {
@@ -73,6 +92,12 @@ describe("ToolPalette search", () => {
     fireEvent.keyDown(rows[1]!, { key: "Enter" });
     expect(drops).toHaveLength(2);
     fireEvent.keyDown(rows[1]!, { key: "Escape" });
+    expect(document.activeElement).toBe(search());
+
+    // Up from the first result goes back to the search box.
+    fireEvent.keyDown(search(), { key: "ArrowDown" });
+    expect(document.activeElement).toBe(rows[0]);
+    fireEvent.keyDown(rows[0]!, { key: "ArrowUp" });
     expect(document.activeElement).toBe(search());
   });
 

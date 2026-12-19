@@ -155,6 +155,7 @@ export default function ToolPalette() {
   // every category, best match first, with each tool's description.
   const [query, setQuery] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
+  const paletteRef = useRef<HTMLDivElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
   const searching = query.trim().length > 0;
   const results = useMemo(() => (searching ? searchTools(TOOL_DEFINITIONS, query) : []), [searching, query]);
@@ -173,7 +174,8 @@ export default function ToolPalette() {
         e.stopPropagation();
         setQuery("");
       } else {
-        e.currentTarget.blur();
+        // Leave the box but stay in the palette, so Tab moves on from here.
+        paletteRef.current?.focus();
       }
     } else if (e.key === "Enter") {
       const first = results[0];
@@ -236,7 +238,7 @@ export default function ToolPalette() {
   };
 
   return (
-    <div className="h-full overflow-y-auto bg-theme-surface-panel">
+    <div ref={paletteRef} tabIndex={-1} className="h-full overflow-y-auto bg-theme-surface-panel focus:outline-none">
       {/* Search */}
       <div className="sticky top-0 z-20 px-3 pt-2 pb-2 border-b bg-theme-surface-elevated border-theme-border-primary">
         <div className="relative">
@@ -278,16 +280,23 @@ export default function ToolPalette() {
 
       {searching && (
         <div id="tool-palette-results" ref={resultsRef} className="px-2 py-2">
-          <div className="px-1 pb-1 text-[11px] text-theme-text-tertiary" aria-live="polite">
+          <div
+            className={
+              results.length === 0
+                ? "px-1 pt-4 text-xs text-center text-theme-text-tertiary"
+                : "px-1 pb-1 text-[11px] text-theme-text-tertiary"
+            }
+            role="status"
+            aria-live="polite"
+          >
             {results.length === 0
-              ? null
+              ? `No tools match “${query.trim()}”.`
               : `${results.length} ${results.length === 1 ? "tool" : "tools"}`}
           </div>
           {results.length === 0 ? (
-            <div className="px-1 py-4 text-xs text-center text-theme-text-tertiary" role="status">
-              <p>No tools match “{query.trim()}”.</p>
-              <p className="mt-1">Try another word, such as join, sum or rename.</p>
-            </div>
+            <p className="px-1 pt-1 pb-4 text-xs text-center text-theme-text-tertiary">
+              Try another word, such as join, sum or rename.
+            </p>
           ) : (
             <ul className="space-y-0.5" aria-label="Matching tools">
               {results.map((tool, index) => {
@@ -297,9 +306,13 @@ export default function ToolPalette() {
                     <div
                       {...toolHandlers(tool)}
                       data-tool-result
+                      aria-describedby={`tool-result-desc-${tool.type}`}
                       title={`${tool.name}${blockingNote(tool)}: ${tool.description}\nDrag to the canvas, or double-click or press Enter to add.`}
                       onKeyDown={(e) => {
-                        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                        if (e.key === "ArrowUp" && index === 0) {
+                          e.preventDefault();
+                          searchRef.current?.focus();
+                        } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                           e.preventDefault();
                           focusResult(index + (e.key === "ArrowDown" ? 1 : -1));
                         } else if (e.key === "Escape") {
@@ -326,7 +339,7 @@ export default function ToolPalette() {
                       </span>
                       <span className="flex-1 min-w-0">
                         <span className="block text-xs font-medium text-theme-text-primary">{tool.name}</span>
-                        <span className="block text-[11px] leading-snug text-theme-text-tertiary line-clamp-2">{tool.description}</span>
+                        <span id={`tool-result-desc-${tool.type}`} className="block text-[11px] leading-snug text-theme-text-tertiary line-clamp-2">{tool.description}</span>
                       </span>
                     </div>
                     {favoriteButton(tool, "absolute top-1.5 right-1 z-10")}

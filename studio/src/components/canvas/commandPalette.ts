@@ -16,7 +16,6 @@ export type PaletteItem =
       toolType: string;
       label: string;
       detail: string;
-      search: string;
       /** The tool's name, keywords and description, for ranking. */
       tool: SearchableTool;
     };
@@ -97,7 +96,6 @@ export function buildPaletteItems(
       toolType: def.type,
       label: def.name,
       detail: `${CATEGORY_LABELS[def.category]} · ${def.description}`,
-      search: `${def.name} ${def.type} ${def.category} ${def.keywords.join(' ')} ${def.description} add insert new`,
       tool: def,
     });
   }

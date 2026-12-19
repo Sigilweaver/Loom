@@ -72,7 +72,7 @@ describe('rankPaletteItems', () => {
 
   it('requires every word to match and searches comments', () => {
     const ranked = rankPaletteItems(items, 'customer match');
-    expect(ranked.every((i) => i.search.toLowerCase().includes('customer'))).toBe(true);
+    expect(ranked.every((i) => i.kind !== 'insert' && i.search.toLowerCase().includes('customer'))).toBe(true);
     expect(ranked.some((i) => i.kind === 'comment')).toBe(true);
     expect(rankPaletteItems(items, 'join zzzz')).toHaveLength(0);
   });

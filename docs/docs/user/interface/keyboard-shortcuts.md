@@ -77,7 +77,7 @@ Press `Ctrl+K` on the canvas to open the command palette, and `Ctrl+K` or `Escap
 
 Where an inserted tool goes:
 
-- If exactly one tool is selected, it has an output and the new tool has an input, the new tool is placed to the right of the selected one and wired from its main output (`T` for Filter, `J` for Join, `U` for Unique) to the new tool's first input. If that spot is taken, it moves down until there is room. The result reads **Insert after** and the selected tool's name. One `Ctrl+Z` removes both the tool and the wire.
+- If exactly one tool is selected, it has an output and the new tool has an input, the new tool is placed to the right of the selected one and wired from its main output (`T` for Filter, `J` for Join, `U` for Unique) to the new tool's first input. If that spot is taken by a tool or another container, it moves down until there is room. If the selected tool is in a container, the new tool joins that container, which grows to fit it. The result reads **Insert after** and the selected tool's name. One `Ctrl+Z` removes both the tool and the wire.
 - Otherwise the new tool is placed in the middle of the view, and auto-connect applies as for a dropped tool.
 
 The new tool is then selected, so you can press `Ctrl+K` again to add the next step.

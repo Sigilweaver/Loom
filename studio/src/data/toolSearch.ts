@@ -57,7 +57,7 @@ export function scoreToolWord(tool: SearchableTool, word: string): number {
     if (kw === w) scores.push(6);
     else {
       const s = textScore(kw, w, true);
-      if (s >= 0) scores.push([3, 5, 5][s - 1]!);
+      if (s >= 0) scores.push([3, 4, 5][s - 1]!);
     }
   }
   if (textScore(tool.description, w, false) >= 0) scores.push(2);
