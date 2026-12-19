@@ -25,6 +25,7 @@ def secrets_env(monkeypatch):
         monkeypatch.setenv(name.upper(), getattr(settings, name))
     monkeypatch.setattr(settings, "allow_insecure_defaults", False)
     monkeypatch.setattr(settings, "secret_key", "")
+    monkeypatch.setattr(settings, "setup_token", "")
     return monkeypatch
 
 
@@ -98,6 +99,21 @@ def test_missing_and_invalid_problems_are_reported_together(secrets_env):
     message = str(exc.value)
     assert "SESSION_SECRET" in message
     assert "not a valid Fernet key" in message
+
+
+def test_a_short_setup_token_refuses_to_start(secrets_env):
+    secrets_env.setattr(settings, "setup_token", "letmein")
+    with pytest.raises(SystemExit) as exc:
+        main.validate_required_secrets()
+    message = str(exc.value)
+    assert "SETUP_TOKEN" in message
+    assert "at least 16" in message
+    assert "letmein" not in message
+
+
+def test_a_long_enough_setup_token_starts(secrets_env):
+    secrets_env.setattr(settings, "setup_token", "x" * 16)
+    main.validate_required_secrets()
 
 
 def test_older_env_file_with_unused_keys_still_loads(tmp_path):

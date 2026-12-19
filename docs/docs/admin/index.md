@@ -32,7 +32,7 @@ A user can reach a connection only if every link exists. That gives you a single
 ## Set up a Hub
 
 1. **[Deploy](./deployment.md)** Hub, PostgreSQL and at least one Server with Docker Compose.
-2. **Claim the Owner account.** The first person to register on a fresh Hub becomes the Owner. Do this right after the first start, before you expose Hub to others.
+2. **Create the Owner account** with the setup token from Hub's log. The first account on a fresh Hub becomes the Owner. Do this right after the first start, before you expose Hub to others.
 3. **Register a Server**, or configure it to [register itself](./servers.md).
 4. **Create connections** in **Admin > Connections**.
 5. **Create grant groups** that bundle connections by purpose, such as "Production databases".

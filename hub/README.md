@@ -31,8 +31,8 @@ Bring up Postgres + Hub + Server with development secrets baked in:
 docker compose -f hub/docker-compose.yml up --build
 ```
 
-Open `http://localhost:25802` and register the first account - it becomes the
-owner. The execution Server auto-registers with the Hub. The dev secrets in that
+Open `http://localhost:25802` and register the first account with the setup
+token `dev-hub-setup-token` - it becomes the owner. The execution Server auto-registers with the Hub. The dev secrets in that
 compose file are intentionally insecure; for production use
 `docker/docker-compose.yml` with real Docker secrets.
 

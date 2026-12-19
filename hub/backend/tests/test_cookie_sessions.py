@@ -12,6 +12,7 @@ from httpx import ASGITransport, AsyncClient
 from app.config import settings
 from app.domain.auth.cookies import CSRF_COOKIE, CSRF_HEADER, SESSION_COOKIE, csrf_token_for
 from app.main import app
+from tests.conftest import SETUP_TOKEN
 
 
 def https_client() -> AsyncClient:
@@ -22,7 +23,12 @@ def https_client() -> AsyncClient:
 async def register_owner(client: AsyncClient, mode: str = "cookie"):
     return await client.post(
         "/api/v1/auth/register",
-        json={"username": "owner", "password": "password123", "session_mode": mode},
+        json={
+            "setup_token": SETUP_TOKEN,
+            "username": "owner",
+            "password": "password123",
+            "session_mode": mode,
+        },
     )
 
 

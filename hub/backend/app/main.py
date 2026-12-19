@@ -10,7 +10,6 @@ from typing import AsyncIterator
 from fastapi import FastAPI, Request, Response
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
@@ -24,6 +23,7 @@ from app.config import settings
 from app.db.database import async_session_maker
 from app.domain.audit.requests import record_access_denied
 from app.domain.auth.sessions import SessionManager
+from app.domain.auth.setup_token import announce_setup_token, setup_token_problem
 from app.domain.auth.tokens import init_token_store
 from app.domain.capabilities import init_issuer
 from app.domain.connections.health_poller import connection_health_poller
@@ -32,6 +32,7 @@ from app.domain.schedules.scheduler import get_scheduler
 from app.domain.servers.health_poller import health_poller
 from app.middleware.rate_limit import limiter
 from app.middleware.security_headers import SecurityHeadersMiddleware
+from app.web_app import mount_web_app
 
 
 class JsonFormatter(logging.Formatter):
@@ -154,6 +155,9 @@ def validate_required_secrets() -> None:
             "For local development you may set ALLOW_INSECURE_DEFAULTS=1 to "
             "auto-generate ephemeral values (NOT for production)"
         )
+    setup_problem = setup_token_problem()
+    if setup_problem:
+        problems.append(setup_problem)
     key = settings.connection_encryption_key
     if "connection_encryption_key" not in missing and _invalid_fernet_key(key):
         problems.append(
@@ -236,6 +240,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     import asyncio
 
     logger.info("Sigilweaver Loom Hub starting up...")
+
+    # A new Hub's first account needs the setup token; say what it is.
+    await announce_setup_token(async_session_maker)
 
     # Initialize server token infrastructure
     token_store = init_token_store()
@@ -356,9 +363,7 @@ if settings.static_files_path:
     static_path = Path(settings.static_files_path)
     if static_path.exists() and static_path.is_dir():
         # Note: Mount at "/" must come after all API routes are registered
-        application.mount(
-            "/", StaticFiles(directory=static_path, html=True), name="static"
-        )
+        mount_web_app(application, str(static_path))
         _static_mounted = True
         logger.info(f"Serving static files from {static_path}")
     else:

@@ -39,8 +39,8 @@ optional AI assistant that edits the canvas.
 
 What is partial:
 
-- Studio cannot open or save Hub workflows yet. Upload and manage them in the
-  Hub web app.
+- Studio opens and saves Hub workflows (Open from Hub, Save to Hub), but
+  folders, tags and version history are managed in the Hub web app.
 - Self-hosting is Docker Compose only (`docker/`). There are no Helm charts or
   Kubernetes manifests.
 - Hub runs as one process. Live execution updates are kept in memory, so more

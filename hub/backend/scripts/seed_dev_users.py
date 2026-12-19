@@ -14,12 +14,17 @@ Usage:
     # Or with custom hub URL:
     uv run scripts/seed_dev_users.py --hub-url http://localhost:25802
 
+    # A new Hub's first account needs its setup token (from the Hub log, or
+    # SETUP_TOKEN if you set one):
+    uv run scripts/seed_dev_users.py --setup-token <token>
+
 Requirements:
     - Hub API must be running
     - Database should be empty (or users shouldn't exist yet)
 """
 
 import argparse
+import os
 import sys
 
 import httpx
@@ -45,15 +50,24 @@ def check_auth_status(client: httpx.Client) -> dict:
     return resp.json()
 
 
-def register_user(client: httpx.Client, username: str, password: str, token: str | None = None) -> dict:
+def register_user(
+    client: httpx.Client,
+    username: str,
+    password: str,
+    token: str | None = None,
+    setup_token: str | None = None,
+) -> dict:
     """Register a new user. Returns login response with token."""
     headers = {}
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    
+    body = {"username": username, "password": password}
+    if setup_token:
+        body["setup_token"] = setup_token
+
     resp = client.post(
         f"{API_BASE}/auth/register",
-        json={"username": username, "password": password},
+        json=body,
         headers=headers,
     )
     
@@ -96,15 +110,15 @@ def list_users(client: httpx.Client, token: str) -> list[dict]:
     return resp.json()["users"]
 
 
-def seed_users(hub_url: str) -> None:
+def seed_users(hub_url: str, setup_token: str | None = None) -> None:
     """Create dev users via the Hub API."""
     client = httpx.Client(base_url=hub_url, timeout=10.0)
     
     try:
         # Check hub status
         status = check_auth_status(client)
-        existing_count = status["user_count"]
-        print(f"Hub status: {existing_count} existing users")
+        initialized = status["initialized"]
+        print(f"Hub status: {'has users' if initialized else 'new, no users yet'}")
         
         owner_token = None
         created = []
@@ -118,9 +132,15 @@ def seed_users(hub_url: str) -> None:
             
             if i == 0:
                 # First user in our list - should be owner
-                if existing_count == 0:
-                    # No users exist, register without auth (becomes owner)
-                    result = register_user(client, username, DEFAULT_PASSWORD)
+                if not initialized:
+                    # No users exist: the setup token makes this user the owner
+                    if not setup_token:
+                        print("  A new Hub needs its setup token for the first account.")
+                        print("  Pass --setup-token (Hub logs it at startup).")
+                        sys.exit(1)
+                    result = register_user(
+                        client, username, DEFAULT_PASSWORD, setup_token=setup_token
+                    )
                     if result:
                         owner_token = result["access_token"]
                         created.append(username)
@@ -138,7 +158,7 @@ def seed_users(hub_url: str) -> None:
                     except httpx.HTTPStatusError as e:
                         if e.response.status_code == 401:
                             print(f"  WARNING: User '{username}' doesn't exist or wrong password")
-                            print(f"    Hub already has {existing_count} users - cannot create new owner")
+                            print("    Hub already has users - cannot create new owner")
                             print(f"    Try resetting the database: cd hub/backend && docker compose down -v && docker compose up -d")
                         else:
                             raise
@@ -184,6 +204,11 @@ def main() -> None:
         default=DEFAULT_HUB_URL,
         help=f"Hub API URL (default: {DEFAULT_HUB_URL})",
     )
+    parser.add_argument(
+        "--setup-token",
+        default=os.environ.get("SETUP_TOKEN"),
+        help="The new Hub's setup token, for its first account (default: $SETUP_TOKEN)",
+    )
     args = parser.parse_args()
     
     print("=" * 40)
@@ -192,7 +217,7 @@ def main() -> None:
     print(f"Hub URL: {args.hub_url}")
     
     try:
-        seed_users(args.hub_url)
+        seed_users(args.hub_url, args.setup_token)
     except httpx.ConnectError:
         print(f"\nCannot connect to Hub at {args.hub_url}")
         print("  Make sure the Hub is running: ./scripts/dev.py --hub")

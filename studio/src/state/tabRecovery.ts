@@ -7,7 +7,7 @@
  * Studio offers to restore those tabs or discard the copy.
  *
  * Each tab is kept exactly as Save would write it (the same serializer), plus
- * the tab's name and file path, and is reopened the way a saved file is
+ * the tab's name and where it saves (file path or Hub workflow), and is reopened the way a saved file is
  * opened, so a copy from an older Studio is checked like any workflow file.
  * Undo history, the canvas position and AI chats are not kept. The copy is in
  * the same browser or app storage that already holds Studio's other
@@ -16,7 +16,7 @@
 
 import { WorkflowSerializer, type WorkflowJSON } from "@domain/workflow/services/WorkflowSerializer";
 import { createLogger } from "@utils/logger";
-import { useTabStore, type WorkflowSnapshot } from "./tabStore";
+import { useTabStore, type HubOrigin, type WorkflowSnapshot } from "./tabStore";
 import { useWorkflowStore } from "./workflowStore";
 
 const logger = createLogger("TabRecovery");
@@ -27,6 +27,8 @@ const RECOVERY_VERSION = 1;
 export interface RecoveredTab {
   name: string;
   filePath?: string;
+  /** The Hub workflow it saves to, and the revision it started from */
+  hubOrigin?: HubOrigin;
   /** The workflow as Save would write it. */
   workflow: WorkflowJSON;
 }
@@ -52,6 +54,7 @@ export function collectRecovery(now: Date = new Date()): RecoverySnapshot | null
     recovered.push({
       name: tab.name,
       ...(tab.filePath ? { filePath: tab.filePath } : {}),
+      ...(tab.hubOrigin ? { hubOrigin: tab.hubOrigin } : {}),
       workflow: JSON.parse(
         WorkflowSerializer.toJSON(workflow.tools, workflow.wires, workflow.workflowMeta)
       ) as WorkflowJSON,
@@ -119,7 +122,21 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function isRecoveredTab(value: unknown): value is RecoveredTab {
   if (!isRecord(value) || typeof value.name !== "string") return false;
   if (value.filePath !== undefined && typeof value.filePath !== "string") return false;
+  if (value.hubOrigin !== undefined && !isHubOrigin(value.hubOrigin)) return false;
   return isRecord(value.workflow);
+}
+
+function isHubOrigin(value: unknown): value is HubOrigin {
+  return (
+    isRecord(value) &&
+    typeof value.workflowId === "string" &&
+    typeof value.hubUrl === "string" &&
+    typeof value.name === "string" &&
+    typeof value.owner === "string" &&
+    typeof value.checksum === "string" &&
+    (value.revisionId === null || typeof value.revisionId === "string") &&
+    (value.revisionNumber === null || typeof value.revisionNumber === "number")
+  );
 }
 
 function isRecoverySnapshot(value: unknown): value is RecoverySnapshot {
@@ -141,7 +158,7 @@ function isRecoverySnapshot(value: unknown): value is RecoverySnapshot {
 export function restoreRecovery(snapshot: RecoverySnapshot): string[] {
   const store = useTabStore.getState();
   const placeholders = store.tabs.filter((tab) => {
-    if (tab.isDirty || tab.filePath) return false;
+    if (tab.isDirty || tab.filePath || tab.hubOrigin) return false;
     const workflow = tab.id === store.activeTabId ? currentWorkflow() : store.tabData[tab.id]?.workflow;
     return !workflow || workflow.tools.length === 0;
   });
@@ -162,6 +179,8 @@ export function restoreRecovery(snapshot: RecoverySnapshot): string[] {
     restored += 1;
     if (tab.filePath) {
       useTabStore.getState().setTabFilePath(tabId, tab.filePath);
+    } else if (tab.hubOrigin) {
+      useTabStore.getState().setTabHubOrigin(tabId, tab.hubOrigin);
     }
     // Setting the file path names the tab after the file; keep the name the
     // tab had, and mark it unsaved.

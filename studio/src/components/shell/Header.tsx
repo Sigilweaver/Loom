@@ -1,9 +1,12 @@
 import { forwardRef, useImperativeHandle, useRef } from "react";
-import { ChevronDown, Keyboard, ShieldCheck } from "lucide-react";
+import { ChevronDown, Cloud, Keyboard, ShieldCheck } from "lucide-react";
 import { formatShortcut } from "../../utils/shortcuts";
 import { useUIStore } from "@state/uiStore";
 import { runWorkflowValidation } from "@state/validationStore";
 import { useWorkflowStore } from "@state/workflowStore";
+import { useSettingsStore } from "@state/settingsStore";
+import { useActiveTab } from "@state/tabStore";
+import { saveActiveTabToHub, showOpenFromHub, showSaveToHubAs } from "@state/hubWorkflows";
 import { useWorkflowFiles } from "@hooks/useWorkflowFiles";
 import { useWorkflowRunner } from "@hooks/useWorkflowRunner";
 import SigilWeaverLogo from "./SigilWeaverLogo";
@@ -64,6 +67,8 @@ const Header = forwardRef<HeaderRef, object>((_, ref) => {
   const setLeftPaneTab = useUIStore((s) => s.setLeftPaneTab);
   const setBypassCache = useUIStore((s) => s.setBypassCache);
   const setShortcutsHelpOpen = useUIStore((s) => s.setShortcutsHelpOpen);
+  const hubMode = useSettingsStore((s) => s.executionMode === "hub");
+  const hubOrigin = useActiveTab()?.hubOrigin;
 
   const {
     handleNewWorkflow,
@@ -133,8 +138,19 @@ const Header = forwardRef<HeaderRef, object>((_, ref) => {
               </h1>
             </div>
             <div className="min-w-0 text-sm opacity-75 text-theme-header-metadata-text">
-              <div className="font-medium truncate" title={workflowMeta.name}>
-                {truncate(workflowMeta.name, 60)}
+              <div className="flex items-center min-w-0 gap-2">
+                <div className="font-medium truncate" title={workflowMeta.name}>
+                  {truncate(workflowMeta.name, 60)}
+                </div>
+                {hubOrigin && (
+                  <span
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 text-xs border rounded shrink-0 border-theme-border-primary"
+                    title={`On the Hub: "${hubOrigin.name}" by ${hubOrigin.owner}${hubOrigin.revisionNumber ? `, revision ${hubOrigin.revisionNumber}` : ""}. Save adds a new revision.`}
+                  >
+                    <Cloud className="w-3 h-3" aria-hidden="true" />
+                    Hub{hubOrigin.revisionNumber ? ` · r${hubOrigin.revisionNumber}` : ""}
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -164,6 +180,28 @@ const Header = forwardRef<HeaderRef, object>((_, ref) => {
             >
               Save As
             </button>
+
+            {hubMode && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    className={`${EXPORT_BUTTON} flex items-center gap-1.5`}
+                    title="Open and save workflows on the Hub"
+                  >
+                    <Cloud className="w-4 h-4" aria-hidden="true" />
+                    Hub
+                    <ChevronDown className="w-3 h-3" aria-hidden="true" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-52">
+                  <DropdownMenuItem onSelect={() => void showOpenFromHub()}>Open from Hub...</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => void saveActiveTabToHub()}>
+                    {hubOrigin ? "Save to Hub" : "Save to Hub..."}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => void showSaveToHubAs()}>Save to Hub as...</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
 
             <div className="w-px h-6 mx-1 opacity-50 bg-theme-header-divider"></div>
 

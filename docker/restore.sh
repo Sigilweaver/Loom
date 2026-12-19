@@ -129,6 +129,7 @@ done
 echo "Hub did not report ready within ${READY_TIMEOUT}s. Its last answer:" >&2
 compose exec -T hub curl -sS http://localhost:25802/api/v1/health/ready >&2 || true
 echo >&2
-echo "Check 'docker compose logs hub'. A 'migrations: ahead' answer means the" >&2
-echo "backup came from a newer Hub than this one." >&2
+echo "Check 'docker compose logs hub'. If it says the database was created or" >&2
+echo "upgraded by a newer Hub, the backup came from a newer Hub than this image:" >&2
+echo "set VERSION to that release, or restore an older backup." >&2
 exit 1

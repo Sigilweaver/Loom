@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useTabStore } from "../tabStore";
 import { useWorkflowStore } from "../workflowStore";
 import { useHistoryStore } from "../historyStore";
+import { useAIStore } from "../aiStore";
 import { useSettingsStore } from "../settingsStore";
 import { useUIStore, PreviewState } from "../uiStore";
 import { Tool, WorkflowMeta } from "../../domain/workflow/entities/workflow";
@@ -456,6 +457,78 @@ describe("TabStore", () => {
         const tab = useTabStore.getState().getTabById(tabId);
         expect(tab?.filePath).toBe("/path/to/MyWorkflow.swwf");
         expect(tab?.name).toBe("MyWorkflow");
+      });
+    });
+
+    describe("setTabHubOrigin", () => {
+      const origin = {
+        workflowId: "w1",
+        hubUrl: "https://hub.example",
+        name: "Sales",
+        owner: "ada",
+        revisionId: "r1",
+        revisionNumber: 1,
+        checksum: "c1",
+      };
+
+      it("makes the tab save to the Hub workflow instead of its file", () => {
+        const tabId = useTabStore.getState().createTab();
+        useTabStore.getState().setTabFilePath(tabId, "/path/to/Sales.swwf");
+
+        useTabStore.getState().setTabHubOrigin(tabId, origin);
+
+        const tab = useTabStore.getState().getTabById(tabId);
+        expect(tab?.hubOrigin).toEqual(origin);
+        expect(tab).not.toHaveProperty("filePath");
+      });
+
+      it("a file Save As makes the tab save to the file instead", () => {
+        const tabId = useTabStore.getState().createTab();
+        useTabStore.getState().setTabHubOrigin(tabId, origin);
+
+        useTabStore.getState().setTabFilePath(tabId, "/path/to/Copy.swwf");
+
+        const tab = useTabStore.getState().getTabById(tabId);
+        expect(tab?.filePath).toBe("/path/to/Copy.swwf");
+        expect(tab).not.toHaveProperty("hubOrigin");
+      });
+    });
+
+    describe("isBlankTab", () => {
+      it("is true only for an empty, unchanged, never-saved tab", () => {
+        const blank = useTabStore.getState().createTab();
+        expect(useTabStore.getState().isBlankTab(blank)).toBe(true);
+
+        useTabStore.getState().markTabDirty(blank);
+        expect(useTabStore.getState().isBlankTab(blank)).toBe(false);
+
+        const saved = useTabStore.getState().createTab();
+        useTabStore.getState().setTabFilePath(saved, "/a.swwf");
+        expect(useTabStore.getState().isBlankTab(saved)).toBe(false);
+
+        const withTools = useTabStore.getState().createTab();
+        useWorkflowStore.getState().addTool(createTestTool("t1"));
+        expect(useTabStore.getState().isBlankTab(withTools)).toBe(false);
+      });
+
+      it("is false for an empty tab with an assistant conversation or a running agent", () => {
+        const chatted = useTabStore.getState().createTab();
+        useAIStore.setState({
+          messages: [{ id: "m1", role: "user", content: "Build me a report", timestamp: 1 }],
+        });
+        expect(useTabStore.getState().isBlankTab(chatted)).toBe(false);
+
+        // Still counts once another tab is active and the chat is stored with the tab.
+        useTabStore.getState().createTab();
+        expect(useTabStore.getState().isBlankTab(chatted)).toBe(false);
+
+        const working = useTabStore.getState().activeTabId!;
+        expect(useTabStore.getState().isBlankTab(working)).toBe(true);
+        useAIStore.setState({ agentTabId: working });
+        expect(useTabStore.getState().isBlankTab(working)).toBe(false);
+        useAIStore.setState({ agentTabId: null, runQueues: { [working]: ["next"] } });
+        expect(useTabStore.getState().isBlankTab(working)).toBe(false);
+        useAIStore.setState({ runQueues: {} });
       });
     });
 

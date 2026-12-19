@@ -75,7 +75,7 @@ Tokens are held in memory by default, so a Hub restart invalidates every token t
 
 - **Trust your Servers.** A Server receives plaintext credentials while it works, and it executes workflows. Anyone with shell access to a Server host can read what the Server process can read. Run Servers on hosts you control.
 - **Use HTTPS.** Without TLS, session tokens, Server tokens and passwords cross the network in clear text. See [HTTPS with Caddy](./deployment.md#https-with-caddy). Hub does not send `Strict-Transport-Security` itself, since it may be reached over plain HTTP on a private network. The Caddy setup adds it; if you use your own proxy, add it there.
-- **Protect the Owner account.** The first registration on a fresh Hub becomes the Owner. Register it before anyone else can reach Hub. The database allows only one Owner, so if two first registrations arrive at once, one is refused. If yours is refused and you did not send the other, someone else holds the Owner account: start again with a new database.
+- **Protect the Owner account.** The first registration on a fresh Hub becomes the Owner, and it needs the [setup token](./hub-configuration.md#first-run-setup-token) that Hub logs at startup, so only someone who can read Hub's log or configuration can claim it. Keep the log private until the Owner exists. The database allows only one Owner, so if two first registrations arrive at once, one is refused. If yours is refused and you did not send the other, someone else holds the Owner account: start again with a new database.
 - **Use read-only database logins.** Loom rejects queries that contain write or DDL keywords, but that is a filter, not a substitute for database permissions.
 - **Set file access deliberately.** See [file access](#file-access).
 - **Back up the encryption key.** Losing `CONNECTION_ENCRYPTION_KEY` makes stored connections unrecoverable, and leaking it lets anyone with a database copy read them and the Server auth tokens.
@@ -128,7 +128,7 @@ The Server includes a proxy that forwards Studio's AI requests to the model prov
 
 Hub records events in a tamper-evident log. Each event stores a SHA-256 hash that covers its content and the previous event's hash. **Admin > Audit Log** lets auditors filter events and verify the chain for the most recent events.
 
-Each event names its actor (a user, `anonymous`, or `system` for a Server registering with the registration secret, a sign-in lock or a role set by single sign-on), how a user's request was authenticated (`session` or `api_token`, and `password` or `oidc` for a sign-in), the client address and user agent, and small details such as ids, names and which fields changed. Passwords, connection credentials, Server auth tokens and session tokens are never recorded. A change and its event are written in the same transaction, so one is never stored without the other.
+Each event names its actor (a user, `anonymous`, or `system` for a Server registering with the registration secret, a sign-in lock, a role set by single sign-on or an [administration command](./deployment.md#administration-commands), whose identity is `hub-cli`), how a user's request was authenticated (`session` or `api_token`, and `password` or `oidc` for a sign-in), the client address and user agent, and small details such as ids, names and which fields changed. Passwords, connection credentials, Server auth tokens and session tokens are never recorded. A change and its event are written in the same transaction, so one is never stored without the other.
 
 Hub logs these events:
 
@@ -141,10 +141,10 @@ Hub logs these events:
 | `auth.profile_updated`                                              | A user changed their own username or password. The event lists the fields, and the old and new username on a rename. |
 | `auth.session_revoked`, `auth.other_sessions_revoked`               | A user signed out one of their other sessions, or all of them. The event gives the session's id, or how many ended. |
 | `auth.api_token_created`, `auth.api_token_revoked`                  | A user created or revoked an API token. The event gives the token's id, and on creation its name, access and expiry, never the token. |
-| `user.created`, `user.updated`, `user.deleted`                      | An Admin or Owner managed an account. A role change records the old and new role. A role set by a single sign-on role claim is `user.updated` with the actor `system`. |
+| `user.created`, `user.updated`, `user.deleted`                      | An Admin or Owner managed an account. A role change records the old and new role. A role set by a single sign-on role claim is `user.updated` with the actor `system`, and so are an Owner made by `create-owner` and a password set by `reset-password`. |
 | `user.disabled`, `user.enabled`                                     | An Admin or Owner disabled or enabled an account. A sign-in to a disabled account is `auth.login_failed` with the reason `account_disabled`. |
 | `user.sessions_revoked`                                             | An Admin or Owner signed a user out everywhere, which also revokes their API tokens.                                |
-| `user.unlocked`                                                     | An Admin or Owner unlocked an account, or ended its lock by setting a new password.                                 |
+| `user.unlocked`                                                     | An Admin or Owner unlocked an account, or ended its lock by setting a new password, in the web app or with `unlock` or `reset-password`. |
 | `group.created`, `group.updated`, `group.deleted`                   | A user group was managed.                                                                                            |
 | `group.member_added`, `group.member_removed`                        | A user joined or left a group.                                                                                       |
 | `group.grant_group_added`, `group.grant_group_removed`              | A grant group was assigned to or removed from a group.                                                               |
@@ -168,6 +168,6 @@ The Server keeps its own separate request log. See [Server Configuration](./serv
 
 - Hub validates that the four required secrets are set. `ALLOW_INSECURE_DEFAULTS=true` replaces missing ones with random values for development only.
 - With `OIDC_ISSUER` set, Hub refuses to start without the client ID, secret and redirect address, or with a plain `http://` provider address. See [Single sign-on](./hub-configuration.md#single-sign-on-oidc).
-- The Hub container entrypoint also checks `DATABASE_URL` and rejects the literal placeholder `CHANGE_ME_IN_PRODUCTION` for secrets.
+- The Hub container entrypoint also checks `DATABASE_URL` and rejects the literal placeholder `CHANGE_ME_IN_PRODUCTION` for secrets, and refuses to start against a database that a newer Hub has migrated.
 - A Server in `static` mode refuses to start without a token, and a Server in `hub` mode refuses to start without `HUB_URL`.
 - A Server with contradictory file-access settings refuses to start.

@@ -32,6 +32,7 @@ export type {
   SettingsOperations,
   AuthOperations,
   CredentialOperations,
+  HubTokenEntry,
   BackendOperations,
   WindowOperations,
   BackendStatus,

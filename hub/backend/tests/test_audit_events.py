@@ -8,7 +8,7 @@ from sqlalchemy import select
 from app.db.models import AuditEvent, User
 from app.domain.audit import AuditService
 from app.domain.auth.cookies import CSRF_COOKIE, CSRF_HEADER
-from tests.conftest import TestSessionLocal, create_user_direct, new_client
+from tests.conftest import SETUP_TOKEN, TestSessionLocal, create_user_direct, new_client
 from tests.test_cookie_sessions import https_client, register_owner
 
 pytestmark = pytest.mark.usefixtures("setup_database")
@@ -113,7 +113,12 @@ class TestAuthEvents:
     async def test_register_and_profile_update(self):
         async with new_client() as client:
             response = await client.post(
-                "/api/v1/auth/register", json={"username": "first", "password": PASSWORD}
+                "/api/v1/auth/register",
+                json={
+                    "setup_token": SETUP_TOKEN,
+                    "username": "first",
+                    "password": PASSWORD,
+                },
             )
             assert response.status_code == 201
             headers = {"Authorization": f"Bearer {response.json()['access_token']}"}

@@ -228,6 +228,45 @@ describe("tabRecovery", () => {
     });
   });
 
+  describe("Hub workflows", () => {
+    const origin = {
+      workflowId: "w1",
+      hubUrl: "https://hub.example",
+      name: "Sales",
+      owner: "ada",
+      revisionId: "r2",
+      revisionNumber: 2,
+      checksum: "c2",
+    };
+
+    it("keeps the Hub workflow an unsaved tab saves to", () => {
+      const id = openTab("Sales", [filter("f1")], true);
+      useTabStore.getState().setTabHubOrigin(id, origin);
+      useTabStore.getState().markTabDirty(id);
+
+      const snapshot = collectRecovery()!;
+      expect(snapshot.tabs[0]?.hubOrigin).toEqual(origin);
+
+      resetStores();
+      expect(restoreRecovery(JSON.parse(JSON.stringify(snapshot)) as RecoverySnapshot)).toEqual([]);
+      const restored = useTabStore.getState().tabs[0];
+      expect(restored).toMatchObject({ name: "Sales", isDirty: true, hubOrigin: origin });
+      expect(restored?.filePath).toBeUndefined();
+    });
+
+    it("drops a copy whose Hub details are malformed", () => {
+      localStorage.setItem(
+        RECOVERY_STORAGE_KEY,
+        JSON.stringify({
+          version: 1,
+          savedAt: "2026-12-01T00:00:00.000Z",
+          tabs: [{ name: "x", hubOrigin: { workflowId: 5 }, workflow: {} }],
+        })
+      );
+      expect(readRecovery()).toBeNull();
+    });
+  });
+
   describe("startRecoveryAutosave", () => {
     it("replaces an old copy at once with the current state", () => {
       localStorage.setItem(RECOVERY_STORAGE_KEY, JSON.stringify({ version: 1, savedAt: "old", tabs: [] }));
