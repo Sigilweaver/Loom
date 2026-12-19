@@ -131,8 +131,8 @@ class TestGlobalWebhook:
         assert delivery["status"] == "delivered"
         assert delivery["event"] == "webhook.test"
         assert delivery["scope"] == "global"
-        # The log never shows the query string.
-        assert delivery["target"] == "https://hooks.example.com/loom"
+        # The log never shows the query string or the path.
+        assert delivery["target"] == "https://hooks.example.com/\u2026 [path 3c84da2e]"
         assert target.requests[0].headers["x-loom-event"] == "webhook.test"
 
         log = await _call("GET", "/notifications/webhook/deliveries", admin_headers)

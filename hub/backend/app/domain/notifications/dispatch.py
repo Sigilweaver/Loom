@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import uuid
+import weakref
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
@@ -138,63 +139,115 @@ async def _deliver(target: _Target, body: bytes) -> delivery.DeliveryResult:
     return await delivery.send(target.url, secret, EVENT_FAILED, body)
 
 
+# At most this many webhook requests are in flight at once across the Hub, so a
+# burst of failed runs cannot flood the targets or the event loop.
+MAX_CONCURRENT_DELIVERIES = 8
+_send_slots: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def _slots() -> asyncio.Semaphore:
+    # One semaphore per event loop: a semaphore must not be shared across loops.
+    loop = asyncio.get_running_loop()
+    slots = _send_slots.get(loop)
+    if slots is None:
+        slots = _send_slots[loop] = asyncio.Semaphore(MAX_CONCURRENT_DELIVERIES)
+    return slots
+
+
+@dataclass(frozen=True)
+class _Job:
+    execution_id: uuid.UUID
+    targets: list[_Target]
+    body: bytes
+
+
+async def _deliver_limited(target: _Target, body: bytes) -> delivery.DeliveryResult:
+    async with _slots():
+        return await _deliver(target, body)
+
+
+async def _collect_jobs(
+    execution_ids: list[uuid.UUID], session_maker: async_sessionmaker[AsyncSession]
+) -> list[_Job]:
+    """Read what each failed run needs sent. The session is closed on return."""
+    async with session_maker() as db:
+        settings_row = await get_global(db)
+        global_target: _Target | None = None
+        if settings_row and settings_row.webhook_enabled and settings_row.webhook_url:
+            global_target = _Target(
+                "global",
+                settings_row.webhook_url,
+                settings_row.webhook_secret_encrypted,
+                None,
+            )
+        rows = (
+            await db.execute(
+                select(Execution, Workflow.name, Server.name)
+                .join(Workflow, Workflow.id == Execution.workflow_id)
+                .join(Server, Server.id == Execution.server_id)
+                .where(Execution.id.in_(execution_ids), Execution.status == "failed")
+            )
+        ).all()
+        schedule_ids = {r[0].schedule_id for r in rows if r[0].schedule_id is not None}
+        schedule_hooks: dict[uuid.UUID, ScheduleWebhook] = {}
+        if schedule_ids:
+            hooks = await db.execute(
+                select(ScheduleWebhook).where(
+                    ScheduleWebhook.schedule_id.in_(schedule_ids),
+                    ScheduleWebhook.enabled.is_(True),
+                )
+            )
+            schedule_hooks = {h.schedule_id: h for h in hooks.scalars()}
+        if global_target is None and not schedule_hooks:
+            return []
+
+        jobs: list[_Job] = []
+        for execution, workflow_name, server_name in rows:
+            targets: list[_Target] = []
+            hook = schedule_hooks.get(execution.schedule_id) if execution.schedule_id else None
+            if hook is not None:
+                targets.append(
+                    _Target("schedule", hook.url, hook.secret_encrypted, hook.schedule_id)
+                )
+            if global_target is not None and all(t.url != global_target.url for t in targets):
+                targets.append(global_target)
+            if not targets:
+                continue
+            body = delivery.encode_payload(
+                EVENT_FAILED, await _payload(db, execution, workflow_name, server_name)
+            )
+            jobs.append(_Job(execution.id, targets, body))
+        return jobs
+
+
 async def notify_failed_runs(
     execution_ids: list[uuid.UUID], session_maker: async_sessionmaker[AsyncSession]
 ) -> None:
-    """Send the failure webhooks for these runs and log each delivery."""
-    try:
-        async with session_maker() as db:
-            settings_row = await get_global(db)
-            global_target: _Target | None = None
-            if settings_row and settings_row.webhook_enabled and settings_row.webhook_url:
-                global_target = _Target(
-                    "global",
-                    settings_row.webhook_url,
-                    settings_row.webhook_secret_encrypted,
-                    None,
-                )
-            rows = (
-                await db.execute(
-                    select(Execution, Workflow.name, Server.name)
-                    .join(Workflow, Workflow.id == Execution.workflow_id)
-                    .join(Server, Server.id == Execution.server_id)
-                    .where(Execution.id.in_(execution_ids), Execution.status == "failed")
-                )
-            ).all()
-            schedule_ids = {r[0].schedule_id for r in rows if r[0].schedule_id is not None}
-            schedule_hooks: dict[uuid.UUID, ScheduleWebhook] = {}
-            if schedule_ids:
-                hooks = await db.execute(
-                    select(ScheduleWebhook).where(
-                        ScheduleWebhook.schedule_id.in_(schedule_ids),
-                        ScheduleWebhook.enabled.is_(True),
-                    )
-                )
-                schedule_hooks = {h.schedule_id: h for h in hooks.scalars()}
-            if global_target is None and not schedule_hooks:
-                return
+    """Send the failure webhooks for these runs and log each delivery.
 
-            for execution, workflow_name, server_name in rows:
-                targets: list[_Target] = []
-                hook = schedule_hooks.get(execution.schedule_id) if execution.schedule_id else None
-                if hook is not None:
-                    targets.append(
-                        _Target("schedule", hook.url, hook.secret_encrypted, hook.schedule_id)
-                    )
-                if global_target is not None and all(t.url != global_target.url for t in targets):
-                    targets.append(global_target)
-                if not targets:
-                    continue
-                body = delivery.encode_payload(
-                    EVENT_FAILED, await _payload(db, execution, workflow_name, server_name)
-                )
-                results = await asyncio.gather(*(_deliver(t, body) for t in targets))
-                for target, result in zip(targets, results, strict=True):
+    No database connection is held while requests are in flight: the runs are
+    read in one short session and the delivery log is written in another.
+    """
+    try:
+        jobs = await _collect_jobs(execution_ids, session_maker)
+        if not jobs:
+            return
+        results = await asyncio.gather(
+            *(
+                asyncio.gather(*(_deliver_limited(t, job.body) for t in job.targets))
+                for job in jobs
+            )
+        )
+        async with session_maker() as db:
+            for job, job_results in zip(jobs, results, strict=True):
+                for target, result in zip(job.targets, job_results, strict=True):
                     if result.status != "delivered":
                         logger.warning(
                             "Failure webhook (%s) for execution %s was not delivered: %s",
                             target.scope,
-                            execution.id,
+                            job.execution_id,
                             result.error,
                         )
                     db.add(
@@ -204,10 +257,10 @@ async def notify_failed_runs(
                             event=EVENT_FAILED,
                             result=result,
                             schedule_id=target.schedule_id,
-                            execution_id=execution.id,
+                            execution_id=job.execution_id,
                         )
                     )
-                await db.commit()
+            await db.commit()
     except asyncio.CancelledError:
         raise
     except Exception:

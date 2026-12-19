@@ -18,6 +18,7 @@ repeated here.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import ipaddress
 import socket
 from collections.abc import Awaitable, Callable
@@ -217,7 +218,13 @@ async def resolve_target(url: str) -> PinnedTarget:
 
 
 def display_target(url: str) -> str:
-    """The URL without query string, fragment or credentials, for the delivery log."""
+    """The URL's scheme, host and port, for the delivery log and audit log.
+
+    Many webhook services (Slack, Discord, Teams) carry their secret in the
+    path, so the path is never shown: it is replaced by a short hash that still
+    tells two targets on the same host apart. Query, fragment and credentials
+    are dropped.
+    """
     parts = urlsplit(url.strip())
     host = parts.hostname or ""
     if ":" in host:
@@ -227,4 +234,8 @@ def display_target(url: str) -> str:
     except ValueError:
         port = None
     netloc = f"{host}:{port}" if port else host
-    return urlunsplit((parts.scheme, netloc, parts.path, "", ""))[:MAX_URL_LENGTH]
+    shown = urlunsplit((parts.scheme, netloc, "", "", ""))
+    if parts.path not in ("", "/"):
+        digest = hashlib.sha256(parts.path.encode("utf-8")).hexdigest()[:8]
+        shown = f"{shown}/\u2026 [path {digest}]"
+    return shown[:MAX_URL_LENGTH]

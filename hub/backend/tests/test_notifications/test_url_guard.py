@@ -124,8 +124,12 @@ async def test_operator_can_allow_a_private_origin(dns, monkeypatch):
         await resolve_target("http://alerts.internal:9090/hook")
 
 
-def test_display_target_drops_query_and_credentials():
-    assert (
-        display_target("https://u:p@hooks.example.com:8443/a/b?token=secret#x")
-        == "https://hooks.example.com:8443/a/b"
+def test_display_target_hides_path_query_and_credentials():
+    # Slack, Discord and Teams put the secret in the path, so it is never shown.
+    shown = display_target("https://u:p@hooks.example.com:8443/a/b?token=secret#x")
+    assert shown == "https://hooks.example.com:8443/\u2026 [path 662b7b62]"
+    assert "/a/b" not in shown and "secret" not in shown and "u:p" not in shown
+    assert display_target("https://hooks.example.com/") == "https://hooks.example.com"
+    assert display_target("https://hooks.example.com/x") != display_target(
+        "https://hooks.example.com/y"
     )

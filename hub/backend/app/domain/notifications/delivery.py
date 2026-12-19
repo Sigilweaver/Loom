@@ -9,8 +9,8 @@ Each request carries the event as JSON and these headers:
   with the signing secret, present only when a secret is set
 
 Redirects are not followed (a redirect could lead to an internal address). A
-connection error, a timeout, HTTP 429 or a 5xx answer is retried once. The
-response body is never stored.
+connection error, a timeout, HTTP 429 or a 5xx answer is retried once. Each
+attempt has an overall time limit, and the response body is never read.
 """
 
 from __future__ import annotations
@@ -77,6 +77,20 @@ def _retryable(status: int) -> bool:
     return status == 429 or status >= 500
 
 
+async def _post_status(
+    client: httpx.AsyncClient, url: str, body: bytes, headers: dict[str, str], host: str
+) -> int:
+    """POST and return the status code without reading the response body.
+
+    Streaming keeps a target from making the Hub hold a large body in memory;
+    leaving the block closes the connection.
+    """
+    async with client.stream(
+        "POST", url, content=body, headers=headers, extensions={"sni_hostname": host}
+    ) as response:
+        return response.status_code
+
+
 async def send(url: str, secret: str | None, event: str, body: bytes) -> DeliveryResult:
     """Deliver ``body`` to ``url``. Never raises; failures come back in the result."""
     started = time.monotonic()
@@ -116,23 +130,21 @@ async def send(url: str, secret: str | None, event: str, body: bytes) -> Deliver
             if attempt > 1:
                 await asyncio.sleep(RETRY_DELAY_SECONDS)
             try:
-                response = await client.post(
-                    target.url,
-                    content=body,
-                    headers=headers,
-                    extensions={"sni_hostname": target.host},
+                status = await asyncio.wait_for(
+                    _post_status(client, target.url, body, headers, target.host),
+                    timeout=settings.webhook_timeout_seconds,
                 )
-            except httpx.TimeoutException:
+            except (httpx.TimeoutException, TimeoutError):
                 last_status, last_error = None, "The target did not answer in time."
                 continue
             except httpx.HTTPError as exc:
                 last_status = None
                 last_error = _short(f"Could not connect: {exc.__class__.__name__}: {exc}")
                 continue
-            last_status = response.status_code
-            if 200 <= response.status_code < 300:
+            last_status = status
+            if 200 <= status < 300:
                 return DeliveryResult("delivered", last_status, None, attempts, elapsed())
-            if 300 <= response.status_code < 400:
+            if 300 <= status < 400:
                 return DeliveryResult(
                     "failed",
                     last_status,
@@ -140,8 +152,8 @@ async def send(url: str, secret: str | None, event: str, body: bytes) -> Deliver
                     attempts,
                     elapsed(),
                 )
-            last_error = f"The target answered HTTP {response.status_code}."
-            if not _retryable(response.status_code):
+            last_error = f"The target answered HTTP {status}."
+            if not _retryable(status):
                 break
     return DeliveryResult("failed", last_status, last_error, attempts, elapsed())
 
