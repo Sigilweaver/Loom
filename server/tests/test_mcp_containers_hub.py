@@ -188,6 +188,29 @@ def test_auto_layout_selection_only_moves_those_tools(sample_csv: Path):
         layout.auto_layout(wf, tool_ids=["ghost"])
 
 
+def test_auto_layout_places_every_tool_on_a_loop():
+    def wire(src: str, dst: str) -> dict[str, Any]:
+        return {"from": {"tool": src, "socket": "output"}, "to": {"tool": dst, "socket": "input"}}
+
+    wf: dict[str, Any] = {
+        "tools": [{"id": t, "x": 0, "y": 0} for t in ("a", "b", "c")],
+        "wires": [wire("a", "b"), wire("b", "c"), wire("c", "b")],
+    }
+    result = layout.auto_layout(wf)
+    pos = _positions(wf)
+    # b gets a depth from a but never reaches in-degree 0; it must still be placed.
+    assert {p["id"] for p in result["positions"]} == {"a", "b", "c"}
+    assert len(set(pos.values())) == 3
+    assert pos["a"][0] < pos["b"][0] and pos["a"][0] < pos["c"][0]
+
+
+@pytest.mark.parametrize("spacing", [0, -1, float("nan"), float("inf")])
+def test_auto_layout_rejects_bad_spacing(sample_csv: Path, spacing: float):
+    wf = chain_workflow(sample_csv)
+    with pytest.raises(editing.EditError):
+        layout.auto_layout(wf, horizontal_spacing=spacing)
+
+
 # ---------------------------------------------------------------------------
 # MCP tools in file mode
 # ---------------------------------------------------------------------------

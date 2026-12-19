@@ -10,6 +10,7 @@ The spacing defaults match Studio's (280 between columns, 120 between rows,
 starting at 100, 100), so a workflow laid out here looks familiar there.
 """
 
+import math
 from collections import defaultdict
 from typing import Any, Literal
 
@@ -45,8 +46,8 @@ def auto_layout(
     """
     if direction not in ("LR", "TB"):
         raise editing.EditError("direction must be 'LR' (left to right) or 'TB' (top to bottom)")
-    if horizontal_spacing <= 0 or vertical_spacing <= 0:
-        raise editing.EditError("Spacing must be positive")
+    if not all(math.isfinite(v) and v > 0 for v in (horizontal_spacing, vertical_spacing)):
+        raise editing.EditError("Spacing must be a positive number")
     all_tools = workflow.get("tools") or []
     by_id = {str(t.get("id")): t for t in all_tools if isinstance(t, dict)}
     if tool_ids is not None:
@@ -100,7 +101,8 @@ def auto_layout(
     for t in order:
         columns[depth[t]].append(t)
     last = max(columns) if columns else -1
-    looped = [t for t in selected if t in connected and t not in depth]
+    placed = set(order)
+    looped = [t for t in selected if t in connected and t not in placed]
     loose = [t for t in selected if t not in connected]
     for group in (looped, loose):
         if group:
