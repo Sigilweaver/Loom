@@ -16,7 +16,7 @@ Sigilweaver Loom includes multiple layers of automated validation (schema checks
 ## Enabling the AI Assistant
 
 1. Open the **Settings** tab in the left pane and expand **AI**.
-2. Turn on **Built-in Studio AI**. With it off, Studio shows no AI controls and sends nothing to any model provider. To use an agent you run yourself instead, see [External Agents](./external-agents.md).
+2. Turn on **Built-in Studio AI**. With it off, Studio shows no AI controls (including **Ask AI**, pinning and conversation export) and sends nothing to any model provider, whether or not external agent access is on. To use an agent you run yourself instead, see [External Agents](./external-agents.md).
 3. Choose a **Provider**: OpenAI, Anthropic, Google, Mistral or OpenAI-compatible.
 4. Enter your **API Key**. For an OpenAI-compatible provider, also enter its **Base URL**. The key is optional if that server does not need one.
 5. Pick a **Model**. The refresh button next to the field loads the provider's model list. You can also type a model name.
@@ -31,7 +31,7 @@ Other AI settings:
 | **Max Agent Iterations**   | The most tool-use steps per turn (1 to 100, default 25).                                  |
 | **Share sample data with the AI provider** | Off by default. When on, the assistant also sees sample rows, query results, min/max/mean and frequent values. When off it sees column names, types and row, null and unique counts only. |
 | **Ask before destructive edits** | On by default. The assistant waits for your approval before it removes tools or replaces a non-empty canvas. |
-| **Expression Assist Model** | Use a different, usually smaller, model for the **AI Assist** buttons in Filter and Calculate. |
+| **Expression Assist Model** | Use a different, usually smaller, model for the **Ask AI** and **AI Assist** buttons in Filter and Calculate. |
 | **Post-Turn Audit**        | After each turn, a second model call reviews the work and flags problems. It costs one extra model call per turn. |
 
 ## What leaves your machine
@@ -114,6 +114,30 @@ Every canvas edit the assistant proposes during a diagnosis stops at **Approve t
 ### Explain and Document
 
 The **Explain** menu above the chat summarizes the whole workflow or the selected tool together with the tools that feed it. Choose **Explain and document this workflow** or **Explain and document the selection** to have the assistant also suggest short tool comments; they are applied only after you approve them. Plain explanations never change the canvas.
+
+### Ask AI in Filter and Calculate
+
+When you write the expression yourself (**Advanced** mode in Filter or in a Calculate operation), an **Ask AI** button appears under the expression editor. Describe what you want, for example "keep rows where age is over 18", and press Enter. The assistant knows the columns arriving at the tool and the expression already in the editor, so you can also ask it to change that expression.
+
+The answer is a **proposal**: the expression and a one or two sentence explanation. Nothing changes in the tool until you choose:
+
+- **Apply** replaces the expression with the proposal. It is a single edit, so undo (`Ctrl+Z`) brings back the previous expression.
+- **Try again** asks once more with the same request.
+- **Discard** drops the proposal.
+
+The Basic-mode **AI Assist** buttons build conditions and operations directly, as before.
+
+### Pinning Tools
+
+Pin tools to keep them in the assistant's view on every message. Choose **Pin** above the chat and tick tools of the current workflow, or use **Pin the selected tool** at the top of the menu. Pinned tools show as chips above the chat; the **x** on a chip unpins it.
+
+For each pinned tool the assistant receives, with every message, its full settings (instead of the shortened canvas summary), what it is connected to, and the input and output columns Studio already knows. Columns are known once you have opened the tool's settings or previewed it; pinning never runs anything. Values are sent only as described in [What leaves your machine](#what-leaves-your-machine).
+
+You can pin up to 5 tools per workflow tab, and the added context is kept short. A pin disappears when its tool is deleted. Pins belong to the workflow tab and last while Studio is open; they are not saved with the workflow.
+
+### Exporting a Conversation
+
+The **Export conversation as Markdown** button above the chat downloads the current conversation as a `.md` file: its name, the workflow, when it started and was exported, each of your messages and the assistant's replies with their times, a one-line summary of each tool call and the canvas changes of each turn. Provider settings are not included, and API keys, tokens and values of password or key arguments are replaced with `[redacted]`. To get the full system prompt and raw tool output instead, use the chat log export in [Debug Mode](#debug-mode).
 
 ### Conversations
 

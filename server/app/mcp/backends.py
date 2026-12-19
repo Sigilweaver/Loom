@@ -21,7 +21,8 @@ import httpx
 
 # File mode runs the engine in this process, so every tool must be registered.
 import app.domain.tools.register as _register  # noqa: F401
-from app.domain.agent_bridge.editing import default_output_socket
+from app.domain.agent_bridge import inspection
+from app.domain.agent_bridge.editing import default_output_socket, exclude_muted_tools
 from app.domain.agent_bridge.live import default_connection_file, read_connection_file
 from app.domain.agent_bridge.validation import parse_workflow, validate_workflow
 from app.domain.models.workflow import Workflow
@@ -66,6 +67,17 @@ class Backend(Protocol):
     ) -> dict[str, Any]: ...
 
     async def run(self, handle: WorkflowHandle) -> dict[str, Any]: ...
+
+    async def inspect_schema(self, handle: WorkflowHandle, tool_id: str) -> dict[str, Any]: ...
+
+    async def profile(
+        self,
+        handle: WorkflowHandle,
+        tool_id: str,
+        socket_id: str | None,
+        columns: list[str] | None,
+        limit: int,
+    ) -> dict[str, Any]: ...
 
     def can_run(self) -> bool: ...
 
@@ -185,6 +197,26 @@ class LiveBackend:
     async def run(self, handle: WorkflowHandle) -> dict[str, Any]:
         doc_id = quote(handle.id, safe="")
         return await self._request("POST", f"/documents/{doc_id}/run")
+
+    async def inspect_schema(self, handle: WorkflowHandle, tool_id: str) -> dict[str, Any]:
+        doc_id = quote(handle.id, safe="")
+        return await self._request("POST", f"/documents/{doc_id}/schema", json={"toolId": tool_id})
+
+    async def profile(
+        self,
+        handle: WorkflowHandle,
+        tool_id: str,
+        socket_id: str | None,
+        columns: list[str] | None,
+        limit: int,
+    ) -> dict[str, Any]:
+        body: dict[str, Any] = {"toolId": tool_id, "limit": limit}
+        if socket_id:
+            body["socketId"] = socket_id
+        if columns:
+            body["columns"] = columns
+        doc_id = quote(handle.id, safe="")
+        return await self._request("POST", f"/documents/{doc_id}/profile", json=body)
 
     def can_run(self) -> bool:
         return self._allow_run
@@ -338,9 +370,41 @@ class FileBackend:
 
         if not self._allow_run:
             raise BackendError("Running workflows is off; start the server with --allow-run")
+        # Like a Studio run, tools in muted containers stay out.
+        raw, muted = exclude_muted_tools(handle.workflow)
+        workflow = _executable(raw)
+        try:
+            result = await WorkflowExecutor().execute_workflow(workflow=workflow, preview_limit=5)
+        except LoomError as exc:
+            raise _execution_error(exc) from exc
+        if muted:
+            result = {**result, "mutedToolsSkipped": muted}
+        return result
+
+    async def inspect_schema(self, handle: WorkflowHandle, tool_id: str) -> dict[str, Any]:
         workflow = _executable(handle.workflow)
         try:
-            return await WorkflowExecutor().execute_workflow(workflow=workflow, preview_limit=5)
+            return await inspection.inspect_tool_schema(workflow, tool_id)
+        except inspection.InspectionError as exc:
+            raise BackendError(str(exc)) from exc
+        except LoomError as exc:
+            raise _execution_error(exc) from exc
+
+    async def profile(
+        self,
+        handle: WorkflowHandle,
+        tool_id: str,
+        socket_id: str | None,
+        columns: list[str] | None,
+        limit: int,
+    ) -> dict[str, Any]:
+        workflow = _executable(handle.workflow)
+        try:
+            return await inspection.profile_tool_output(
+                workflow, tool_id, socket_id=socket_id, columns=columns, limit=limit
+            )
+        except inspection.InspectionError as exc:
+            raise BackendError(str(exc)) from exc
         except LoomError as exc:
             raise _execution_error(exc) from exc
 

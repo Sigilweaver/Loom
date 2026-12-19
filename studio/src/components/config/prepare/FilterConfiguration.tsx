@@ -354,6 +354,7 @@ export function FilterConfiguration({
                 toolType="Filter"
                 onExpressionGenerated={handleExpressionChange}
                 polarsFunctions={functions?.table_level?.map((f) => f.name)}
+                currentExpression={currentExpression}
               />
               <p className="text-xs text-theme-text-tertiary">
                 Write a Polars expression that returns True/False for each row

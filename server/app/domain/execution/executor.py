@@ -295,6 +295,34 @@ class WorkflowExecutor:
             "data_schema": output_schemas[socket_key],
         }
 
+    async def get_tool_io_schemas(
+        self,
+        workflow: Workflow,
+        tool_id: str,
+    ) -> dict[str, Any]:
+        """The columns on each input and output socket of a tool.
+
+        Runs the tool and its upstream tools (never Output writers) and reads
+        the schemas of the resulting lazy frames, so no rows are collected.
+
+        Returns ``{"inputs": {socket: [(source_tool, source_socket, DataSchema)]},
+        "outputs": {socket: DataSchema}}``. An Output tool has no outputs.
+        """
+        self._get_tool(workflow, tool_id)
+        plan = await self._run_upstream(workflow, tool_id, include_target=True)
+        inputs: dict[str, list[tuple[str, str, DataSchema]]] = {}
+        for socket_id, sources in plan.get_inputs(tool_id).items():
+            inputs[socket_id] = [
+                (src_tool, src_socket, schema_from_polars(self.results[src_tool][src_socket]))
+                for src_tool, src_socket in sources
+                if src_socket in self.results.get(src_tool, {})
+            ]
+        outputs = {
+            str(socket_id): schema_from_polars(lf)
+            for socket_id, lf in self.results.get(tool_id, {}).items()
+        }
+        return {"inputs": inputs, "outputs": outputs}
+
     async def get_tool_metadata(
         self,
         workflow: Workflow,
@@ -342,6 +370,7 @@ class WorkflowExecutor:
         socket_id: str,
         columns: list[str] | None = None,
         metrics: list[str] | None = None,
+        row_limit: int | None = None,
     ) -> dict[str, Any]:
         """
         Profile columns for data quality and statistics.
@@ -359,6 +388,8 @@ class WorkflowExecutor:
             socket_id: Output socket ID to profile
             columns: Specific columns to profile (None = all columns)
             metrics: Specific metrics to compute (None = all metrics)
+            row_limit: Profile at most this many rows (never more than
+                max_profile_rows; None = max_profile_rows)
 
         Returns:
             Dictionary with column profiles and metadata
@@ -372,7 +403,9 @@ class WorkflowExecutor:
         )
         try:
             async with asyncio.timeout(budget):
-                return await self._profile_columns(workflow, tool_id, socket_id, columns, metrics)
+                return await self._profile_columns(
+                    workflow, tool_id, socket_id, columns, metrics, row_limit
+                )
         except TimeoutError as exc:
             raise ExecutionTimeoutError(f"Column profiling exceeded {timeout_s}s budget") from exc
 
@@ -383,6 +416,7 @@ class WorkflowExecutor:
         socket_id: str,
         columns: list[str] | None,
         metrics: list[str] | None,
+        row_limit: int | None = None,
     ) -> dict[str, Any]:
         # Execute the target and everything upstream of it.
         await self._run_upstream(workflow, tool_id, include_target=True)
@@ -414,6 +448,8 @@ class WorkflowExecutor:
             # budget also covers this work. Running Polars work cannot be killed
             # mid-operation after the await is cancelled.
             limit = settings.max_profile_rows
+            if row_limit is not None:
+                limit = max(1, min(int(row_limit), limit))
             collected = lf.head(limit + 1).collect()
             sampled = len(collected) > limit
             df = collected.head(limit)
