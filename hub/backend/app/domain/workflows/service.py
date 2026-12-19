@@ -22,6 +22,12 @@ from app.domain.workflows.models import (
 )
 from app.domain.workflows.parser import ParseError, WorkflowParser
 from app.domain.workflows.store import WorkflowFileStore
+from app.domain.workflows.structure_diff import (
+    StructuralDiff,
+    UnreadableWorkflowError,
+    load_document,
+    structural_diff,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -586,6 +592,33 @@ class WorkflowService:
             tofile=to_label,
         )
         return "".join(diff)
+
+    async def structured_diff(
+        self,
+        workflow_id: UUID,
+        from_revision_id: UUID,
+        to_revision_id: UUID,
+    ) -> tuple[WorkflowRevisionInfo, WorkflowRevisionInfo, StructuralDiff]:
+        """Compare two revisions in workflow terms (tools, connections, ...).
+
+        Raises:
+            WorkflowNotFoundError: If the workflow doesn't exist.
+            RevisionNotFoundError: If either revision doesn't exist.
+            WorkflowParseError: If a revision's file is not a JSON object.
+        """
+        await self._require_workflow(workflow_id)
+        from_rev = await self._get_revision(workflow_id, from_revision_id)
+        to_rev = await self._get_revision(workflow_id, to_revision_id)
+        try:
+            old = load_document(from_rev.blob)
+            new = load_document(to_rev.blob)
+        except UnreadableWorkflowError as e:
+            raise WorkflowParseError(str(e)) from e
+        return (
+            self._revision_to_info(from_rev),
+            self._revision_to_info(to_rev),
+            structural_diff(old, new),
+        )
 
     async def rollback_to_revision(
         self,

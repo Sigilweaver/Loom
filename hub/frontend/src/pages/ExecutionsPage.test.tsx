@@ -15,6 +15,7 @@ vi.mock("@api", async (importOriginal) => ({
   cancelExecution: vi.fn(),
   triggerExecution: vi.fn(),
   getExecutionLogs: vi.fn(),
+  compareExecutions: vi.fn(),
 }));
 
 vi.mock("@utils/download", () => ({ saveBlob: vi.fn() }));
@@ -123,17 +124,56 @@ describe("ExecutionsPage", () => {
       executions: [execution("1", { status: "failed", success: false, error_message: "Column amount missing" })],
       total: 1,
     });
-    vi.mocked(api.getExecutionLogs).mockResolvedValue(["reading input", { level: "warn", message: "slow source" }]);
+    vi.mocked(api.getExecutionLogs).mockResolvedValue({
+      source: "hub",
+      failed_tool_id: "t2",
+      logs: [
+        { id: 1, timestamp: "T1", level: "info", step: "queued", message: "Queued by ada", tool_id: null, details: {} },
+        { id: 2, timestamp: "T2", level: "warning", step: "config_warning", message: "slow source", tool_id: null, details: {} },
+        { id: 3, timestamp: "T3", level: "error", step: "failed", message: "Column amount missing", tool_id: "t2", details: {} },
+      ],
+    });
     renderWithProviders(<ExecutionsPage />);
 
     await userEvent.click(await screen.findByRole("button", { name: "View error" }));
     const dialog = await screen.findByRole("dialog");
     const log = await within(dialog).findByRole("region", { name: "Run log" });
-    expect(await within(log).findByText("WARN slow source")).toBeInTheDocument();
+    expect(await within(log).findByText("T2 WARNING slow source")).toBeInTheDocument();
+    expect(within(log).getByText("T3 ERROR [t2] Column amount missing")).toBeInTheDocument();
+    expect(within(dialog).queryByText(/No step log was kept/)).not.toBeInTheDocument();
 
-    await userEvent.type(within(dialog).getByRole("searchbox", { name: "Search the log" }), "reading");
-    expect(within(log).queryByText("WARN slow source")).not.toBeInTheDocument();
+    await userEvent.type(within(dialog).getByRole("searchbox", { name: "Search the log" }), "queued");
+    expect(within(log).queryByText("T2 WARNING slow source")).not.toBeInTheDocument();
     expect(within(log).getAllByRole("listitem")).toHaveLength(1);
+  });
+
+  it("compares a run with the run before it", async () => {
+    const older = execution("1", { queued_at: "2026-01-01T00:00:00Z" });
+    const newer = execution("2", { queued_at: "2026-01-02T00:00:00Z", status: "failed", success: false });
+    vi.mocked(api.listExecutions).mockResolvedValue({ executions: [newer, older], total: 2 });
+    vi.mocked(api.compareExecutions).mockResolvedValue({
+      a: older,
+      b: newer,
+      comparison: {
+        same_workflow: true,
+        status_changed: true,
+        duration_delta_seconds: 0,
+        rows: [],
+        steps: [],
+        errors: { a: null, b: null, a_failed_tool_id: null, b_failed_tool_id: null, same: true },
+        a_warnings: 0,
+        b_warnings: 0,
+      },
+    });
+    renderWithProviders(<ExecutionsPage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "View error" }));
+    const details = await screen.findByRole("dialog");
+    expect(await within(details).findByRole("combobox", { name: "Compare with" })).toHaveValue("1");
+    await userEvent.click(within(details).getByRole("button", { name: "Compare" }));
+
+    expect(await screen.findByRole("dialog", { name: /Compare runs/ })).toBeInTheDocument();
+    expect(api.compareExecutions).toHaveBeenCalledWith("1", "2");
   });
 
   it("exports every matching execution as CSV", async () => {

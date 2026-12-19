@@ -1,9 +1,10 @@
 /**
- * The text log shown for a run: the Hub's own record of what happened to it,
- * followed by any log lines the Server sent back.
+ * The text log shown for a run: the Hub's persisted step log when it has one,
+ * otherwise a timeline built from the run's own fields followed by any log
+ * lines recorded for it.
  */
 
-import type { ExecutionResponse } from "@api";
+import type { ExecutionLogEntry, ExecutionLogs, ExecutionResponse } from "@api";
 import { formatDuration } from "./format";
 
 /** One Server log entry as text, whatever shape the Server sent. */
@@ -52,11 +53,31 @@ export function hubTimeline(execution: ExecutionResponse): string[] {
   return lines;
 }
 
-export function buildRunLog(execution: ExecutionResponse, serverLogs: readonly unknown[] | null): string[] {
+/** One persisted step as a log line: time, level (when not info), tool and message. */
+export function stepLine(entry: ExecutionLogEntry): string {
+  const parts = [entry.timestamp];
+  if (entry.level !== "info") parts.push(entry.level.toUpperCase());
+  if (entry.tool_id && !entry.message.includes(entry.tool_id)) parts.push(`[${entry.tool_id}]`);
+  parts.push(entry.message);
+  return parts.join(" ");
+}
+
+export function buildRunLog(execution: ExecutionResponse, logs: ExecutionLogs | null): string[] {
+  if (logs && logs.source === "hub" && logs.logs.length > 0) {
+    const lines: string[] = [];
+    for (const entry of logs.logs) {
+      stepLine(entry)
+        .split(/\r?\n/)
+        .forEach((line, index) => lines.push(index === 0 ? line : `  ${line}`));
+    }
+    const terminal = logs.logs.some((entry) => ["completed", "failed", "cancelled", "interrupted", "not_started"].includes(entry.step));
+    if (!terminal && ["queued", "running"].includes(execution.status)) lines.push(`Status: ${execution.status}`);
+    return lines;
+  }
   const lines = hubTimeline(execution);
-  if (serverLogs && serverLogs.length > 0) {
+  if (logs && logs.logs.length > 0) {
     lines.push("", "Server log:");
-    for (const entry of serverLogs) lines.push(...logEntryText(entry).split(/\r?\n/));
+    for (const entry of logs.logs) lines.push(...logEntryText(entry).split(/\r?\n/));
   }
   return lines;
 }

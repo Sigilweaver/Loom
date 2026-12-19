@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import {
   Activity,
+  Bell,
   Clock,
   Database,
   FileCode2,
@@ -53,6 +54,7 @@ const adminSections: NavSection[] = [
     items: [
       { to: "/admin/servers", label: "Servers", icon: Server },
       { to: "/admin/connections", label: "Connections", icon: Database },
+      { to: "/admin/notifications", label: "Notifications", icon: Bell },
     ],
   },
   {

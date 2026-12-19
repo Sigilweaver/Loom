@@ -53,6 +53,11 @@ const GrantGroupsTab = lazy(() =>
 const NotFoundPage = lazy(() =>
   import("@pages/NotFoundPage").then((m) => ({ default: m.NotFoundPage })),
 );
+const NotificationsTab = lazy(() =>
+  import("@pages/admin/NotificationsTab").then((m) => ({
+    default: m.NotificationsTab,
+  })),
+);
 const UsersTab = lazy(() =>
   import("@pages/admin/UsersTab").then((m) => ({ default: m.UsersTab })),
 );
@@ -147,6 +152,14 @@ function App() {
             element={
               <Lazy>
                 <ConnectionsTab />
+              </Lazy>
+            }
+          />
+          <Route
+            path="notifications"
+            element={
+              <Lazy>
+                <NotificationsTab />
               </Lazy>
             }
           />

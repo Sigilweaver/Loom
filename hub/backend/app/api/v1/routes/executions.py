@@ -40,7 +40,11 @@ from app.domain.executions import (
     WorkflowNotFoundError,
 )
 from app.domain.executions.broker import GLOBAL_TOPIC, execution_broker
+from app.domain.executions.compare import RunComparison, RunFacts, compare_runs
+from app.domain.executions.run_log import failed_tool_id, list_steps
 from app.domain.executions.schemas import (
+    ExecutionLogEntryResponse,
+    ExecutionLogsResponse,
     ExecutionRecordResponse,
     ExecutionRecordSummary,
 )
@@ -119,6 +123,14 @@ class ExecutionListResponse(BaseModel):
 
     executions: list[ExecutionResponse]
     total: int
+
+
+class ExecutionComparisonResponse(BaseModel):
+    """Two runs side by side and how the second differs from the first."""
+
+    a: ExecutionResponse
+    b: ExecutionResponse
+    comparison: RunComparison
 
 
 class ArtifactResponse(BaseModel):
@@ -435,6 +447,42 @@ async def trigger_execution(
         )
 
 
+@router.get("/compare", response_model=ExecutionComparisonResponse)
+async def compare_executions(
+    user: CurrentUser,
+    a: UUID = Query(..., description="The run to compare from"),
+    b: UUID = Query(..., description="The run to compare with"),
+    db: AsyncSession = Depends(get_db),
+) -> ExecutionComparisonResponse:
+    """Compare two runs: status, duration, rows per output, steps and errors.
+
+    Accessible when the caller may read both runs (auditor+, or the user
+    who triggered each one).
+    """
+    if a == b:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Pick two different runs to compare",
+        )
+    first = await _require_execution_access(a, user, db)
+    second = await _require_execution_access(b, user, db)
+    artifacts = ArtifactService(db)
+
+    async def facts(info: ExecutionInfo) -> RunFacts:
+        stored = await artifacts.list_artifacts(info.id)
+        return RunFacts(
+            info=info,
+            steps=await list_steps(db, info.id),
+            artifacts=[(artifact.name, artifact.row_count) for artifact in stored],
+        )
+
+    return ExecutionComparisonResponse(
+        a=_info_to_response(first),
+        b=_info_to_response(second),
+        comparison=compare_runs(await facts(first), await facts(second)),
+    )
+
+
 @router.get("/{execution_id}", response_model=ExecutionResponse)
 async def get_execution(
     execution_id: UUID,
@@ -626,29 +674,82 @@ async def get_execution_connections(
     return {"connections": record.details.get("connections", [])}
 
 
-@router.get("/{execution_id}/logs")
+def _legacy_entry(index: int, entry: Any, fallback_time: datetime) -> ExecutionLogEntryResponse:
+    """A log line from an older execution record, in the current shape."""
+    if isinstance(entry, dict):
+        message = entry.get("message") or entry.get("msg") or entry.get("text")
+        level = str(entry.get("level") or "info").lower()
+        return ExecutionLogEntryResponse(
+            id=index,
+            timestamp=fallback_time,
+            level=level if level in ("info", "warning", "error") else "info",
+            step="server",
+            message=str(message) if message is not None else json.dumps(entry),
+            tool_id=str(entry["tool_id"]) if entry.get("tool_id") else None,
+            details={},
+        )
+    return ExecutionLogEntryResponse(
+        id=index,
+        timestamp=fallback_time,
+        level="info",
+        step="server",
+        message=str(entry),
+        tool_id=None,
+        details={},
+    )
+
+
+@router.get("/{execution_id}/logs", response_model=ExecutionLogsResponse)
 async def get_execution_logs(
     execution_id: UUID,
     user: CurrentUser,
     db: AsyncSession = Depends(get_db),
-) -> dict[str, Any]:
-    """Get logs for an execution.
+) -> ExecutionLogsResponse:
+    """Get the step log for an execution, oldest entry first.
+
+    The Hub records each step of a run (queued, picked up, sent to the
+    Server, finished or failed, outputs stored). Executions from before step
+    logging fall back to an older execution record's log, if one exists; with
+    neither, the answer is 404.
 
     Accessible to auditor+ or the user who triggered the execution.
     """
-    await _require_execution_access(execution_id, user, db)
+    info = await _require_execution_access(execution_id, user, db)
+    entries = await list_steps(db, execution_id)
+    if entries:
+        return ExecutionLogsResponse(
+            logs=[
+                ExecutionLogEntryResponse(
+                    id=e.id,
+                    timestamp=e.timestamp,
+                    level=e.level,
+                    step=e.step,
+                    message=e.message,
+                    tool_id=e.tool_id,
+                    details=e.details or {},
+                )
+                for e in entries
+            ],
+            source="hub",
+            failed_tool_id=failed_tool_id(entries),
+        )
+
     result = await db.execute(
         select(ExecutionRecord).where(ExecutionRecord.execution_id == execution_id)
     )
     record = result.scalar_one_or_none()
-
-    if not record:
+    legacy = record.details.get("logs") if record is not None else None
+    if not isinstance(legacy, list):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Execution record not found",
+            detail="No log was recorded for this execution",
         )
-
-    return {"logs": record.details.get("logs", [])}
+    fallback_time = info.started_at or info.queued_at
+    return ExecutionLogsResponse(
+        logs=[_legacy_entry(i + 1, e, fallback_time) for i, e in enumerate(legacy)],
+        source="record",
+        failed_tool_id=None,
+    )
 
 
 # =============================================================================
