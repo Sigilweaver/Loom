@@ -49,7 +49,7 @@ CORS_ORIGINS=["https://studio.example.com"]
 | `MAX_PROFILE_ROWS`           | `100000` | Positive cap on rows collected for column statistics; cannot be disabled. |
 | `MAX_MEMORY_MB`              | `4096`  | Defined but not enforced by the current code                         |
 
-Heavy Polars work runs off the Server's event loop, so the time limit ends a run while that work is going on, and health checks and other requests keep answering during long runs. Queries are interrupted. Work that Polars cannot interrupt (an eager read such as Excel or a database query, a cache file or Write tool file being streamed out) keeps using CPU and memory in the background until it finishes, and its result is discarded.
+Heavy Polars work runs off the Server's event loop, so the time limit ends a run while that work is going on, and health checks and other requests keep answering during long runs. Queries are interrupted. Work that Polars cannot interrupt (an eager read such as Excel or a database query, a cache file or Write tool file being streamed out) keeps using CPU and memory in the background until it finishes, and its result is discarded. A stopped database query also keeps running on the database until it ends there.
 
 Column profiling applies the same request budget to upstream execution, collection and statistics. It collects at most `MAX_PROFILE_ROWS` plus one row to detect truncation. `row_count` reports the rows profiled; `sampled` identifies truncated data. Studio labels sampled profiles, and pivot cardinality remains a lower bound rather than a guarantee of safety. A timed-out profiling request returns without waiting for the worker, but an already running Polars operation may finish in the background. The row cap bounds the collected profile, not every intermediate operation in a workflow or total process memory.
 
@@ -61,6 +61,12 @@ Column profiling applies the same request budget to upstream execution, collecti
 | `MAX_PARALLEL_TOOLS` | `4`        | Concurrent tools in `parallel` mode. `0` means unlimited.       |
 
 Lower `MAX_PARALLEL_TOOLS`, or use `sequential`, on hosts with little memory.
+
+| Variable                  | Default | Meaning                                                        |
+| ------------------------- | ------- | -------------------------------------------------------------- |
+| `BLOCKING_WORKER_THREADS` | `16`    | Worker threads for blocking calls: Excel, ODS and JSON reads, database queries and connection tests. At least `1`. |
+
+A blocking call whose run was stopped, or that timed out, keeps its worker until it ends. If enough of them pile up, new reads wait for a free worker. The Server logs a warning when such calls hold half the workers. Raise `BLOCKING_WORKER_THREADS` if that happens often, for example with slow databases or connection tests to unreachable hosts. On shutdown the Server does not wait for these calls, but the process exits only once the ones still running have ended or it is killed.
 
 ## Authentication
 

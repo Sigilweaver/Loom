@@ -11,9 +11,9 @@ from app.utils.errors import DataSourceError
 from app.utils.security import validate_file_path
 from app.utils.type_mapping import dataframe_to_dict_list, schema_from_polars
 
-# Rows read to infer the schema when inspecting a sheet. Bounded so that
-# inspecting a large workbook does not read every row; a larger
-# infer_schema_length in the config raises it.
+# Rows loaded to infer the schema when inspecting a sheet. Bounded so that
+# inspecting a large workbook does not load and infer over every row; a larger
+# infer_schema_length in the config raises it, and an explicit null lifts it.
 INSPECT_SAMPLE_ROWS = 10_000
 
 
@@ -28,19 +28,25 @@ class ExcelDataSource(DataSource):
         """
         Inspect Excel file and return schema.
 
-        Infers the schema from the first rows of the sheet
-        (``INSPECT_SAMPLE_ROWS``, or ``infer_schema_length`` if larger) without
-        reading the rest. The read runs on a worker thread.
+        Without ``infer_schema_length`` in the config, infers the schema
+        from the first ``INSPECT_SAMPLE_ROWS`` rows of the sheet and loads
+        only those. A number loads that many rows (at least
+        ``INSPECT_SAMPLE_ROWS``) and infers from them; an explicit ``null``
+        infers from, and loads, the whole sheet. The read runs on a worker
+        thread.
         """
         # Validate file path
         file_path = validate_file_path(source)
 
         # Build Polars read configuration
         read_kwargs = self._build_read_kwargs(config)
-        infer_length = config.get("infer_schema_length")
-        sample_rows = max(INSPECT_SAMPLE_ROWS, infer_length or 0)
-        read_kwargs["infer_schema_length"] = infer_length or sample_rows
-        read_kwargs["read_options"] = {"n_rows": sample_rows}
+        if "infer_schema_length" in config and config["infer_schema_length"] is None:
+            read_kwargs["infer_schema_length"] = None
+        else:
+            infer_length = config.get("infer_schema_length")
+            sample_rows = max(INSPECT_SAMPLE_ROWS, infer_length or 0)
+            read_kwargs["infer_schema_length"] = infer_length or sample_rows
+            read_kwargs["read_options"] = {"n_rows": sample_rows}
 
         try:
             # Read Excel (eager - no lazy support for Excel)
@@ -70,6 +76,10 @@ class ExcelDataSource(DataSource):
     ) -> DataPreview:
         """
         Read preview rows from Excel.
+
+        Reads the whole sheet, then slices. A row limit in the read would not
+        save much: the engine parses the whole sheet either way, and when
+        empty rows are dropped a limited read can return the wrong rows.
         """
         file_path = validate_file_path(source)
         read_kwargs = self._build_read_kwargs(config)

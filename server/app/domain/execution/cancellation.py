@@ -11,8 +11,8 @@ tools, safety checks and eager sampling or pivoting) goes through
 :func:`collect_cancellable`, which runs the query in the background and keeps
 the event loop free. Blocking calls Polars has no background mode for (eager
 Excel, ODS, JSON and database reads) go through :func:`run_blocking`, which
-runs them on a worker thread. A cancelled token interrupts an in-memory query
-at once. Polars cannot interrupt a streaming sink (a file being written), so
+runs them on a worker thread of its own pool. A cancelled token interrupts an
+in-memory query at once. Polars cannot interrupt a streaming sink (a file being written), so
 an Output write that has started finishes first and the run stops right after
 it. A cache write is only a temporary file, so the run stops at once and the
 file is discarded when Polars finishes it.
@@ -25,9 +25,11 @@ import contextvars
 import functools
 import hashlib
 import hmac
+import logging
 import re
 import threading
 from collections.abc import Callable, Iterator
+from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -35,7 +37,10 @@ from typing import Any, ParamSpec, TypeVar
 
 import polars as pl
 
+from app.config import settings
 from app.utils.errors import ExecutionError, LoomError
+
+logger = logging.getLogger(__name__)
 
 RUN_STOPPED = "Run stopped"
 # Machine-readable marker clients use to tell a stop from a failure.
@@ -264,42 +269,132 @@ async def collect_cancellable(
             _drain_in_background(query, on_abandon)
 
 
+class _BlockingPool:
+    """The worker threads :func:`run_blocking` runs calls on.
+
+    A pool of its own, apart from the event loop's default executor, so calls
+    whose runs were stopped cannot take the threads asyncio and libraries use,
+    and so shutdown does not wait for them. Created on first use, sized from
+    ``BLOCKING_WORKER_THREADS``.
+    """
+
+    def __init__(self) -> None:
+        self._executor: ThreadPoolExecutor | None = None
+        self._size = 0
+        self._lock = threading.Lock()
+        # Calls whose caller stopped waiting but which are still running.
+        self._abandoned = 0
+        self._warned = False
+
+    def executor(self) -> ThreadPoolExecutor:
+        with self._lock:
+            if self._executor is None:
+                self._size = settings.blocking_worker_threads
+                self._executor = ThreadPoolExecutor(
+                    max_workers=self._size, thread_name_prefix="loom-blocking"
+                )
+            return self._executor
+
+    def abandoned(self) -> int:
+        with self._lock:
+            return self._abandoned
+
+    def mark_abandoned(self, work: Future[Any]) -> None:
+        """Count ``work`` as abandoned until it ends, and warn when such
+        calls hold half the pool or more."""
+        with self._lock:
+            self._abandoned += 1
+            count, size = self._abandoned, self._size
+            warn = not self._warned and count * 2 >= size
+            if warn:
+                self._warned = True
+        if warn:
+            logger.warning(
+                "%d blocking calls from stopped runs are still running "
+                "(BLOCKING_WORKER_THREADS=%d). New Excel, ODS, JSON and database "
+                "reads wait for a free worker until they end.",
+                count,
+                size,
+            )
+        # Runs on the worker thread when the call ends (or here, if it already
+        # has), so the count stays right even after the event loop is gone.
+        work.add_done_callback(self._release)
+
+    def _release(self, _work: Future[Any]) -> None:
+        with self._lock:
+            self._abandoned -= 1
+            if self._abandoned * 4 < self._size:
+                self._warned = False
+
+    def shutdown(self) -> None:
+        """Stop the pool without waiting for running calls. Queued calls are
+        dropped; a later call starts a new pool."""
+        with self._lock:
+            executor, self._executor = self._executor, None
+        if executor is not None:
+            executor.shutdown(wait=False, cancel_futures=True)
+
+
+_blocking_pool = _BlockingPool()
+
+
+def shutdown_blocking_pool() -> None:
+    """Shut down :func:`run_blocking`'s worker threads without waiting.
+
+    Called when the Server shuts down. Python still waits for a worker that
+    is running a call before the process exits, so a call that never ends
+    (a database that stopped answering) holds the exit until the process is
+    killed; it no longer holds the event loop's own shutdown.
+    """
+    _blocking_pool.shutdown()
+
+
 def _retrieve_outcome(future: asyncio.Future[Any]) -> None:
     """Mark an abandoned future's outcome as seen, so asyncio does not log it."""
     if not future.cancelled():
         future.exception()
 
 
-async def run_blocking(
-    fn: Callable[_P, _T], /, *args: _P.args, **kwargs: _P.kwargs
-) -> _T:
+async def run_blocking(fn: Callable[_P, _T], /, *args: _P.args, **kwargs: _P.kwargs) -> _T:
     """Run the blocking call ``fn(*args, **kwargs)`` on a worker thread.
 
     For eager reads that Polars cannot run in the background (Excel, ODS,
-    JSON, database queries) and other CPU-heavy work. The event loop stays
-    free while it runs. When the current run's token is cancelled, or the
-    awaiting task is cancelled (the time budget ran out), this returns at once
-    with :class:`RunCancelledError` or the cancellation. Python cannot stop a
-    running thread, so the call finishes in the background and its result is
-    discarded.
+    JSON, database queries), connection tests and other CPU-heavy work. The
+    event loop stays free while it runs. When the current run's token is
+    cancelled, or the awaiting task is cancelled (the time budget ran out),
+    this returns at once with :class:`RunCancelledError` or the cancellation.
+
+    Python cannot stop a running thread, so the call finishes in the
+    background, keeping its worker, and its result is discarded. A stopped
+    database query keeps running on the database until it ends there. The
+    workers are a pool of their own (``BLOCKING_WORKER_THREADS``); a warning
+    is logged when abandoned calls hold half of it.
     """
     token = _current_token.get()
     if token is not None:
         token.raise_if_cancelled()
 
-    loop = asyncio.get_running_loop()
     call = functools.partial(contextvars.copy_context().run, fn, *args, **kwargs)
-    future = loop.run_in_executor(None, call)
+    work = _blocking_pool.executor().submit(call)
+    future = asyncio.wrap_future(work)
     future.add_done_callback(_retrieve_outcome)
 
-    delay = _FIRST_POLL_S
-    while True:
-        done, _ = await asyncio.wait({future}, timeout=delay)
-        if done:
-            result = future.result()
+    finished = False
+    try:
+        delay = _FIRST_POLL_S
+        while True:
+            done, _ = await asyncio.wait({future}, timeout=delay)
+            if done:
+                finished = True
+                result = future.result()
+                if token is not None and token.cancelled:
+                    raise RunCancelledError()
+                return result
             if token is not None and token.cancelled:
                 raise RunCancelledError()
-            return result
-        if token is not None and token.cancelled:
-            raise RunCancelledError()
-        delay = min(delay * 2, _MAX_POLL_S)
+            delay = min(delay * 2, _MAX_POLL_S)
+    finally:
+        # A call that has not started yet is dropped; one that is running is
+        # left to finish in the background.
+        if not finished and not work.cancel() and not work.done():
+            _blocking_pool.mark_abandoned(work)

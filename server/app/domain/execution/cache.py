@@ -74,7 +74,12 @@ class BlockingToolCache:
         self.cache_dir.mkdir(parents=True, exist_ok=True)
 
         # Clean up orphaned temp files from interrupted writes. Writes run in
-        # the background, so a recent temp file may still be in progress.
+        # the background, so a recent temp file may still be in progress. The
+        # age is taken from mtime, the last time anything was written to the
+        # file: a streaming sink touches it as each batch is written, so a
+        # live write stays young. A write that goes an hour without writing
+        # (a long sort before its first batch) may be swept; its rename then
+        # fails and the run goes on without caching that output.
         cutoff = time.time() - ORPHAN_TEMP_AGE_SECONDS
         for orphan in self.cache_dir.glob("*.tmp"):
             try:
@@ -181,10 +186,12 @@ class BlockingToolCache:
         Write result to cache for a specific socket.
 
         Streams the LazyFrame to a temporary Parquet file, then renames it
-        into place, so readers never see a half-written file. Plans that
-        cannot be streamed are collected and written instead. Both run off
-        the event loop and stop when the run is stopped or its time limit
-        runs out; the temporary file is then discarded.
+        into place, so readers never see a half-written file. If Polars
+        refuses to build a streaming sink for the plan, the plan is collected
+        and written instead; an error raised while the plan runs is raised
+        as it is, without running the plan again. Both run off the event
+        loop and stop when the run is stopped or its time limit runs out; the
+        temporary file is then discarded.
 
         Args:
             tool_id: Tool identifier
@@ -198,21 +205,29 @@ class BlockingToolCache:
         temp_path = final_path.with_name(f"{final_path.stem}.{uuid.uuid4().hex[:12]}.tmp")
 
         def discard() -> None:
+            # On Windows this fails while Polars still has the file open (a
+            # sink left running after a stop); the error is logged below and
+            # the file is removed by the on_abandon call once the sink ends.
+            # On POSIX the name goes at once and the space when Polars closes it.
             temp_path.unlink(missing_ok=True)
 
         try:
             # The directory may have been cleared since this cache was opened
             # (force_refresh, or a close of the workflow's cache).
             self.cache_dir.mkdir(parents=True, exist_ok=True)
+            # Building the sink only plans the write; nothing runs yet. Polars
+            # streams what it can and runs the rest in memory, so a refusal
+            # here is rare. Errors while the plan runs (missing columns, bad
+            # casts, schema errors) are the plan's own and are not retried.
             try:
-                await collect_cancellable(
-                    lf.sink_parquet(temp_path, lazy=True), on_abandon=discard
-                )
-            except pl.exceptions.PolarsError as sink_error:
-                # Not every plan can be streamed; collect and write instead.
-                # A genuine error in the plan surfaces again from the collect.
-                logger.debug(f"Streaming cache write failed, collecting instead: {sink_error}")
-                discard()
+                sink = lf.sink_parquet(temp_path, lazy=True)
+            except pl.exceptions.InvalidOperationError as build_error:
+                logger.debug(f"Streaming cache write refused, collecting instead: {build_error}")
+                sink = None
+
+            if sink is not None:
+                await collect_cancellable(sink, on_abandon=discard)
+            else:
                 df = await collect_cancellable(lf)
                 await self._write_in_background(df, temp_path)
 
