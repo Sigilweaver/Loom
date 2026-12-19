@@ -10,6 +10,11 @@ Wraps slowapi's ``Limiter`` with a couple of conveniences:
   replaces it with the forwarded client address.
 * A custom key function returns ``"disabled"`` when limiting is off so
   decorated routes still call cleanly.
+
+A route decorated with ``@limiter.limit`` must name its starlette ``Request``
+parameter ``request``, and one that returns anything but a ``Response`` must
+also take ``response: Response``: slowapi finds both by name, to check the
+limit and to add the ``X-RateLimit-*`` headers. Name a JSON body ``body``.
 """
 
 from __future__ import annotations

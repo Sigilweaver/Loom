@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -159,8 +159,9 @@ class AuthorizeResponse(BaseModel):
 # escape its per-identity budget and lumped distinct servers behind one NAT.
 @_rl.limit(_rl_settings.rate_limit_internal_authorize, key_func=_server_token)
 async def authorize(
-    request: AuthorizeRequest,
-    http_request: Request,
+    body: AuthorizeRequest,
+    request: Request,
+    response: Response,
     server: ServerIdentity = Depends(get_server_identity),
     db: AsyncSession = Depends(get_db),
 ) -> AuthorizeResponse:
@@ -182,7 +183,7 @@ async def authorize(
 
     # 1. Consume token (atomic lookup + delete)
     token_data = await token_store.consume(
-        token=request.server_token,
+        token=body.server_token,
         server_id=str(server.server_id),
     )
 
@@ -225,10 +226,10 @@ async def authorize(
 
     # 2. Validate every requested connection before resolving credentials.
     # Browse requests must not bypass the same grants as execute/preview.
-    if request.connection_ids:
+    if body.connection_ids:
         # Check user has access to all requested connections
         accessible = await _get_user_accessible_connections(user_uuid, db)
-        unauthorized = [c for c in request.connection_ids if c not in accessible]
+        unauthorized = [c for c in body.connection_ids if c not in accessible]
 
         if unauthorized:
             logger.warning(
@@ -241,7 +242,7 @@ async def authorize(
 
     # 3. Resolve credentials
     credentials: dict[str, AuthorizeCredentials] = {}
-    if request.connection_ids:
+    if body.connection_ids:
         from app.domain.connections import (
             ConnectionStore,
             EncryptionKeyError,
@@ -251,7 +252,7 @@ async def authorize(
 
         try:
             store = ConnectionStore(db)
-            for conn_id in request.connection_ids:
+            for conn_id in body.connection_ids:
                 resolved = await store.resolve_connection(conn_id)
                 if resolved:
                     if isinstance(resolved, ResolvedDatabaseConnection):
@@ -280,7 +281,7 @@ async def authorize(
                 authorized=False,
                 error="Hub cannot decrypt the connection credentials; ask an administrator",
             )
-        missing = [c for c in request.connection_ids if c not in credentials]
+        missing = [c for c in body.connection_ids if c not in credentials]
         if missing:
             logger.warning("Connections not resolvable for authorize: %s", missing)
             return AuthorizeResponse(
@@ -294,27 +295,27 @@ async def authorize(
     # 5. Log audit event
     audit_service = AuditService(db)
     await audit_service.log_event(
-        event_type=f"authorize.{request.request_type}",
+        event_type=f"authorize.{body.request_type}",
         actor_type="user",
         actor_identity=user_id,
         server_id=server.server_id,
         details={
-            "request_type": request.request_type,
-            "connection_count": len(request.connection_ids),
+            "request_type": body.request_type,
+            "connection_count": len(body.connection_ids),
             "file_path_count": len(file_paths),
         },
     )
     await db.commit()
 
     logger.info(
-        f"Authorized {request.request_type} for user {user_id[:8]}... "
+        f"Authorized {body.request_type} for user {user_id[:8]}... "
         f"on server {server.server_name}, {len(credentials)} credentials"
     )
 
     return AuthorizeResponse(
         authorized=True,
         user_id=user_id,
-        request_type=request.request_type,
+        request_type=body.request_type,
         credentials=credentials,
         file_paths=file_paths,
     )
