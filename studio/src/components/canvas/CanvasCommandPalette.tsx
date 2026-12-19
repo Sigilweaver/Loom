@@ -13,6 +13,11 @@ interface Props {
   onJumpToTool: (toolId: string) => void;
   onJumpToContainer: (containerId: string) => void;
   onInsertTool: (toolType: string) => void;
+  /**
+   * Name of the one selected tool, when a tool inserted now is placed after
+   * it and wired from its output.
+   */
+  insertAfterName?: string | undefined;
 }
 
 const KIND_HINT: Record<PaletteItem['kind'], string> = {
@@ -24,7 +29,9 @@ const KIND_HINT: Record<PaletteItem['kind'], string> = {
 
 /**
  * Ctrl/Cmd+K command palette: type to find a tool, container or comment on
- * the canvas and jump to it, or insert any tool at the center of the view.
+ * the canvas and jump to it, or insert any tool. A new tool goes after the
+ * selected tool, wired to it, when exactly one is selected and the new tool
+ * takes an input; otherwise it goes at the center of the view.
  */
 export const CanvasCommandPalette: React.FC<Props> = ({
   open,
@@ -35,6 +42,7 @@ export const CanvasCommandPalette: React.FC<Props> = ({
   onJumpToTool,
   onJumpToContainer,
   onInsertTool,
+  insertAfterName,
 }) => {
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
@@ -46,6 +54,14 @@ export const CanvasCommandPalette: React.FC<Props> = ({
     [open, tools, containers, definitions],
   );
   const results = useMemo(() => rankPaletteItems(items, query), [items, query]);
+  const takesInput = useMemo(
+    () => new Set(definitions.filter((d) => d.sockets.some((s) => s.direction === 'input')).map((d) => d.type)),
+    [definitions],
+  );
+  const hintFor = (item: PaletteItem) =>
+    item.kind === 'insert' && insertAfterName && takesInput.has(item.toolType)
+      ? `Insert after ${insertAfterName}`
+      : KIND_HINT[item.kind];
 
   useEffect(() => {
     if (open) {
@@ -138,6 +154,7 @@ export const CanvasCommandPalette: React.FC<Props> = ({
                   data-index={i}
                   onMouseMove={() => setActive(i)}
                   onClick={() => choose(item)}
+                  title={item.kind === 'insert' ? `${item.label}: ${item.tool.description}` : undefined}
                   className={
                     'mx-1 flex items-center gap-2 px-2 py-1.5 rounded cursor-pointer ' +
                     (i === active ? 'bg-theme-bg-hover' : '')
@@ -147,7 +164,7 @@ export const CanvasCommandPalette: React.FC<Props> = ({
                     <span className="block text-sm truncate text-theme-text-primary">{item.label}</span>
                     {item.detail && <span className="block text-[11px] truncate text-theme-text-tertiary">{item.detail}</span>}
                   </span>
-                  <span className="text-[11px] text-theme-text-tertiary shrink-0">{KIND_HINT[item.kind]}</span>
+                  <span className="text-[11px] text-theme-text-tertiary shrink-0 max-w-[40%] truncate">{hintFor(item)}</span>
                 </li>
               </React.Fragment>
             );

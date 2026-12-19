@@ -1,10 +1,11 @@
-import React, { useRef, useCallback, useState } from "react";
-import { getToolsByCategory } from "@data/tools";
-import { ToolCategory } from "@domain/workflow/entities/workflow";
+import React, { useRef, useCallback, useMemo, useState } from "react";
+import { TOOL_DEFINITIONS, getToolsByCategory } from "@data/tools";
+import { searchTools } from "@data/toolSearch";
+import { ToolCategory, ToolDefinition } from "@domain/workflow/entities/workflow";
 import { useUIStore } from "@state/uiStore";
 import { useSettingsStore } from "@state/settingsStore";
 import { setDragToolType } from '@components/canvas/CanvasDragAndDropLayer';
-import { Star, ArrowRightLeft, Wrench, Link, BarChart3, ChevronDown, ChevronRight, AlertTriangle } from 'lucide-react';
+import { Star, ArrowRightLeft, Wrench, Link, BarChart3, ChevronDown, ChevronRight, AlertTriangle, Search, X } from 'lucide-react';
 
 const CATEGORIES: { id: ToolCategory; name: string; icon: React.ElementType }[] = [
   {
@@ -150,14 +151,194 @@ export default function ToolPalette() {
     toggleFavoriteTool(toolType);
   };
 
+  // Search: with a query, the palette shows one list of matching tools from
+  // every category, best match first, with each tool's description.
+  const [query, setQuery] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
+  const resultsRef = useRef<HTMLDivElement>(null);
+  const searching = query.trim().length > 0;
+  const results = useMemo(() => (searching ? searchTools(TOOL_DEFINITIONS, query) : []), [searching, query]);
+
+  const focusResult = (index: number) => {
+    const rows = resultsRef.current?.querySelectorAll<HTMLElement>("[data-tool-result]");
+    if (!rows || rows.length === 0) return;
+    const i = Math.max(0, Math.min(rows.length - 1, index));
+    rows[i]?.focus();
+  };
+
+  const onSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Escape") {
+      if (query) {
+        e.preventDefault();
+        e.stopPropagation();
+        setQuery("");
+      } else {
+        e.currentTarget.blur();
+      }
+    } else if (e.key === "Enter") {
+      const first = results[0];
+      if (first) {
+        e.preventDefault();
+        addToolToCanvas(first.type);
+      }
+    } else if (e.key === "ArrowDown" && results.length > 0) {
+      e.preventDefault();
+      focusResult(0);
+    }
+  };
+
+  // Shared by the tiles and the search results: drag, touch drag, double-click
+  // and Enter or Space all add the tool.
+  const toolHandlers = (tool: ToolDefinition) => ({
+    draggable: true,
+    role: "button",
+    tabIndex: 0,
+    "aria-label": `Add ${tool.name} to the canvas`,
+    onDoubleClick: () => addToolToCanvas(tool.type),
+    onDragStart: (e: React.DragEvent) => handleDragStart(e, tool.type),
+    onDragEnd: () => setDragToolType(null),
+    onTouchStart: (e: React.TouchEvent) => handleTouchStart(e, tool.type),
+    onTouchMove: (e: React.TouchEvent) => handleTouchMove(e, tool.type),
+    onTouchEnd: handleTouchEnd,
+    onTouchCancel: handleTouchCancel,
+  });
+  const onToolKeyDown = (e: React.KeyboardEvent, tool: ToolDefinition) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      addToolToCanvas(tool.type);
+    }
+  };
+  const blockingNote = (tool: ToolDefinition) =>
+    tool.blocking && showBlockingIndicators ? " (blocking operation - breaks lazy evaluation)" : "";
+
+  const favoriteButton = (tool: ToolDefinition, className: string) => {
+    const isFavorite = favoriteTools.includes(tool.type);
+    return (
+      <button
+        onClick={(e) => handleToggleFavorite(e, tool.type)}
+        className={`${className} p-0.5 rounded-full transition-all ${
+          isFavorite
+            ? 'text-theme-favorites opacity-100'
+            : // Hidden until the tool is hovered or focused, but always shown
+              // where there is no hover (touch screens), so it can be found.
+              'text-theme-text-tertiary opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 hover:text-theme-favorites'
+        } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-border-focus`}
+        title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+        aria-label={isFavorite ? `Remove ${tool.name} from favorites` : `Add ${tool.name} to favorites`}
+      >
+        <Star
+          aria-hidden
+          className="w-3.5 h-3.5"
+          fill={isFavorite ? 'currentColor' : 'none'}
+        />
+      </button>
+    );
+  };
+
   return (
     <div className="h-full overflow-y-auto bg-theme-surface-panel">
-      {/* Drag hint */}
-      <div className="px-3 py-2 text-xs border-b text-theme-text-tertiary border-theme-border-primary bg-theme-surface-elevated">
-        Drag tools to the canvas to build your workflow
+      {/* Search */}
+      <div className="sticky top-0 z-20 px-3 pt-2 pb-2 border-b bg-theme-surface-elevated border-theme-border-primary">
+        <div className="relative">
+          <Search aria-hidden className="absolute w-3.5 h-3.5 -translate-y-1/2 pointer-events-none left-2 top-1/2 text-theme-text-tertiary" />
+          <input
+            ref={searchRef}
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={onSearchKeyDown}
+            placeholder="Search tools (e.g. group by, dedupe)"
+            aria-label="Search tools"
+            aria-controls={searching ? "tool-palette-results" : undefined}
+            spellCheck={false}
+            autoComplete="off"
+            className="w-full py-1.5 text-xs border rounded pl-7 pr-7 bg-theme-surface-panel border-theme-border-primary text-theme-text-primary placeholder-theme-text-tertiary focus:outline-none focus:ring-1 focus:ring-theme-border-focus focus:border-theme-border-focus"
+          />
+          {query && (
+            <button
+              type="button"
+              onClick={() => {
+                setQuery("");
+                searchRef.current?.focus();
+              }}
+              aria-label="Clear search"
+              title="Clear search (Esc)"
+              className="absolute p-0.5 -translate-y-1/2 rounded right-1.5 top-1/2 text-theme-text-tertiary hover:text-theme-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-border-focus"
+            >
+              <X aria-hidden className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+        {!searching && (
+          <div className="mt-1.5 text-xs text-theme-text-tertiary">
+            Drag tools to the canvas to build your workflow
+          </div>
+        )}
       </div>
-      
-      {CATEGORIES.map((category) => {
+
+      {searching && (
+        <div id="tool-palette-results" ref={resultsRef} className="px-2 py-2">
+          <div className="px-1 pb-1 text-[11px] text-theme-text-tertiary" aria-live="polite">
+            {results.length === 0
+              ? null
+              : `${results.length} ${results.length === 1 ? "tool" : "tools"}`}
+          </div>
+          {results.length === 0 ? (
+            <div className="px-1 py-4 text-xs text-center text-theme-text-tertiary" role="status">
+              <p>No tools match “{query.trim()}”.</p>
+              <p className="mt-1">Try another word, such as join, sum or rename.</p>
+            </div>
+          ) : (
+            <ul className="space-y-0.5" aria-label="Matching tools">
+              {results.map((tool, index) => {
+                const toolColor = getCategoryColor(tool.category);
+                return (
+                  <li key={tool.type} className="relative group">
+                    <div
+                      {...toolHandlers(tool)}
+                      data-tool-result
+                      title={`${tool.name}${blockingNote(tool)}: ${tool.description}\nDrag to the canvas, or double-click or press Enter to add.`}
+                      onKeyDown={(e) => {
+                        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                          e.preventDefault();
+                          focusResult(index + (e.key === "ArrowDown" ? 1 : -1));
+                        } else if (e.key === "Escape") {
+                          e.preventDefault();
+                          searchRef.current?.focus();
+                        } else {
+                          onToolKeyDown(e, tool);
+                        }
+                      }}
+                      className="flex items-start gap-2 py-1.5 pl-1.5 pr-6 rounded cursor-move select-none touch-none hover:bg-theme-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-border-focus"
+                    >
+                      <span
+                        className="relative flex items-center justify-center border-2 rounded-md shrink-0 bg-theme-node-default-bg"
+                        style={{ width: 28, height: 28, borderColor: toolColor }}
+                      >
+                        <tool.icon className="w-4 h-4" style={{ color: toolColor }} />
+                        {tool.blocking && showBlockingIndicators && (
+                          <AlertTriangle
+                            className="absolute w-2 h-2 bottom-0 right-0 opacity-50"
+                            style={{ color: 'var(--color-warning)' }}
+                            aria-label="Blocking operation"
+                          />
+                        )}
+                      </span>
+                      <span className="flex-1 min-w-0">
+                        <span className="block text-xs font-medium text-theme-text-primary">{tool.name}</span>
+                        <span className="block text-[11px] leading-snug text-theme-text-tertiary line-clamp-2">{tool.description}</span>
+                      </span>
+                    </div>
+                    {favoriteButton(tool, "absolute top-1.5 right-1 z-10")}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {!searching && CATEGORIES.map((category) => {
         // Each tool appears once: favorites are listed only in the Favorites
         // section and are omitted from their regular category.
         const tools = category.id === 'favorites'
@@ -200,7 +381,6 @@ export default function ToolPalette() {
                   <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(60px, 1fr))' }}>
                     {tools.map((tool) => {
                       const toolColor = getCategoryColor(tool.category);
-                      const isFavorite = favoriteTools.includes(tool.type);
 
                       return (
                         <div
@@ -208,45 +388,13 @@ export default function ToolPalette() {
                           className="relative flex flex-col items-center group"
                         >
                           {/* Favorite star button */}
-                          <button
-                            onClick={(e) => handleToggleFavorite(e, tool.type)}
-                            className={`absolute -top-1 -right-1 z-10 p-0.5 rounded-full transition-all ${
-                              isFavorite 
-                                ? 'text-theme-favorites opacity-100' 
-                                : // Hidden until the tool is hovered or focused, but always shown
-                                  // where there is no hover (touch screens), so it can be found.
-                                  'text-theme-text-tertiary opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 hover:text-theme-favorites'
-                            } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-border-focus`}
-                            title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-                            aria-label={isFavorite ? `Remove ${tool.name} from favorites` : `Add ${tool.name} to favorites`}
-                          >
-                            <Star 
-                              aria-hidden
-                              className="w-3.5 h-3.5" 
-                              fill={isFavorite ? 'currentColor' : 'none'} 
-                            />
-                          </button>
+                          {favoriteButton(tool, "absolute -top-1 -right-1 z-10")}
 
                           {/* Tool node */}
                           <div
-                            draggable
-                            role="button"
-                            tabIndex={0}
-                            aria-label={`Add ${tool.name} to the canvas`}
-                            title={`${tool.name}: drag to the canvas, or double-click or press Enter to add`}
-                            onDoubleClick={() => addToolToCanvas(tool.type)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter" || e.key === " ") {
-                                e.preventDefault();
-                                addToolToCanvas(tool.type);
-                              }
-                            }}
-                            onDragStart={(e) => handleDragStart(e, tool.type)}
-                            onDragEnd={() => setDragToolType(null)}
-                            onTouchStart={(e) => handleTouchStart(e, tool.type)}
-                            onTouchMove={(e) => handleTouchMove(e, tool.type)}
-                            onTouchEnd={handleTouchEnd}
-                            onTouchCancel={handleTouchCancel}
+                            {...toolHandlers(tool)}
+                            title={`${tool.name}: ${tool.description}\nDrag to the canvas, or double-click or press Enter to add.`}
+                            onKeyDown={(e) => onToolKeyDown(e, tool)}
                             className="relative flex items-center justify-center p-2 transition-shadow border-2 rounded-lg shadow cursor-move select-none bg-theme-node-default-bg hover:shadow-lg touch-none"
                             style={{
                               width: "44px",
@@ -270,7 +418,7 @@ export default function ToolPalette() {
                               backgroundColor: "var(--color-surface-elevated)",
                               borderColor: toolColor,
                             }}
-                            title={tool.blocking && showBlockingIndicators ? `${tool.name} (blocking operation - breaks lazy evaluation)` : tool.name}
+                            title={`${tool.name}${blockingNote(tool)}: ${tool.description}`}
                           >
                             {tool.name}
                           </div>
@@ -301,7 +449,7 @@ export default function ToolPalette() {
           className="flex items-center justify-center p-2 border-2 rounded-lg shadow-lg bg-theme-node-default-bg border-theme-border-focus"
         >
           {(() => {
-            const tool = [...getToolsByCategory('connect'), ...getToolsByCategory('compute'), ...getToolsByCategory('reshape'), ...getToolsByCategory('combine')].find(t => t.type === touchDragTool);
+            const tool = TOOL_DEFINITIONS.find(t => t.type === touchDragTool);
             if (tool) {
               const ToolIcon = tool.icon;
               return <ToolIcon className="w-6 h-6" style={{ color: getCategoryColor(tool.category) }} />;

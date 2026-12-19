@@ -83,3 +83,24 @@ describe('rankPaletteItems', () => {
     expect(ranked).toHaveLength(PALETTE_RESULT_LIMIT);
   });
 });
+
+describe('inserting tools by keyword', () => {
+  const items = buildPaletteItems([], [], TOOL_DEFINITIONS);
+  const firstInsert = (query: string) => {
+    const hit = rankPaletteItems(items, query).find((i) => i.kind === 'insert');
+    return hit?.kind === 'insert' ? hit.toolType : undefined;
+  };
+
+  it('finds tools by other names for the same job', () => {
+    expect(firstInsert('group by')).toBe('Summarize');
+    expect(firstInsert('dedupe')).toBe('Unique');
+    expect(firstInsert('vlookup')).toBe('Join');
+    expect(firstInsert('append')).toBe('Union');
+    expect(firstInsert('insert filter')).toBe('Filter');
+  });
+
+  it('shows the category and description of each tool to insert', () => {
+    const aggregate = items.find((i) => i.kind === 'insert' && i.toolType === 'Summarize')!;
+    expect(aggregate.detail).toBe(`Reshape · ${TOOL_DEFINITIONS.find((d) => d.type === 'Summarize')!.description}`);
+  });
+});

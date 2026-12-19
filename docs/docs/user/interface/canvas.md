@@ -40,11 +40,12 @@ The copy holds what **Save** would write: tools, wires, settings and the workflo
 
 An empty canvas offers sample workflows to start from. See [Getting Started](../getting-started.md#start-from-a-sample).
 
-You can add a tool in three ways.
+You can add a tool in four ways.
 
-1. Drag it from the **Tools** tab in the left pane onto the canvas. See [Tool Palette](./tool-palette.md).
+1. Drag it from the **Tools** tab in the left pane onto the canvas. Search the palette to find a tool by what it does. See [Tool Palette](./tool-palette.md).
 2. Right-click empty canvas and choose a tool from the menu. The tool appears where you clicked.
 3. Drag a wire from a socket and release it on empty canvas. The menu lists tools that can accept that wire.
+4. Press `Ctrl+K` and type the tool's name or what it does. With one tool selected, the new tool is placed after it and wired to it. See [Command palette](./keyboard-shortcuts.md#command-palette).
 
 With **auto-connect** on (the default), a tool you drop is wired to the nearest compatible tool. A preview line shows the connection before you release. Turn it off in **Settings > Behavior**.
 

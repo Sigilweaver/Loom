@@ -13,7 +13,8 @@ import AutoConnectPreviewEdge from "./AutoConnectPreviewEdge";
 import { CanvasControls } from "./CanvasControls";
 import { CanvasArrangeMenu } from "./CanvasArrangeMenu";
 import { CanvasCommandPalette } from "./CanvasCommandPalette";
-import { TOOL_DEFINITIONS } from "@data/tools";
+import { TOOL_DEFINITIONS, getToolDefinition } from "@data/tools";
+import { mainOutput, planWiredInsert } from "./wiredInsert";
 import { generateUniqueId } from "@utils/id";
 import { useRevealTool } from "@hooks/useRevealTool";
 import CanvasContainers from "./CanvasContainers";
@@ -392,19 +393,38 @@ export const CanvasShell = forwardRef<CanvasRef>((_props, ref) => {
     },
     [fitBounds]
   );
-  const insertToolAtCenter = useCallback(
+  // With exactly one tool selected, an inserted tool goes to its right and is
+  // wired from its main output, so a flow can be built from the keyboard.
+  const insertAfterTool = useMemo(() => {
+    if (selectedIds.length !== 1) return undefined;
+    const tool = tools.find((t) => t.id === selectedIds[0]);
+    return tool && mainOutput(tool.sockets) ? tool : undefined;
+  }, [selectedIds, tools]);
+  const insertTool = useCallback(
     (type: string) => {
+      const def = getToolDefinition(type);
+      const existing = useWorkflowStore.getState().tools;
+      const id = generateUniqueId(new Set(existing.map((t) => t.id)));
+      const plan = insertAfterTool && def ? planWiredInsert(insertAfterTool, def, id, existing) : null;
+      if (def && plan) {
+        // Tool and wire in one step, so a single undo removes both.
+        handleBatchAdd(
+          [{ id, type, x: plan.x, y: plan.y, config: def.defaultConfig, sockets: def.sockets }],
+          [plan.wire]
+        );
+        requestAnimationFrame(() => revealTool(id));
+        return;
+      }
       const rect = keyScopeRef.current?.getBoundingClientRect();
       const center = rect
         ? screenToFlowPosition({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 })
         : { x: 0, y: 0 };
       // Center the 60px node on the view, then snap like a dropped tool.
       const pos = snap(center.x - 30, center.y - 30);
-      const id = generateUniqueId(new Set(useWorkflowStore.getState().tools.map((t) => t.id)));
       handleAddTool(type, pos.x, pos.y, id);
       requestAnimationFrame(() => revealTool(id));
     },
-    [keyScopeRef, screenToFlowPosition, snap, handleAddTool, revealTool]
+    [insertAfterTool, keyScopeRef, screenToFlowPosition, snap, handleAddTool, handleBatchAdd, revealTool]
   );
 
   return (
@@ -524,7 +544,8 @@ export const CanvasShell = forwardRef<CanvasRef>((_props, ref) => {
           definitions={TOOL_DEFINITIONS}
           onJumpToTool={revealTool}
           onJumpToContainer={jumpToContainer}
-          onInsertTool={insertToolAtCenter}
+          onInsertTool={insertTool}
+          insertAfterName={insertAfterTool ? getToolDefinition(insertAfterTool.type)?.name ?? insertAfterTool.type : undefined}
         />
         <CanvasArrangeMenu
           open={!!arrangeCoords}
