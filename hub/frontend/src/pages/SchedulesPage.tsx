@@ -10,6 +10,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import {
+  Bell,
   Calendar,
   Check,
   Clock,
@@ -53,6 +54,7 @@ import {
   ScheduleDialog,
   type ScheduleFormData,
 } from "./schedules/ScheduleDialog";
+import { ScheduleWebhookDialog } from "./schedules/ScheduleWebhookDialog";
 
 const PAGE_SIZE = 20;
 
@@ -66,6 +68,8 @@ export function SchedulesPage() {
   const [editing, setEditing] = useState<ScheduleResponse | null | undefined>(
     undefined,
   );
+
+  const [webhookFor, setWebhookFor] = useState<ScheduleResponse | null>(null);
 
   const schedules = useQuery({
     queryKey: ["schedules", page],
@@ -292,6 +296,12 @@ export function SchedulesPage() {
                         )}
                       </IconButton>
                       <IconButton
+                        label="Failure webhook"
+                        onClick={() => setWebhookFor(schedule)}
+                      >
+                        <Bell className="h-4 w-4" />
+                      </IconButton>
+                      <IconButton
                         label="Edit schedule"
                         onClick={() => setEditing(schedule)}
                       >
@@ -328,6 +338,13 @@ export function SchedulesPage() {
           servers={servers.data?.servers ?? []}
           onClose={() => setEditing(undefined)}
           onSave={(data) => save.mutateAsync(data)}
+        />
+      )}
+
+      {webhookFor && (
+        <ScheduleWebhookDialog
+          schedule={webhookFor}
+          onClose={() => setWebhookFor(null)}
         />
       )}
     </Page>

@@ -14,6 +14,7 @@ from app.api.v1.routes import (
     groups,
     health,
     internal,
+    notifications,
     oidc,
     schedules,
     servers,
@@ -39,6 +40,8 @@ v1_router.include_router(workflows.router, tags=["workflows"])
 v1_router.include_router(servers.router, tags=["servers"])
 v1_router.include_router(executions.router, tags=["executions"])
 v1_router.include_router(schedules.router, tags=["schedules"])
+v1_router.include_router(notifications.schedule_router, tags=["schedules"])
+v1_router.include_router(notifications.router, tags=["notifications"])
 
 # Connection management (admin only)
 v1_router.include_router(connections.router, tags=["connections"])

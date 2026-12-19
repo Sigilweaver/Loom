@@ -1,10 +1,13 @@
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, Download, FileText, History, Pencil, Play } from "lucide-react";
-import { getWorkflowContent, type WorkflowMetadata } from "@api";
+import { getExecutionLogs, getWorkflowContent, listExecutions, type WorkflowMetadata } from "@api";
 import { errorMessage } from "@utils/errors";
 import { formatDateTime } from "@utils/format";
 import { Badge, Button, ErrorState, LoadingState, Modal } from "@components/ui";
 import { DescriptionText } from "./DescriptionText";
+import { buildGraph } from "./graph";
+import { WorkflowGraph } from "./WorkflowGraph";
 
 interface DetailDialogProps {
   workflow: WorkflowMetadata;
@@ -38,12 +41,24 @@ export function DetailDialog({ workflow, onClose, onEdit, onHistory, onDownload,
     queryKey: ["workflow-content", workflow.id, workflow.checksum],
     queryFn: () => getWorkflowContent(workflow.id),
   });
+  const latest = useQuery({
+    queryKey: ["executions", { workflow_id: workflow.id, latest: true }],
+    queryFn: () => listExecutions({ workflow_id: workflow.id, limit: 1, sort: "queued_at", order: "desc" }),
+  });
+  const latestRun = latest.data?.executions[0] ?? null;
+  const latestLogs = useQuery({
+    queryKey: ["executions", latestRun?.id, "logs"],
+    queryFn: () => getExecutionLogs(latestRun?.id ?? ""),
+    enabled: latestRun !== null,
+    retry: false,
+  });
+  const graph = useMemo(() => (content.data ? buildGraph(content.data) : null), [content.data]);
 
   return (
     <Modal
       open
       onClose={onClose}
-      size="lg"
+      size="xl"
       title={workflow.name}
       description={workflow.author ? `by ${workflow.author}` : undefined}
       icon={<FileText className="h-5 w-5" />}
@@ -118,6 +133,21 @@ export function DetailDialog({ workflow, onClose, onEdit, onHistory, onDownload,
             </div>
           )}
         </section>
+
+        {graph && graph.nodes.length > 0 && (
+          <section aria-labelledby="wf-diagram">
+            <h3 id="wf-diagram" className="mb-2 text-sm font-medium text-ink">
+              Diagram
+            </h3>
+            {(latest.isError || latestLogs.isError) && (
+              <p className="mb-2 text-xs text-danger-ink">
+                The latest run could not be loaded, so tools show no run status:{" "}
+                {errorMessage(latest.error ?? latestLogs.error)}
+              </p>
+            )}
+            <WorkflowGraph graph={graph} latestRun={latestRun} logs={latestLogs.data ?? null} />
+          </section>
+        )}
 
         <details className="group">
           <summary className="flex cursor-pointer items-center gap-2 text-sm font-medium text-ink-subtle hover:text-ink-muted">

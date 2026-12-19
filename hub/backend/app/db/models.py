@@ -832,6 +832,119 @@ class ExecutionRecord(Base):
     execution: Mapped["Execution"] = relationship("Execution")
 
 
+class ExecutionLogEntry(Base):
+    """One step in an execution's life, as the Hub saw it.
+
+    The dispatcher appends a row at each step (queued, claimed, sent to the
+    Server, finished, outputs stored) so the run log survives restarts and
+    can be read back after the run. Rows are ordered by ``id``. ``tool_id``
+    names the tool a step is about, when the Server named one (a failing
+    tool, or the tool whose output was returned).
+    """
+
+    __tablename__ = "execution_log_entries"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    execution_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("executions.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    timestamp: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+    # "info" | "warning" | "error"
+    level: Mapped[str] = mapped_column(String(10), nullable=False)
+    # Machine-readable step name, e.g. "queued", "sent", "failed".
+    step: Mapped[str] = mapped_column(String(50), nullable=False)
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    tool_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    details: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+
+    __table_args__ = (
+        CheckConstraint(
+            "level IN ('info', 'warning', 'error')", name="ck_execution_log_entries_level"
+        ),
+        Index("idx_execution_log_entries_execution", "execution_id", "id"),
+    )
+
+
+class NotificationSettings(Base):
+    """Hub-wide webhook for failed runs (a single row, id 1). Off by default."""
+
+    __tablename__ = "notification_settings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    webhook_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    webhook_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # Fernet-encrypted HMAC signing secret (CONNECTION_ENCRYPTION_KEY).
+    webhook_secret_encrypted: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    updated_by: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow
+    )
+
+    __table_args__ = (CheckConstraint("id = 1", name="ck_notification_settings_singleton"),)
+
+
+class ScheduleWebhook(Base):
+    """A schedule's own webhook for its failed runs. Off by default."""
+
+    __tablename__ = "schedule_webhooks"
+
+    schedule_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("schedules.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    url: Mapped[str] = mapped_column(Text, nullable=False)
+    secret_encrypted: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    updated_by: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow
+    )
+
+
+class WebhookDelivery(Base):
+    """One attempt to deliver a webhook, kept for the recent delivery log."""
+
+    __tablename__ = "webhook_deliveries"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    scope: Mapped[str] = mapped_column(String(10), nullable=False)  # global|schedule
+    schedule_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("schedules.id", ondelete="CASCADE"), nullable=True
+    )
+    execution_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("executions.id", ondelete="SET NULL"), nullable=True
+    )
+    event: Mapped[str] = mapped_column(String(50), nullable=False)
+    # The target as scheme, host and port, with the path replaced by a short hash.
+    target: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False)  # delivered|failed|blocked
+    http_status: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    duration_ms: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+
+    __table_args__ = (
+        CheckConstraint("scope IN ('global', 'schedule')", name="ck_webhook_deliveries_scope"),
+        CheckConstraint(
+            "status IN ('delivered', 'failed', 'blocked')", name="ck_webhook_deliveries_status"
+        ),
+        Index("idx_webhook_deliveries_scope_created", "scope", "created_at"),
+        Index("idx_webhook_deliveries_schedule_created", "schedule_id", "created_at"),
+    )
+
+
 class ExecutionArtifact(Base):
     """Pointer to a content-addressed execution output blob.
 

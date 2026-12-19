@@ -22,10 +22,45 @@ class HealthResponse:
 
 @dataclass
 class ServerError:
-    """Error from server communication"""
+    """Error from server communication.
+
+    ``tool_id``, ``error_type`` and ``error_id`` are filled in when the
+    Server's error response names them, so the Hub can log which tool failed
+    and correlate the failure with the Server's own log.
+    """
 
     message: str
     status_code: int | None = None
+    tool_id: str | None = None
+    error_type: str | None = None
+    error_id: str | None = None
+
+
+def _error_fields(body: object) -> tuple[str, str | None, str | None, str | None]:
+    """Read the message and the optional ids from a Server error body.
+
+    The Server answers tool and validation errors with
+    ``{"detail": str, "tool_id"?: str}``, a stopped run with
+    ``{"detail": str, "error_type": "run_stopped"}``, and an execution error
+    with ``{"detail": {"error", "error_id", "message"}}``.
+    """
+    if not isinstance(body, dict):
+        return str(body), None, None, None
+    tool_id = body.get("tool_id")
+    error_type = body.get("error_type")
+    error_id = body.get("error_id")
+    detail = body.get("detail", body)
+    if isinstance(detail, dict):
+        error_id = error_id or detail.get("error_id")
+        error_type = error_type or detail.get("error_type")
+        message = detail.get("message") or detail.get("error") or str(detail)
+    else:
+        message = str(detail)
+
+    def text(value: object) -> str | None:
+        return str(value) if isinstance(value, (str, int)) and str(value) else None
+
+    return str(message), text(tool_id), text(error_type), text(error_id)
 
 
 class ServerClient:
@@ -121,12 +156,10 @@ class ServerClient:
                     return result
                 else:
                     # Include response body for better error messages
+                    tool_id = error_type = error_id = None
                     try:
-                        error_detail = response.json()
-                        detail_str = (
-                            str(error_detail.get("detail", error_detail))
-                            if isinstance(error_detail, dict)
-                            else str(error_detail)
+                        detail_str, tool_id, error_type, error_id = _error_fields(
+                            response.json()
                         )
                     except ValueError:
                         detail_str = (
@@ -136,6 +169,9 @@ class ServerClient:
                     return ServerError(
                         message=f"Execution failed ({response.status_code}): {detail_str}",
                         status_code=response.status_code,
+                        tool_id=tool_id,
+                        error_type=error_type,
+                        error_id=error_id,
                     )
 
         except json.JSONDecodeError as e:

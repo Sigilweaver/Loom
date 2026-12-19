@@ -42,6 +42,7 @@ from app.domain.workflows import (
     WorkflowServiceError,
 )
 from app.domain.workflows.service import WorkflowInUseError, WorkflowParseError
+from app.domain.workflows.structure_diff import StructuralDiff
 
 
 def _attachment(filename: str) -> str:
@@ -124,6 +125,14 @@ class WorkflowContentResponse(BaseModel):
     meta: dict[str, Any]
     tools: list[dict[str, Any]]
     wires: list[dict[str, Any]]
+
+
+class WorkflowStructuredDiffResponse(BaseModel):
+    """What changed between two revisions, in workflow terms."""
+
+    from_revision: "WorkflowRevisionResponse"
+    to_revision: "WorkflowRevisionResponse"
+    diff: StructuralDiff
 
 
 class WorkflowUpdateMetadataRequest(BaseModel):
@@ -715,6 +724,59 @@ async def diff_workflow_revisions(
         )
 
     return PlainTextResponse(content=diff)
+
+
+@router.get("/{workflow_id}/structured-diff", response_model=WorkflowStructuredDiffResponse)
+async def structured_diff_workflow_revisions(
+    workflow_id: UUID,
+    user: CurrentUser,
+    from_revision: UUID = Query(..., alias="from"),
+    to_revision: UUID = Query(..., alias="to"),
+    db: AsyncSession = Depends(get_db),
+) -> WorkflowStructuredDiffResponse:
+    """Compare two revisions of a workflow tool by tool.
+
+    Lists tools added, removed and modified (with each changed setting),
+    connections added and removed, container changes and edited metadata.
+
+    Access: Owner of the workflow OR auditor role or higher.
+    """
+    service = _get_service(db)
+
+    try:
+        info = await service.get_workflow(workflow_id)
+    except WorkflowNotFoundError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Workflow not found",
+        )
+
+    if not _can_access_workflow(user, info):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not have access to this workflow",
+        )
+
+    try:
+        from_info, to_info, diff = await service.structured_diff(
+            workflow_id, from_revision, to_revision
+        )
+    except RevisionNotFoundError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Revision not found",
+        )
+    except WorkflowParseError as e:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"A revision could not be read as a workflow: {e}",
+        )
+
+    return WorkflowStructuredDiffResponse(
+        from_revision=WorkflowRevisionResponse.from_info(from_info),
+        to_revision=WorkflowRevisionResponse.from_info(to_info),
+        diff=diff,
+    )
 
 
 @router.post(
