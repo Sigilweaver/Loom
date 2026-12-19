@@ -1,4 +1,5 @@
 import { useClipboardStore } from "@state/clipboardStore";
+import { useSettingsStore } from "@state/settingsStore";
 import { useWorkflowStore } from "@state/workflowStore";
 import {
   useEdgesState,
@@ -64,6 +65,13 @@ const nodeTypes = { workflow: WorkflowNode };
 
 export const CanvasShell = forwardRef<CanvasRef>((_props, ref) => {
   const { screenToFlowPosition, fitView, fitBounds, getNodes } = useReactFlow();
+
+  // Settings summaries under each tool (a persisted View setting)
+  const summariesVisible = useSettingsStore((s) => s.ui.showToolSummaries);
+  const updateShowToolSummaries = useSettingsStore((s) => s.updateShowToolSummaries);
+  const toggleSummaries = useCallback(() => {
+    void updateShowToolSummaries(!summariesVisible);
+  }, [summariesVisible, updateShowToolSummaries]);
 
   // Grid and snapping configuration
   const snapGrid: [number, number] = [20, 20];
@@ -458,6 +466,8 @@ export const CanvasShell = forwardRef<CanvasRef>((_props, ref) => {
               snapToGrid={snapToGrid}
               onToggleMinimap={toggleMinimap}
               onToggleSnap={toggleSnapToGrid}
+              summariesVisible={summariesVisible}
+              onToggleSummaries={toggleSummaries}
               onContextMenuMinimap={handleMinimapButtonContextMenu}
               minimapButtonRef={minimapButtonRef}
               actionsButtonRef={actionsButtonRef}

@@ -68,6 +68,8 @@ export interface AppSettings {
     edgeStyle: 'bezier' | 'straight' | 'step' | 'smoothstep';
     /** Show warning indicators on blocking/semi-blocking tools */
     showBlockingIndicators: boolean;
+    /** Show a one-line summary of each tool's settings under it on the canvas */
+    showToolSummaries: boolean;
   };
 
   /** Behavior preferences */
@@ -80,7 +82,7 @@ export interface AppSettings {
 
   /** Tool comment display preferences */
   comments: {
-    /** Whether comments are visible on the canvas */
+    /** Whether the user's own tool comments are visible on the canvas */
     visible: boolean;
     /** Text alignment within the comment label */
     alignment: 'left' | 'center' | 'right';
@@ -126,6 +128,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     minimapPosition: 'bottom-right',
     edgeStyle: 'bezier',
     showBlockingIndicators: true,
+    showToolSummaries: true,
   },
   behavior: {
     autoConnect: true,

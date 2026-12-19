@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { memo, useState, useEffect, useCallback } from 'react';
 import { Handle, Position } from '@xyflow/react';
 import { Tool, ToolDefinition, Socket } from '@domain/workflow/entities/workflow';
 import { useSocketPreview } from '@hooks/useSocketPreview';
@@ -7,6 +7,7 @@ import { useSettingsStore } from '@state/settingsStore';
 import { useValidationStore } from '@state/validationStore';
 import { useExecutionStore } from '@state/executionStore';
 import { AlertTriangle } from 'lucide-react';
+import { describeToolLabel, resolveToolLabelText } from '@components/canvas/toolLabelText';
 
 const NO_ISSUES: never[] = [];
 
@@ -25,11 +26,19 @@ interface WorkflowNodeProps {
   };
 }
 
-export default function WorkflowNode({ data }: WorkflowNodeProps) {
+function WorkflowNode({ data }: WorkflowNodeProps) {
   const { definition, tool } = data;
   const { previewSocket } = useSocketPreview();
   const { profileSocket } = useSocketProfile();
   const showBlockingIndicators = useSettingsStore((s) => s.ui.showBlockingIndicators);
+  const commentsVisible = useSettingsStore((s) => s.comments.visible);
+  const summariesVisible = useSettingsStore((s) => s.ui.showToolSummaries);
+  // The comment and settings summary drawn under the tool (by CanvasComments),
+  // in full, as the tool's tooltip and for screen readers.
+  const labelText = describeToolLabel(
+    definition.name,
+    resolveToolLabelText(tool, { commentsVisible, summariesVisible })
+  );
   const [contextMenu, setContextMenu] = useState<SocketContextMenu | null>(null);
   const issues = useValidationStore((s) => s.issuesByTool[tool.id]) ?? NO_ISSUES;
   const hasError = issues.some((issue) => issue.severity === 'error');
@@ -136,6 +145,7 @@ export default function WorkflowNode({ data }: WorkflowNodeProps) {
       {/* Node container */}
       <div
         className="p-3 transition-shadow border-2 rounded-lg shadow-lg select-none sig-node bg-theme-node-default-bg hover:shadow-xl"
+        title={labelText}
         style={{
           width: `${nodeSize}px`,
           height: `${nodeSize}px`,
@@ -225,8 +235,9 @@ export default function WorkflowNode({ data }: WorkflowNodeProps) {
 
       {/* Tool icon - centered */}
       <div className="flex items-center justify-center h-full">
-        <definition.icon className="w-6 h-6" style={{ color: categoryColor }} />
+        <definition.icon className="w-6 h-6" style={{ color: categoryColor }} aria-hidden="true" />
       </div>
+      <span className="sr-only" data-testid="tool-node-description">{labelText}</span>
 
       {/* Validation badge (shown after the user runs "Validate workflow") */}
       {issues.length > 0 && (
@@ -365,3 +376,5 @@ export default function WorkflowNode({ data }: WorkflowNodeProps) {
     </div>
   );
 }
+
+export default memo(WorkflowNode);

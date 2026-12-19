@@ -67,4 +67,12 @@ describe("mergeWithDefaults", () => {
     expect(result.author).toBe("Bob");
     expect(result.ui).toEqual(DEFAULT_SETTINGS.ui);
   });
+
+  it("turns settings summaries on for settings saved before they existed", () => {
+    const stored = { ui: { snapToGrid: false, minimapVisible: true, minimapPosition: "top-left", edgeStyle: "step", showBlockingIndicators: false } };
+    const merged = mergeWithDefaults(stored);
+    expect(merged.ui.showToolSummaries).toBe(true);
+    expect(merged.ui.snapToGrid).toBe(false);
+    expect(mergeWithDefaults({ ui: { showToolSummaries: false } }).ui.showToolSummaries).toBe(false);
+  });
 });
