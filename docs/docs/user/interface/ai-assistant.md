@@ -20,7 +20,9 @@ Sigilweaver Loom includes multiple layers of automated validation (schema checks
 3. Choose a **Provider**: OpenAI, Anthropic, Google, Mistral or OpenAI-compatible.
 4. Enter your **API Key**. For an OpenAI-compatible provider, also enter its **Base URL**. The key is optional if that server does not need one.
 5. Pick a **Model**. The refresh button next to the field loads the provider's model list. You can also type a model name.
-6. Use the test button to confirm the connection works.
+6. Select **Test Connection** to confirm the connection works. It sends one short request to the model.
+
+For a model server on your own computer or network, see [Local model servers](#local-model-servers).
 
 The **AI** tab then appears next to **Workflow** in the left pane.
 
@@ -49,9 +51,18 @@ Only when **Share sample data with the AI provider** is on does it also send dat
 
 If that data is sensitive, use a provider you are allowed to send it to, or leave the assistant off. Studio stores your API key and the recent chat history on your machine in the app's local storage. The key is not encrypted there, so do not use a key you cannot afford to expose on a shared computer. The key travels through the Loom Server you are connected to, so that Server can see it.
 
-:::note Local model servers
-The Server's proxy blocks requests to `localhost` and private network addresses as a safeguard against server-side request forgery. To use a model server such as Ollama on your own machine or network, the Server's operator (you, for the desktop app's bundled Server) adds its origin to `AI_ALLOWED_PRIVATE_UPSTREAMS`, for example `["http://localhost:11434"]`. See [Server configuration](../../admin/server-configuration.md#ai-proxy).
-:::
+## Local model servers
+
+You can run the model yourself with Ollama, LM Studio, vLLM or another OpenAI-compatible server. Choose **OpenAI-compatible** as the provider and enter the server's **Base URL**, for example `http://localhost:11434/v1` for Ollama or `http://localhost:1234/v1` for LM Studio. An empty Base URL means `http://localhost:11434`.
+
+The Server's AI proxy blocks `localhost` and private network addresses unless they are allowed, as a safeguard against server-side request forgery. How you allow one depends on which Server Studio uses:
+
+- **Desktop app with its built-in Server.** Under **Base URL**, turn on **Allow this local model server**. Only that exact address (scheme, host and port, such as `http://localhost:11434`) is allowed, and Studio restarts its built-in Server so the change applies. The restart can take up to about a minute. If a workflow is running, Studio asks first, because the restart stops it. If the Server does not come back, the message under the box offers **Retry**. For an address on your local network rather than this computer, the text under the box says that your prompts and workflow context go to that machine: allow it only on a network you trust. Every server you allowed is listed under **Base URL**, each with **Remove**, also while the Base URL points somewhere else. The list is kept with the app's settings.
+
+  The box appears only for a recognised local address: `localhost` or a name ending in `.localhost`, a name without dots (such as `gpu-box`), a name ending in `.local`, `.lan` or `.home.arpa`, an IPv4 address in `127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` or `100.64.0.0/10`, or the IPv6 address `::1` or one in `fc00::/7`. For any other name, even one that leads to a machine on your network (a VPN name such as `*.ts.net`, for example), use the model server's IP address or a `.local` or `.lan` name instead. Link-local addresses (such as `169.254.169.254`), `0.0.0.0` and multicast addresses can never be allowed.
+- **Another Server** (External or Hub mode). Studio cannot change that Server's settings. Its operator adds the origin to `AI_ALLOWED_PRIVATE_UPSTREAMS`, for example `["http://localhost:11434"]`; see [Server configuration](../../admin/server-configuration.md#ai-proxy). There, `localhost` means the computer that Server runs on, not yours.
+
+**Test Connection** sends a short request through the proxy, so it shows whether the model server can be reached. When the address is not allowed, the message says what to allow, or which origin to ask the Server's admin to add.
 
 ## Capabilities
 

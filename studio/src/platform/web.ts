@@ -118,6 +118,14 @@ const webBackendOps: BackendOperations = {
   async retry() {
     // The browser build runs no Server of its own.
   },
+
+  async localModelServers() {
+    return [];
+  },
+
+  async setLocalModelServers() {
+    throw new Error('The browser build runs no Server of its own.');
+  },
 };
 
 // A browser can only show its own generic "leave this page?" prompt, and

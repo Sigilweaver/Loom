@@ -96,7 +96,7 @@ def _embedded_ipv4(
     return None
 
 
-def _reject_if_unsafe(addr: ipaddress.IPv4Address | ipaddress.IPv6Address) -> None:
+def _reject_if_unsafe(addr: ipaddress.IPv4Address | ipaddress.IPv6Address, url: str) -> None:
     """Raise if an IP falls in a range the proxy must never target.
 
     Anything that is not a globally routable address is refused. That covers the
@@ -119,28 +119,64 @@ def _reject_if_unsafe(addr: ipaddress.IPv4Address | ipaddress.IPv6Address) -> No
             raise HTTPException(
                 status_code=400,
                 detail="Upstream URL must not target private or internal networks."
-                + _PRIVATE_UPSTREAM_HINT,
+                + _private_upstream_hint(url),
             )
 
 
-def _origin(url: str) -> str:
-    """scheme://host:port of a URL, lower-cased, with the default port filled in."""
+def _origin(url: str) -> str | None:
+    """scheme://host:port of a URL, lower-cased, as a user would type it.
+
+    The default port is filled in and an IPv6 host is bracketed. None when the
+    URL has no host or its port is not a number from 1 to 65535, so a malformed
+    URL, from a request or from a hand-written AI_ALLOWED_PRIVATE_UPSTREAMS,
+    never raises.
+    """
     parsed = urlparse(url.strip())
     scheme = (parsed.scheme or "http").lower()
-    port = parsed.port or (443 if scheme == "https" else 80)
-    return f"{scheme}://{(parsed.hostname or '').lower()}:{port}"
+    host = (parsed.hostname or "").lower()
+    try:
+        port = parsed.port
+    except ValueError:
+        return None
+    if not host or port == 0:
+        return None
+    if ":" in host:
+        host = f"[{host}]"
+    return f"{scheme}://{host}:{port or (443 if scheme == 'https' else 80)}"
 
 
 def _is_allowed_private_upstream(url: str) -> bool:
     """Whether the operator explicitly allowed this upstream origin."""
     origin = _origin(url)
+    if origin is None:
+        return False
     return any(_origin(allowed) == origin for allowed in settings.ai_allowed_private_upstreams)
 
 
-_PRIVATE_UPSTREAM_HINT = (
-    " To use a model server on your own machine or network, the Server operator can add its"
-    " origin (for example http://localhost:11434) to AI_ALLOWED_PRIVATE_UPSTREAMS."
-)
+def _reject_if_never_allowed(addr: ipaddress.IPv4Address | ipaddress.IPv6Address) -> None:
+    """Raise for addresses no allow-list entry may open: link-local (cloud
+    metadata services live at 169.254.169.254), unspecified and multicast,
+    also when wrapped in an IPv6 address.
+    """
+    embedded = _embedded_ipv4(addr)
+    candidates = [addr] if embedded is None else [addr, embedded]
+    for candidate in candidates:
+        if candidate.is_link_local or candidate.is_unspecified or candidate.is_multicast:
+            raise HTTPException(
+                status_code=400,
+                detail="Upstream URL must not target link-local, multicast or unspecified"
+                " addresses.",
+            )
+
+
+def _private_upstream_hint(url: str) -> str:
+    """How to allow a refused upstream. Studio reads the origin in brackets back out."""
+    origin = _origin(url)
+    named = f" its origin ({origin})" if origin else " its origin"
+    return (
+        " To use a model server on your own machine or network, the Server operator can add"
+        f"{named} to AI_ALLOWED_PRIVATE_UPSTREAMS."
+    )
 
 
 def _validate_upstream_url(url: str) -> str:
@@ -165,15 +201,20 @@ def _validate_upstream_url(url: str) -> str:
     """
     parsed = urlparse(url)
     hostname = parsed.hostname
-    if not hostname:
+    if not hostname or _origin(url) is None:
         raise HTTPException(status_code=400, detail="Invalid upstream URL")
 
     if _is_allowed_private_upstream(url):
-        # Operator opt-in: resolve once and pin, but skip the private-range check.
+        # Operator opt-in: resolve once and pin, skipping the private-range
+        # check but never reaching link-local, unspecified or multicast
+        # addresses (an allowed name may resolve to one).
         try:
-            return str(ipaddress.ip_address(hostname))
+            literal = ipaddress.ip_address(hostname)
         except ValueError:
-            pass
+            literal = None
+        if literal is not None:
+            _reject_if_never_allowed(literal)
+            return str(literal)
         port = parsed.port or (443 if parsed.scheme == "https" else 80)
         try:
             infos = socket.getaddrinfo(hostname, port, proto=socket.IPPROTO_TCP)
@@ -185,6 +226,8 @@ def _validate_upstream_url(url: str) -> str:
             raise HTTPException(
                 status_code=400, detail=f"Could not resolve upstream host: {hostname}"
             )
+        for info in infos:
+            _reject_if_never_allowed(ipaddress.ip_address(info[4][0]))
         # Prefer IPv4: "localhost" often resolves to ::1 first, while local
         # model servers such as Ollama listen on 127.0.0.1 by default.
         infos.sort(key=lambda info: 0 if info[0] == socket.AF_INET else 1)
@@ -200,7 +243,8 @@ def _validate_upstream_url(url: str) -> str:
     if hostname.lower() in _blocked_hostnames:
         raise HTTPException(
             status_code=400,
-            detail="Upstream URL must not target internal services." + _PRIVATE_UPSTREAM_HINT,
+            detail="Upstream URL must not target internal services."
+            + _private_upstream_hint(url),
         )
 
     # IP literal: validate directly.
@@ -209,7 +253,7 @@ def _validate_upstream_url(url: str) -> str:
     except ValueError:
         literal = None
     if literal is not None:
-        _reject_if_unsafe(literal)
+        _reject_if_unsafe(literal, url)
         return str(literal)
 
     # DNS name: resolve and validate EVERY answer. A single unsafe answer
@@ -226,7 +270,7 @@ def _validate_upstream_url(url: str) -> str:
     resolved: list[str] = []
     for info in infos:
         ip_str = str(info[4][0])
-        _reject_if_unsafe(ipaddress.ip_address(ip_str))
+        _reject_if_unsafe(ipaddress.ip_address(ip_str), url)
         resolved.append(ip_str)
 
     if not resolved:
@@ -290,6 +334,9 @@ async def list_models(req: ModelListRequest) -> ModelListResponse:
     try:
         models = await _fetch_models(req.provider, req.api_key, req.base_url)
         return ModelListResponse(models=models)
+    except HTTPException:
+        # A refused upstream (SSRF guard) keeps its own status and detail.
+        raise
     except httpx.HTTPStatusError as e:
         logger.warning(
             "model_list_failed provider=%s status=%d", req.provider, e.response.status_code
@@ -313,13 +360,16 @@ async def _fetch_models(
     """Fetch models from a provider API."""
     async with httpx.AsyncClient(timeout=15.0) as client:
         if provider == "openai" or provider == "openai-compatible":
-            base = base_url or "https://api.openai.com"
             sni: str | None = None
-            # openai-compatible base_url is caller-controlled: same SSRF guard
-            # and IP pinning as the streaming proxy.
-            if provider == "openai-compatible" and base_url:
+            if provider == "openai-compatible":
+                # Caller-controlled: same default, SSRF guard and IP pinning
+                # as the streaming proxy.
+                base = (base_url or settings.ollama_default_url).rstrip("/")
                 safe_ip = _validate_upstream_url(base)
                 base, sni = _pin_host(base, safe_ip)
+            else:
+                # OpenAI itself: a caller's base_url is never used.
+                base = "https://api.openai.com"
             url = f"{base}/v1/models"
             headers: dict[str, str] = {}
             if api_key:

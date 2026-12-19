@@ -12,8 +12,13 @@ use serde_json::{json, Map, Value};
 use tauri::AppHandle;
 use tauri_plugin_store::StoreExt;
 
+use crate::commands::local_models;
+
 const SETTINGS_STORE: &str = "application-settings.json";
 const SETTINGS_KEY: &str = "settings";
+/// Kept beside, not inside, the renderer's settings object: the renderer
+/// saves that object whole and would drop a key it does not know.
+const LOCAL_MODEL_SERVERS_KEY: &str = "localModelServers";
 
 /// Author values that mean "the user never chose one".
 const PLACEHOLDER_AUTHORS: [&str; 2] = ["User", "Sigilweaver Loom User"];
@@ -71,6 +76,29 @@ fn auto_start_from(settings: &Map<String, Value>) -> bool {
         .and_then(|backend| backend.get("autoStart"))
         .and_then(Value::as_bool)
         .unwrap_or(true)
+}
+
+/// Origins of the local model servers the user allowed the bundled Server's
+/// AI proxy to reach. Empty when none were allowed or the store is unreadable.
+pub fn local_model_servers(app: &AppHandle) -> Vec<String> {
+    match app.store(SETTINGS_STORE) {
+        Ok(store) => local_models::list_from(store.get(LOCAL_MODEL_SERVERS_KEY).as_ref()),
+        Err(e) => {
+            eprintln!("[Settings] Failed to open settings store: {}", e);
+            Vec::new()
+        }
+    }
+}
+
+/// Save the allowed local model servers (already normalized origins).
+pub fn save_local_model_servers(app: &AppHandle, origins: &[String]) -> Result<(), String> {
+    let store = app
+        .store(SETTINGS_STORE)
+        .map_err(|e| format!("Failed to open settings store: {}", e))?;
+    store.set(LOCAL_MODEL_SERVERS_KEY, json!(origins));
+    store
+        .save()
+        .map_err(|e| format!("Failed to save settings: {}", e))
 }
 
 /// Get application settings. Fields the user never set are absent; the

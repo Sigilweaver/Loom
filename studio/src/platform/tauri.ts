@@ -220,6 +220,25 @@ const tauriBackendOps: BackendOperations = {
       console.warn('[Platform/Tauri] retry_backend failed:', error);
     }
   },
+
+  async localModelServers() {
+    try {
+      return await tauriInvoke<string[]>('local_model_servers');
+    } catch (error) {
+      // An older shell without the command allows none.
+      console.warn('[Platform/Tauri] local_model_servers failed:', error);
+      return [];
+    }
+  },
+
+  async setLocalModelServers(origins) {
+    try {
+      return await tauriInvoke<BackendStatus>('set_local_model_servers', { origins });
+    } catch (error) {
+      // Tauri rejects with the command's error string.
+      throw new Error(typeof error === 'string' ? error : error instanceof Error ? error.message : String(error));
+    }
+  },
 };
 
 // =============================================================================

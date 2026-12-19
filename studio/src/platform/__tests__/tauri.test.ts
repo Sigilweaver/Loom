@@ -269,3 +269,35 @@ describe('hasBundledServer', () => {
     expect(hasBundledServer({ state: 'external' })).toBeNull();
   });
 });
+
+describe('tauri adapter: local model servers', () => {
+  it('reads and saves the allowed list with the argument name Rust expects', async () => {
+    const tauri = await loadAdapter();
+    invoke.mockResolvedValueOnce(['http://localhost:11434']);
+    expect(await tauri.backend.localModelServers()).toEqual(['http://localhost:11434']);
+    expect(invoke.mock.lastCall?.[0]).toBe('local_model_servers');
+
+    invoke.mockResolvedValueOnce({ state: 'ready', url: 'http://localhost:25811' });
+    expect(await tauri.backend.setLocalModelServers(['http://localhost:11434'])).toEqual({
+      state: 'ready',
+      url: 'http://localhost:25811',
+    });
+    expect(invoke).toHaveBeenLastCalledWith('set_local_model_servers', { origins: ['http://localhost:11434'] });
+  });
+
+  it("passes the shell's refusal on as an Error", async () => {
+    const tauri = await loadAdapter();
+    invoke.mockRejectedValueOnce('Not a model server address: http://localhost:11434/v1');
+    await expect(tauri.backend.setLocalModelServers(['http://localhost:11434/v1'])).rejects.toThrow(
+      'Not a model server address: http://localhost:11434/v1',
+    );
+  });
+
+  it('allows none on an older shell without the command', async () => {
+    const tauri = await loadAdapter();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    invoke.mockRejectedValueOnce(new Error('unknown command'));
+    expect(await tauri.backend.localModelServers()).toEqual([]);
+    warn.mockRestore();
+  });
+});

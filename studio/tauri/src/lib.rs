@@ -213,6 +213,8 @@ pub fn run() {
             // Bundled server status
             backend::backend_status,
             backend::retry_backend,
+            backend::local_model_servers,
+            backend::set_local_model_servers,
             // Ask before closing with unsaved changes
             close_guard::set_unsaved_changes,
         ])

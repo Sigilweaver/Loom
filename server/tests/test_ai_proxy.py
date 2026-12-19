@@ -8,6 +8,7 @@ Validates the reverse proxy behaviour including:
 - Hop-by-hop header stripping
 """
 
+import socket
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
@@ -535,3 +536,216 @@ class TestAllowedPrivateUpstreams:
                 json={},
             )
             assert resp.status_code == 400, upstream
+
+
+class TestPrivateUpstreamRefusalDetail:
+    """A refusal names the exact origin to allow, so Studio can show it."""
+
+    def test_refusal_names_the_refused_origin(self, client):
+        resp = client.post(
+            "/api/ai/proxy/openai-compatible/v1/chat/completions",
+            headers={"x-loom-upstream-base-url": "http://127.0.0.1:1234"},
+            json={},
+        )
+        assert resp.status_code == 400
+        assert "(http://127.0.0.1:1234) to AI_ALLOWED_PRIVATE_UPSTREAMS" in resp.json()["detail"]
+
+    def test_localhost_refusal_fills_in_the_default_port(self, client):
+        resp = client.post(
+            "/api/ai/proxy/openai-compatible/v1/chat/completions",
+            headers={"x-loom-upstream-base-url": "http://LOCALHOST"},
+            json={},
+        )
+        assert resp.status_code == 400
+        assert "(http://localhost:80) to AI_ALLOWED_PRIVATE_UPSTREAMS" in resp.json()["detail"]
+
+    def test_ipv6_refusal_brackets_the_host(self, client):
+        resp = client.post(
+            "/api/ai/proxy/openai-compatible/v1/chat/completions",
+            headers={"x-loom-upstream-base-url": "http://[::1]:11434"},
+            json={},
+        )
+        assert resp.status_code == 400
+        assert "(http://[::1]:11434) to AI_ALLOWED_PRIVATE_UPSTREAMS" in resp.json()["detail"]
+
+    def test_model_listing_keeps_the_refusal_status_and_detail(self, client):
+        resp = client.post(
+            "/api/ai/models",
+            json={"provider": "openai-compatible", "base_url": "http://127.0.0.1:11434"},
+        )
+        assert resp.status_code == 400
+        detail = resp.json()["detail"]
+        assert detail.startswith("Upstream URL must not target")
+        assert "(http://127.0.0.1:11434) to AI_ALLOWED_PRIVATE_UPSTREAMS" in detail
+
+    def test_model_listing_reaches_an_allowed_local_origin(self, client, monkeypatch):
+        from app.config import settings
+
+        monkeypatch.setattr(settings, "ai_allowed_private_upstreams", ["http://127.0.0.1:11434"])
+        upstream = MagicMock()
+        upstream.raise_for_status = MagicMock()
+        upstream.json = MagicMock(return_value={"data": [{"id": "llama3.2"}]})
+        with patch("app.api.routes.ai.httpx.AsyncClient") as mock_client_cls:
+            instance = MagicMock()
+            instance.__aenter__ = AsyncMock(return_value=instance)
+            instance.__aexit__ = AsyncMock(return_value=False)
+            instance.build_request = MagicMock(return_value=MagicMock(extensions={}))
+            instance.send = AsyncMock(return_value=upstream)
+            mock_client_cls.return_value = instance
+            resp = client.post(
+                "/api/ai/models",
+                json={"provider": "openai-compatible", "base_url": "http://127.0.0.1:11434"},
+            )
+        assert resp.status_code == 200
+        assert resp.json()["models"][0]["id"] == "llama3.2"
+        args, _ = instance.build_request.call_args
+        assert args == ("GET", "http://127.0.0.1:11434/v1/models")
+
+
+class TestModelListingUpstream:
+    """Model listing goes only where chat requests would go."""
+
+    def _mock_client(self, mock_client_cls):
+        upstream = MagicMock()
+        upstream.raise_for_status = MagicMock()
+        upstream.json = MagicMock(return_value={"data": []})
+        instance = MagicMock()
+        instance.__aenter__ = AsyncMock(return_value=instance)
+        instance.__aexit__ = AsyncMock(return_value=False)
+        instance.build_request = MagicMock(return_value=MagicMock(extensions={}))
+        instance.send = AsyncMock(return_value=upstream)
+        mock_client_cls.return_value = instance
+        return instance
+
+    @patch("app.api.routes.ai.httpx.AsyncClient")
+    def test_openai_ignores_a_caller_base_url(self, mock_client_cls, client):
+        instance = self._mock_client(mock_client_cls)
+        resp = client.post(
+            "/api/ai/models",
+            json={"provider": "openai", "api_key": "k", "base_url": "http://169.254.169.254"},
+        )
+        assert resp.status_code == 200
+        args, _ = instance.build_request.call_args
+        assert args == ("GET", "https://api.openai.com/v1/models")
+
+    def test_compatible_without_base_url_uses_the_default_and_its_guard(self, client):
+        resp = client.post("/api/ai/models", json={"provider": "openai-compatible"})
+        assert resp.status_code == 400
+        assert "(http://localhost:11434) to AI_ALLOWED_PRIVATE_UPSTREAMS" in resp.json()["detail"]
+
+
+class TestAllowedUpstreamsNeverReachLinkLocal:
+    """An allowed origin never opens link-local, unspecified or multicast addresses."""
+
+    @pytest.mark.parametrize(
+        "allowed",
+        [
+            "http://169.254.169.254",
+            "http://169.254.169.254:80",
+            "http://[::ffff:169.254.169.254]:80",
+            "http://[fe80::1]:11434",
+            "http://[::]:80",
+            "http://0.0.0.0:11434",
+            "http://224.0.0.1:11434",
+            "http://[ff02::1]:11434",
+        ],
+    )
+    def test_allowed_literal_is_still_refused(self, client, monkeypatch, allowed):
+        from app.config import settings
+
+        monkeypatch.setattr(settings, "ai_allowed_private_upstreams", [allowed])
+        resp = client.post(
+            "/api/ai/proxy/openai-compatible/v1/chat/completions",
+            headers={"x-loom-upstream-base-url": allowed},
+            json={},
+        )
+        assert resp.status_code == 400, allowed
+        assert "link-local" in resp.json()["detail"]
+
+    @pytest.mark.parametrize(
+        "resolved",
+        [
+            [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("169.254.169.254", 80))],
+            [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("0.0.0.0", 80))],
+            [(socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("fe80::1", 80, 0, 2))],
+            [(socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("::ffff:169.254.169.254", 80, 0, 0))],
+            # One bad answer among good ones refuses the whole request.
+            [
+                (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", 80)),
+                (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("169.254.169.254", 80)),
+            ],
+        ],
+    )
+    def test_allowed_name_resolving_to_link_local_is_refused(self, client, monkeypatch, resolved):
+        from app.config import settings
+
+        # Numeric and hex host names that the resolver reads as addresses.
+        for name in ("2851995305", "0xa9.0xfe.0xa9.0xfe", "evil.lan"):
+            monkeypatch.setattr(settings, "ai_allowed_private_upstreams", [f"http://{name}:80"])
+            with patch("app.api.routes.ai.socket.getaddrinfo", return_value=resolved):
+                resp = client.post(
+                    "/api/ai/proxy/openai-compatible/v1/chat/completions",
+                    headers={"x-loom-upstream-base-url": f"http://{name}:80"},
+                    json={},
+                )
+            assert resp.status_code == 400, (name, resolved)
+            assert "link-local" in resp.json()["detail"]
+
+    @patch("app.api.routes.ai.httpx.AsyncClient")
+    def test_allowed_private_address_is_still_reached(self, mock_client_cls, client, monkeypatch):
+        from app.config import settings
+
+        monkeypatch.setattr(settings, "ai_allowed_private_upstreams", ["http://192.168.1.20:1234"])
+        mock_instance = _capture_client(mock_client_cls)
+        resp = client.post(
+            "/api/ai/proxy/openai-compatible/v1/chat/completions",
+            headers={"x-loom-upstream-base-url": "http://192.168.1.20:1234"},
+            json={},
+        )
+        assert resp.status_code == 200
+        _, kwargs = mock_instance.build_request.call_args
+        assert str(kwargs["url"]) == "http://192.168.1.20:1234/v1/chat/completions"
+
+
+class TestMalformedOrigins:
+    """A bad port in a request or in the allow-list is a 400 or is skipped, never a 500."""
+
+    @pytest.mark.parametrize(
+        "upstream", ["http://127.0.0.1:99999", "http://127.0.0.1:abc", "http://127.0.0.1:0"]
+    )
+    def test_bad_port_in_the_request_is_refused(self, client, upstream):
+        resp = client.post(
+            "/api/ai/proxy/openai-compatible/v1/chat/completions",
+            headers={"x-loom-upstream-base-url": upstream},
+            json={},
+        )
+        assert resp.status_code == 400, upstream
+        assert resp.json()["detail"] == "Invalid upstream URL"
+
+    @patch("app.api.routes.ai.httpx.AsyncClient")
+    def test_bad_entry_in_the_allow_list_is_skipped(self, mock_client_cls, client, monkeypatch):
+        from app.config import settings
+
+        monkeypatch.setattr(
+            settings,
+            "ai_allowed_private_upstreams",
+            ["http://localhost:99999", "not a url", "http://127.0.0.1:11434"],
+        )
+        mock_instance = _capture_client(mock_client_cls)
+        resp = client.post(
+            "/api/ai/proxy/openai-compatible/v1/chat/completions",
+            headers={"x-loom-upstream-base-url": "http://127.0.0.1:11434"},
+            json={},
+        )
+        assert resp.status_code == 200
+        assert mock_instance.build_request.called
+
+    def test_origin_helper(self):
+        from app.api.routes.ai import _origin
+
+        assert _origin("HTTP://LocalHost") == "http://localhost:80"
+        assert _origin("https://[::1]/v1") == "https://[::1]:443"
+        assert _origin("http://127.0.0.1:1234/") == "http://127.0.0.1:1234"
+        assert _origin("http://localhost:99999") is None
+        assert _origin("http://localhost:0") is None
+        assert _origin("not a url") is None

@@ -127,6 +127,21 @@ export interface BackendOperations {
    * Server or the last start did not fail.
    */
   retry(): Promise<void>;
+  /**
+   * Origins (`scheme://host:port`) of the local model servers, such as Ollama
+   * or LM Studio, that the user let the bundled Server's AI proxy reach.
+   * Empty when the shell runs no Server or none were allowed.
+   */
+  localModelServers(): Promise<string[]>;
+  /**
+   * Save that list of origins. When it changed and the shell runs its Server,
+   * the shell restarts the Server so the list applies, and this resolves with
+   * the Server's status once the restart is over. Rejects with the shell's
+   * reason when an entry is not the plain origin of a local address (the
+   * rule of `hostKind` in `ai/localModels`), while the Server is starting or
+   * restarting, or when the shell cannot do this at all.
+   */
+  setLocalModelServers(origins: string[]): Promise<BackendStatus>;
 }
 
 // =============================================================================
