@@ -80,7 +80,7 @@ describe('UnpivotConfiguration', () => {
 
   it('asks for an input when nothing is connected, but still shows the output names', () => {
     renderPanel({}, []);
-    expect(screen.getByText("Connect a tool to this tool's input.")).toBeInTheDocument();
+    expect(screen.getByText("Connect a tool to this input.")).toBeInTheDocument();
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
     expect(screen.getByPlaceholderText('variable')).toBeInTheDocument();
     // No columns to pick yet, so no prompt to pick one

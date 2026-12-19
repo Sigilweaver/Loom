@@ -22,7 +22,7 @@ import {
   type BinMethod,
   type BinOutput,
 } from "@domain/workflow/services/bin";
-import { getUpstreamState, UpstreamStatus } from "../UpstreamStatus";
+import { getUpstreamState, savedSettings, UpstreamStatus } from "../UpstreamStatus";
 
 const METHOD_OPTIONS: { value: BinMethod; label: string; description: string }[] = [
   {
@@ -202,7 +202,13 @@ export function BinConfiguration({
           </p>
         </div>
 
-        <UpstreamStatus {...upstream} />
+        <UpstreamStatus
+          {...upstream}
+          saved={savedSettings(
+            { label: "Column to bin", values: [column] },
+            usesGroups && { label: "Group by", values: groupBy }
+          )}
+        />
 
         {upstreamReady && (
           <label className="block space-y-1 text-sm text-theme-text-primary">

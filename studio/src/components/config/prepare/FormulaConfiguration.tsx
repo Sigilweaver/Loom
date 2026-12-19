@@ -15,7 +15,9 @@ import ExpressionAssist from "@components/ai/ExpressionAssist";
 import FormulaAssist from "@components/ai/FormulaAssist";
 import type { BasicFormulaOperation } from '../../../ai/agent';
 import { ALL_OPERATIONS } from "./formulaOperations";
-import { getUpstreamState, UpstreamStatus } from "../UpstreamStatus";
+import { UpstreamStatus, type UpstreamState } from "../UpstreamStatus";
+
+const ERRORS_ONLY: readonly UpstreamState[] = ["error"];
 
 // ---------------------------------------------------------------------------
 // Config shape
@@ -160,8 +162,6 @@ export function FormulaConfiguration({
     columnCount: columns.length,
     onRetry: refreshMetadata,
   };
-  // Formulas need no input columns, so only a problem upstream is worth showing.
-  const upstreamFailed = getUpstreamState(upstream) === "error";
 
   // Polars functions for autocomplete
   const { functions, fetchFunctions } = usePolarsFunctions();
@@ -389,7 +389,8 @@ export function FormulaConfiguration({
           </div>
         </div>
 
-        {upstreamFailed && <UpstreamStatus {...upstream} />}
+        {/* Formulas need no input columns, so only a problem upstream is worth showing. */}
+        <UpstreamStatus {...upstream} show={ERRORS_ONLY} />
 
         {/* AI Formula Assist */}
         <FormulaAssist

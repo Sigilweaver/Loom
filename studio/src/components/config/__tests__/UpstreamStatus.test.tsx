@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Tool } from "@domain/workflow/entities/workflow";
 import { useWorkflowStore } from "@state/workflowStore";
@@ -9,6 +9,7 @@ import {
   upstreamToolLabel,
   UpstreamErrors,
   UpstreamStatus,
+  savedSettings,
   type UpstreamStatusProps,
 } from "../UpstreamStatus";
 
@@ -52,11 +53,32 @@ describe("getUpstreamState", () => {
 });
 
 describe("upstreamToolLabel", () => {
-  it("uses the tool's name, numbered when there are several of its kind", () => {
+  it("uses the tool's name, numbered when there are several of its kind and nothing else tells them apart", () => {
     expect(upstreamToolLabel(TOOLS, "f1")).toBe("Filter");
     expect(upstreamToolLabel(TOOLS, "in1")).toBe("Read 1");
     expect(upstreamToolLabel(TOOLS, "in2")).toBe("Read 2");
     expect(upstreamToolLabel(TOOLS, "gone")).toBeNull();
+  });
+
+  it("prefers the note shown under the tool on the canvas", () => {
+    const tools: Tool[] = [
+      { ...tool("a", "Input"), config: { filePath: "/data/orders.csv" } },
+      { ...tool("b", "Input"), config: { filePath: "/data/customers.csv" } },
+      { ...tool("c", "Input"), comment: "Last year's   returns" },
+    ];
+    expect(upstreamToolLabel(tools, "a")).toBe("Read (orders.csv)");
+    expect(upstreamToolLabel(tools, "c")).toBe("Read (Last year's returns)");
+  });
+
+  it("falls back to a number when the notes are blank or the same", () => {
+    const tools: Tool[] = [
+      { ...tool("a", "Input"), config: { filePath: "/x/orders.csv" } },
+      { ...tool("b", "Input"), config: { filePath: "/y/orders.csv" } },
+      { ...tool("c", "Input"), comment: "" },
+    ];
+    expect(upstreamToolLabel(tools, "a")).toBe("Read 1");
+    expect(upstreamToolLabel(tools, "b")).toBe("Read 2");
+    expect(upstreamToolLabel(tools, "c")).toBe("Read 3");
   });
 });
 
@@ -73,13 +95,13 @@ describe("UpstreamStatus", () => {
 
   it("asks for a connection when nothing is connected", () => {
     renderStatus({ hasInput: false, columnCount: 0 });
-    expect(screen.getByText("Connect a tool to this tool's input.")).toBeInTheDocument();
+    expect(screen.getByText("Connect a tool to this input.")).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("names the input on tools with several", () => {
     renderStatus({ hasInput: false, columnCount: 0, inputName: "Left (L) input" });
-    expect(screen.getByText("Connect a tool to this tool's Left (L) input.")).toBeInTheDocument();
+    expect(screen.getByText("Connect a tool to this Left (L) input.")).toBeInTheDocument();
   });
 
   it("shows loading while columns are fetched", () => {
@@ -96,7 +118,9 @@ describe("UpstreamStatus", () => {
     const alert = screen.getByRole("alert");
     expect(alert).toHaveTextContent("Read 2 has a problem, so this tool can't list the columns of its input.");
     expect(alert).toHaveTextContent("File not found: /data/missing.csv");
-    expect(alert).toHaveTextContent("Fix Read 2's settings, then retry.");
+    expect(alert).toHaveTextContent("Fix the settings of Read 2, then retry.");
+    // The alert is the message only; the buttons sit outside it.
+    expect(within(alert).queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("selects the blamed tool on the canvas", async () => {
@@ -137,6 +161,74 @@ describe("UpstreamStatus", () => {
     );
     expect(screen.getByRole("alert")).toHaveTextContent("The input could not be read");
     expect(screen.queryByRole("button", { name: /^Select/ })).not.toBeInTheDocument();
+  });
+
+  it("keeps the message and its focused Retry button up while retrying", async () => {
+    const user = userEvent.setup();
+    const props = { toolId: "s1", hasInput: true, columnCount: 0, errorToolId: "f1" } as const;
+    const onRetry = vi.fn();
+    const { rerender } = render(<UpstreamStatus {...props} loading={false} error="boom" onRetry={onRetry} />);
+
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    const retry = screen.getByRole("button", { name: "Retry" });
+    expect(retry).toHaveFocus();
+
+    // The fetch clears the error while it runs.
+    rerender(<UpstreamStatus {...props} loading error={null} onRetry={onRetry} />);
+    expect(screen.queryByText("Loading columns...")).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("boom");
+    expect(screen.getByRole("button", { name: "Retry" })).toBe(retry);
+    expect(retry).toHaveFocus();
+    expect(retry).toHaveAttribute("aria-disabled", "true");
+    await user.click(retry);
+    expect(onRetry).toHaveBeenCalledTimes(1);
+
+    rerender(<UpstreamStatus {...props} loading={false} error="still broken" onRetry={onRetry} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("still broken");
+    expect(retry).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("shows a spinner on a first load, with no earlier problem to keep", () => {
+    renderStatus({ loading: true, columnCount: 0 });
+    expect(screen.getByRole("status")).toHaveTextContent("Loading columns...");
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("names the input in button labels on tools with several", () => {
+    renderStatus({ columnCount: 0, error: "boom", errorToolId: "f1", inputName: "Right (R) input" });
+    expect(screen.getByRole("button", { name: "Retry the Right (R) input" })).toHaveTextContent("Retry");
+    expect(screen.getByRole("button", { name: "Select Filter for the Right (R) input" })).toHaveTextContent(
+      "Select Filter"
+    );
+  });
+
+  it("lists saved settings read-only below the message", () => {
+    renderStatus({
+      columnCount: 0,
+      error: "boom",
+      saved: savedSettings(
+        { label: "Group by", values: ["region", "day"] },
+        { label: "Order by", values: [] },
+        { label: "Columns", values: ["a", "b", "c", "d", "e", "f", "g", "h"] },
+        false
+      ),
+    });
+    const saved = screen.getByText("Saved settings").parentElement!;
+    expect(saved).toHaveTextContent("Group by:region, day");
+    expect(saved).toHaveTextContent("Columns:a, b, c, d, e, f, and 2 more");
+    expect(saved).not.toHaveTextContent("Order by");
+    expect(within(saved).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(saved).queryByRole("checkbox")).not.toBeInTheDocument();
+  });
+
+  it("shows only the states it is asked to", () => {
+    const { container, rerender } = render(
+      <UpstreamStatus toolId="s1" hasInput={false} loading={false} error={null} columnCount={0} show={["error"]} />
+    );
+    expect(container).toBeEmptyDOMElement();
+    rerender(<UpstreamStatus toolId="s1" hasInput loading={false} error="boom" columnCount={0} show={["error"]} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("boom");
   });
 
   it("says when the input really has no columns, with a Refresh button", async () => {

@@ -1,9 +1,11 @@
 import { describe, it, expect, vi, beforeEach, onTestFinished } from 'vitest';
+import { useCallback, useState } from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { JoinConfiguration } from '../JoinConfiguration';
 import { Tool, Wire, WorkflowMeta, ToolConfig } from '@domain/workflow/entities/workflow';
 import * as hooks from '@api/hooks';
 import { useWorkflowStore } from '@state/workflowStore';
+import { JoinSockets } from '@domain/workflow/constants/socketIds';
 
 // Mock the hooks
 vi.mock('@api/hooks', () => ({
@@ -60,38 +62,48 @@ describe('JoinConfiguration', () => {
   it('shows an upstream error for the input that could not be read', () => {
     const input: Tool = { id: 'input1', type: 'Input', x: 0, y: 0, config: {}, sockets: [] };
     useWorkflowStore.setState({ tools: [input], wires: [], selectedTool: null });
-    // useMetadata is called once per input on each render: left, then right.
-    const left = {
-      metadata: null,
-      columns: [],
-      fetchMetadata: vi.fn(),
-      loading: false,
-      error: 'File not found: /data/orders.csv',
-      errorToolId: 'input1',
+    // Each useMetadata instance answers for the socket its panel asked about.
+    const bySocket: Record<string, Partial<ReturnType<typeof hooks.useMetadata>>> = {
+      [JoinSockets.INPUT_LEFT]: {
+        columns: [],
+        error: 'File not found: /data/orders.csv',
+        errorToolId: 'input1',
+      },
+      [JoinSockets.INPUT_RIGHT]: {
+        columns: [{ name: 'id', dtype: 'Int64', nullable: true }],
+        error: null,
+        errorToolId: null,
+      },
     };
-    const right = {
-      metadata: null,
-      columns: [{ name: 'id', dtype: 'Int64', nullable: true }],
-      fetchMetadata: vi.fn(),
-      loading: false,
-      error: null,
-      errorToolId: null,
-    };
-    let calls = 0;
     const original = vi.mocked(hooks.useMetadata).getMockImplementation()!;
-    vi.mocked(hooks.useMetadata).mockImplementation(() => (calls++ % 2 === 0 ? left : right));
+    vi.mocked(hooks.useMetadata).mockImplementation(() => {
+      const [socket, setSocket] = useState<string | null>(null);
+      const fetchMetadata = useCallback(async (_tool: string, _workflow: unknown, socketId: string) => {
+        setSocket(socketId);
+      }, []);
+      return {
+        metadata: null,
+        columns: [],
+        loading: false,
+        error: null,
+        errorToolId: null,
+        ...(socket ? bySocket[socket] : {}),
+        fetchMetadata,
+      } as ReturnType<typeof hooks.useMetadata>;
+    });
     onTestFinished(() => {
       vi.mocked(hooks.useMetadata).mockImplementation(original);
     });
     const wires: Wire[] = [
-      { from: { tool: 'input1', socket: 'output' }, to: { tool: 'join1', socket: 'input-left' } },
-      { from: { tool: 'input2', socket: 'output' }, to: { tool: 'join1', socket: 'input-right' } },
+      { from: { tool: 'input1', socket: 'output' }, to: { tool: 'join1', socket: JoinSockets.INPUT_LEFT } },
+      { from: { tool: 'input2', socket: 'output' }, to: { tool: 'join1', socket: JoinSockets.INPUT_RIGHT } },
     ];
     render(<JoinConfiguration {...defaultProps} wires={wires} />);
     const alert = screen.getByRole('alert');
     expect(alert).toHaveTextContent('Read has a problem, so this tool can\'t list the columns of its Left (L) input.');
     expect(alert).toHaveTextContent('File not found: /data/orders.csv');
-    expect(screen.getByRole('button', { name: 'Select Read' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Select Read for the Left (L) input' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry the Left (L) input' })).toBeInTheDocument();
   });
 
   it('shows connection warning when no inputs connected', () => {

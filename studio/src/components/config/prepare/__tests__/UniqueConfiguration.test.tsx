@@ -131,6 +131,6 @@ describe("UniqueConfiguration", () => {
 
     fetchMetadata.mockClear();
     await user.click(screen.getByRole("button", { name: "Retry" }));
-    expect(fetchMetadata).toHaveBeenCalledWith("u1", expect.any(Object), UniqueSockets.INPUT);
+    expect(fetchMetadata).toHaveBeenCalledWith("u1", expect.any(Object), UniqueSockets.INPUT, { force: true });
   });
 });

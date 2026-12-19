@@ -11,7 +11,7 @@ import { ColumnSchema } from "@api/backend";
 import { ConfigSelect } from "@components/primitives/ConfigSelect";
 import { AlertTriangle } from "lucide-react";
 import { UniqueSockets } from "@domain/workflow/constants/socketIds";
-import { getUpstreamState, UpstreamStatus } from "../UpstreamStatus";
+import { getUpstreamState, savedSettings, UpstreamStatus } from "../UpstreamStatus";
 
 /**
  * Unique modes and their descriptions
@@ -223,7 +223,12 @@ export function UniqueConfiguration({
             Select columns to check for duplicates. If none selected, all columns are used.
           </p>
 
-          <UpstreamStatus {...upstream} />
+          <UpstreamStatus
+            {...upstream}
+            saved={savedSettings(
+              { label: "Columns", values: selectedColumns }
+            )}
+          />
 
           {upstreamReady && (
             <div className="border rounded border-theme-border-secondary bg-theme-surface-elevated">

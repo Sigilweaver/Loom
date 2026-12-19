@@ -26,7 +26,9 @@ import {
   type FilterItem,
   type Combinator,
 } from "./FilterExpressionBuilder";
-import { getUpstreamState, UpstreamStatus } from "../UpstreamStatus";
+import { UpstreamStatus, type UpstreamState } from "../UpstreamStatus";
+
+const BUILDER_EXPLAINS_REST: readonly UpstreamState[] = ["error", "empty"];
 
 // Default values for Filter tool (must match TOOL_DEFINITIONS)
 const FILTER_DEFAULTS = {
@@ -156,7 +158,6 @@ export function FilterConfiguration({
     columnCount: columns.length,
     onRetry: refreshMetadata,
   };
-  const upstreamState = getUpstreamState(upstream);
 
   // Polars functions for autocomplete
   const { functions, fetchFunctions } = usePolarsFunctions();
@@ -313,9 +314,7 @@ export function FilterConfiguration({
           </div>
 
           {/* The condition builder explains a missing input or loading itself. */}
-          {(upstreamState === "error" ||
-            upstreamState === "empty" ||
-            (isAdvanced && upstreamState !== "ready")) && <UpstreamStatus {...upstream} />}
+          <UpstreamStatus {...upstream} show={isAdvanced ? undefined : BUILDER_EXPLAINS_REST} />
 
           {/* Basic Mode: Condition Group Builder + Expression Preview */}
           {!isAdvanced && (

@@ -11,7 +11,7 @@ import { useToolConfiguration } from "@hooks/useToolConfiguration";
 import { ColumnSchema } from "@api/backend";
 import { Button, IconButton } from "@components/ui/Button";
 import { CommonSockets } from "@domain/workflow/constants/socketIds";
-import { getUpstreamState, UpstreamStatus } from "../UpstreamStatus";
+import { getUpstreamState, savedSettings, UpstreamStatus } from "../UpstreamStatus";
 
 export type WindowFunction =
   | "running_sum"
@@ -304,7 +304,18 @@ export function WindowConfiguration({
           </p>
         </div>
 
-        <UpstreamStatus {...upstream} />
+        <UpstreamStatus
+          {...upstream}
+          saved={savedSettings(
+            { label: "Group by", values: groupBy },
+            {
+              label: "Order by",
+              values: orderBy
+                .filter((o) => o.column)
+                .map((o) => `${o.column} (${o.descending ? "descending" : "ascending"})`),
+            }
+          )}
+        />
 
         {upstreamReady && (
           <>

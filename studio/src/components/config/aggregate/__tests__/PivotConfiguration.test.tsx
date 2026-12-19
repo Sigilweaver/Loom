@@ -109,7 +109,7 @@ describe('PivotConfiguration', () => {
   it('asks for an input when nothing is connected', () => {
     renderPanel({}, { wires: [] });
     expect(screen.getByText('Pivot Tool')).toBeInTheDocument();
-    expect(screen.getByText("Connect a tool to this tool's input.")).toBeInTheDocument();
+    expect(screen.getByText("Connect a tool to this input.")).toBeInTheDocument();
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     expect(profileColumns).not.toHaveBeenCalled();
   });

@@ -8,7 +8,7 @@ import {
 import { useToolConfiguration } from "@hooks/useToolConfiguration";
 import { ColumnSchema } from "@api/backend";
 import { CommonSockets } from "@domain/workflow/constants/socketIds";
-import { getUpstreamState, UpstreamStatus } from "../UpstreamStatus";
+import { getUpstreamState, savedSettings, UpstreamStatus } from "../UpstreamStatus";
 
 interface UnpivotConfigurationProps {
   config: ToolConfig;
@@ -215,7 +215,13 @@ export function UnpivotConfiguration({
             Mark columns to <span className="text-theme-status-info-text">Unpivot</span> (become rows) or <span className="text-theme-status-warning-text">Keep</span> (as identifiers).
           </p>
 
-          <UpstreamStatus {...upstream} />
+          <UpstreamStatus
+            {...upstream}
+            saved={savedSettings(
+              { label: "Unpivot", values: selectedOn },
+              { label: "Keep", values: selectedIndex }
+            )}
+          />
 
           {upstreamReady && (
             <div className="border rounded border-theme-border-secondary bg-theme-surface-elevated">

@@ -85,7 +85,7 @@ describe('SortConfiguration', () => {
 
   it('asks for an input when nothing is connected', () => {
     renderPanel({}, []);
-    expect(screen.getByText("Connect a tool to this tool's input.")).toBeInTheDocument();
+    expect(screen.getByText("Connect a tool to this input.")).toBeInTheDocument();
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
   });
 
@@ -107,6 +107,51 @@ describe('SortConfiguration', () => {
     expect(screen.getByRole('button', { name: 'Select Filter' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
+  it('keeps saved sorts through an upstream error and shows them again when columns arrive', () => {
+    useWorkflowStore.setState({
+      tools: [{ id: 'in1', type: 'Input', x: 0, y: 0, config: {}, sockets: [] }],
+      wires: WIRED,
+      selectedTool: null,
+    });
+    vi.mocked(hooks.useMetadata).mockReturnValue({
+      metadata: null,
+      columns: [],
+      loading: false,
+      error: 'File not found: /data/sales.csv',
+      errorToolId: 'in1',
+      fetchMetadata: vi.fn(),
+    } as unknown as ReturnType<typeof hooks.useMetadata>);
+    const config = {
+      ...TOOL_DEFAULT_CONFIGS.Sort,
+      sortColumns: [
+        { column: 'sales', direction: 'desc', nullsFirst: false },
+        { column: 'day', direction: 'asc', nullsFirst: true },
+      ],
+    } as ToolConfig;
+    const onChange = vi.fn();
+    const props = { config, onChange, toolId: 'srt', tools: [] as Tool[], wires: WIRED, workflowMeta: meta };
+    const { rerender } = render(<SortConfiguration {...props} />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('File not found: /data/sales.csv');
+    expect(screen.getByText('Saved settings').parentElement).toHaveTextContent(
+      'Sort by:sales (descending), day (ascending, nulls first)'
+    );
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+
+    mockColumns();
+    rerender(<SortConfiguration {...props} />);
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(rows().map(rowSummary)).toEqual([
+      ['1', 'sales'],
+      ['2', 'day'],
+      ['', 'region'],
+    ]);
+    expect(sortSelect('sales')).toHaveValue('desc');
+    expect(sortSelect('day')).toHaveValue('asc-nulls-first');
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it('says so when the input has no columns', () => {

@@ -27,14 +27,18 @@ Changes apply immediately and there is no Save button in the pane. The tab shows
 | Basic / Custom switch        | Filter and Calculate                        |
 | Expression editor            | Custom mode. It offers autocomplete for column names and Polars methods. |
 
-Column pickers fill in from the tool's input, so connect the input wire first. When the pickers have no columns to show, the pane says why:
+Column pickers fill in from the tool's input, so connect the input wire first. When the pickers have no columns to show, the pane says why with one of these messages:
 
-- **Connect a tool to this tool's input.** Nothing is wired into the input yet.
+- **Connect a tool to this input.** Nothing is wired into the input yet.
 - **Loading columns...** Loom is reading the input's columns. Large or slow sources take longer.
-- **A tool has a problem.** A tool before this one could not run, for example a Read tool whose file path does not exist. The message names that tool and shows the Server's error. Click **Select** (for example **Select Read**) to jump to that tool on the canvas and fix its settings, then come back and click **Retry**.
+- **A tool has a problem.** A tool before this one could not run, for example a Read tool whose file path does not exist. The message names that tool and shows the Server's error. When there are several tools of the same kind, the name includes the note shown under the tool on the canvas, for example **Read (orders.csv)**. Click **Select** (for example **Select Read**) to jump to that tool on the canvas and fix its settings, then come back and click **Retry** if the message is still there.
 - **The input has no columns.** The input works but produced no columns. Check the tool connected to it, then click **Refresh**.
 
-Tools with two inputs, such as Join and Find Replace, show the same problem message for each input that cannot be read.
+**Retry** and **Refresh** ask the Server again instead of reusing the last answer. Not every panel shows all four messages. For example, Calculate shows only the problem message, because its formulas need no input columns.
+
+While a panel cannot show its column pickers, it lists the columns you already chose under **Saved settings**. Your choices are kept, and the pickers come back with them when the columns load.
+
+Tools with two inputs, such as Join and Find Replace, show the problem message for each input that cannot be read.
 
 ## Workflow tab
 

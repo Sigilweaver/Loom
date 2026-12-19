@@ -336,6 +336,28 @@ describe("useToolConfiguration", () => {
     // fetchMetadata should not be called when no connection
     expect(mockFetchMetadata).not.toHaveBeenCalled();
   });
+
+  test("uses the cache when a wire changes, but refresh skips it", () => {
+    const { result } = renderHook(() =>
+      useToolConfiguration({
+        toolId: "filter-1",
+        socketId: "input",
+        tools: [inputTool, filterTool],
+        wires: [connectedWire],
+        workflowMeta: baseMeta,
+        config: baseConfig,
+        onChange: vi.fn(),
+      })
+    );
+
+    expect(mockFetchMetadata).toHaveBeenCalledTimes(1);
+    expect(mockFetchMetadata.mock.calls[0]).toHaveLength(3);
+
+    act(() => result.current.refreshMetadata());
+
+    expect(mockFetchMetadata).toHaveBeenCalledTimes(2);
+    expect(mockFetchMetadata).toHaveBeenLastCalledWith("filter-1", {}, "input", { force: true });
+  });
 });
 
 describe("useMultiSocketConfiguration", () => {
@@ -433,6 +455,33 @@ describe("useMultiSocketConfiguration", () => {
     expect(result.current.left?.hasInput).toBe(true);
     expect(result.current.right?.hasInput).toBe(false);
     expect(result.current.right?.connectionKey).toBe("");
+  });
+
+  test("refreshing a socket skips the cache", () => {
+    const wires: Wire[] = [
+      { from: { tool: "left-input", socket: "output" }, to: { tool: "join-1", socket: "input-left" } },
+      { from: { tool: "right-input", socket: "output" }, to: { tool: "join-1", socket: "input-right" } },
+    ];
+    const { result } = renderHook(() =>
+      useMultiSocketConfiguration({
+        toolId: "join-1",
+        sockets: [
+          { id: "input-left", name: "left" },
+          { id: "input-right", name: "right" },
+        ],
+        tools: [leftInputTool, rightInputTool, joinTool],
+        wires,
+        workflowMeta: baseMeta,
+      })
+    );
+    mockFetchMetadata.mockClear();
+
+    act(() => result.current.right!.refreshMetadata());
+    expect(mockFetchMetadata).toHaveBeenCalledTimes(1);
+    expect(mockFetchMetadata).toHaveBeenLastCalledWith("join-1", {}, "input-right", { force: true });
+
+    act(() => result.current.left!.refreshMetadata());
+    expect(mockFetchMetadata).toHaveBeenLastCalledWith("join-1", {}, "input-left", { force: true });
   });
 
   test("provides separate columns for each socket", () => {

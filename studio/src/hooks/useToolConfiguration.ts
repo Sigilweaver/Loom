@@ -81,7 +81,7 @@ export interface UseToolConfigurationResult {
    * @param emitKeys - Optional array of keys to mark for emission
    */
   updateFields: (updates: Partial<ToolConfig>, emitKeys?: string[]) => void;
-  /** Refresh metadata (force re-fetch) */
+  /** Fetch the columns again, skipping the cache */
   refreshMetadata: () => void;
 }
 
@@ -157,7 +157,8 @@ export function useToolConfiguration({
       upstreamWires,
       workflowMeta
     );
-    fetchMetadata(toolId, JSON.parse(workflow), socketId);
+    // A refresh asks the Server again: a cached answer may be out of date.
+    fetchMetadata(toolId, JSON.parse(workflow), socketId, { force: true });
   }, [toolId, socketId, hasInput, tools, wires, workflowMeta, fetchMetadata]);
 
   // Update single field with emission tracking
@@ -268,7 +269,7 @@ export interface SocketMetadata {
   hasInput: boolean;
   /** Connection info string */
   connectionKey: string;
-  /** Refresh metadata for this socket */
+  /** Fetch this socket's columns again, skipping the cache */
   refreshMetadata: () => void;
 }
 
@@ -395,7 +396,7 @@ export function useMultiSocketConfiguration({
       upstreamWires,
       workflowMeta
     );
-    meta0.fetchMetadata(toolId, JSON.parse(workflow), socket.id);
+    meta0.fetchMetadata(toolId, JSON.parse(workflow), socket.id, { force: true });
   }, [sockets, connectionKeys, tools, wires, toolId, workflowMeta, meta0]);
 
   const refreshSocket1 = useCallback(() => {
@@ -409,7 +410,7 @@ export function useMultiSocketConfiguration({
       upstreamWires,
       workflowMeta
     );
-    meta1.fetchMetadata(toolId, JSON.parse(workflow), socket.id);
+    meta1.fetchMetadata(toolId, JSON.parse(workflow), socket.id, { force: true });
   }, [sockets, connectionKeys, tools, wires, toolId, workflowMeta, meta1]);
 
   // Build result object

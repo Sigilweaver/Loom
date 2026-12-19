@@ -13,7 +13,7 @@ import { CommonSockets } from "@domain/workflow/constants/socketIds";
 import { AlertTriangle, Info } from "lucide-react";
 import { isNumericPolarsType } from "@data/polarsTypes";
 import { WorkflowSerializer } from "@domain/workflow/services/WorkflowSerializer";
-import { getUpstreamState, UpstreamStatus } from "../UpstreamStatus";
+import { getUpstreamState, savedSettings, UpstreamStatus } from "../UpstreamStatus";
 
 /** Threshold for warning about too many unique values for pivot */
 const PIVOT_UNIQUE_WARNING = 100;
@@ -314,7 +314,14 @@ export function PivotConfiguration({
           </div>
         </div>
 
-        <UpstreamStatus {...upstream} />
+        <UpstreamStatus
+          {...upstream}
+          saved={savedSettings(
+            { label: "Group by", values: selectedIndex },
+            { label: "Pivot column", values: [selectedOn] },
+            { label: "Values column", values: [selectedValues] }
+          )}
+        />
 
         {upstreamReady && (
           <>

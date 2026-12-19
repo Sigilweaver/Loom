@@ -9,7 +9,7 @@ import { useToolConfiguration } from "@hooks/useToolConfiguration";
 import { ColumnSchema } from "@api/backend";
 import { CommonSockets } from "@domain/workflow/constants/socketIds";
 import { ConfigColumnSelector, ColumnSelectorItemHandlers } from "@components/primitives";
-import { getUpstreamState, UpstreamStatus } from "../UpstreamStatus";
+import { getUpstreamState, savedSettings, UpstreamStatus } from "../UpstreamStatus";
 
 /**
  * Sort options for dropdown
@@ -336,7 +336,18 @@ export function SortConfiguration({
     return (
       <div className="flex flex-col h-full">
         <div className="flex-1 p-4">
-          <UpstreamStatus {...upstream} />
+          <UpstreamStatus
+            {...upstream}
+            saved={savedSettings({
+              label: "Sort by",
+              values: parseSortColumns(config).map((c) => {
+                // "Ascending (nulls first)" reads as "sales (ascending, nulls first)".
+                const option = SORT_OPTIONS.find((o) => o.value === toSortOption(c));
+                const how = (option?.label ?? c.direction).toLowerCase().replace(" (", ", ").replace(")", "");
+                return `${c.column} (${how})`;
+              }),
+            })}
+          />
         </div>
       </div>
     );

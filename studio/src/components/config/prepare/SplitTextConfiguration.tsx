@@ -16,7 +16,7 @@ import { ConfigNumber } from "@components/primitives/ConfigNumber";
 import { ConfigBoolean } from "@components/primitives/ConfigBoolean";
 import { Button } from "@components/ui/Button";
 import { CommonSockets } from "@domain/workflow/constants/socketIds";
-import { getUpstreamState, UpstreamStatus } from "../UpstreamStatus";
+import { getUpstreamState, savedSettings, UpstreamStatus } from "../UpstreamStatus";
 
 type SplitMode = "columns" | "rows";
 
@@ -179,7 +179,12 @@ export function SplitTextConfiguration({
         </div>
 
         {/* Column */}
-        <UpstreamStatus {...upstream} />
+        <UpstreamStatus
+          {...upstream}
+          saved={savedSettings(
+            { label: "Column to split", values: [column] }
+          )}
+        />
 
         {upstreamReady && (
           <ConfigSelect

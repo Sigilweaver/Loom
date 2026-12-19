@@ -12,7 +12,7 @@ import { ColumnSchema } from "@api/backend";
 import { ConfigSelect } from "@components/primitives/ConfigSelect";
 import { ConfigBoolean } from "@components/primitives/ConfigBoolean";
 import { CommonSockets } from "@domain/workflow/constants/socketIds";
-import { getUpstreamState, UpstreamStatus } from "../UpstreamStatus";
+import { getUpstreamState, savedSettings, UpstreamStatus } from "../UpstreamStatus";
 
 export type CleanseTrim = "none" | "both" | "start" | "end";
 export type CleanseCase = "none" | "upper" | "lower" | "title";
@@ -217,7 +217,12 @@ export function CleanseConfiguration({
             defaultValue={false}
           />
 
-          <UpstreamStatus {...upstream} />
+          <UpstreamStatus
+            {...upstream}
+            saved={savedSettings(
+              !allText && { label: "Columns", values: selected }
+            )}
+          />
 
           {upstreamReady && (
             <fieldset

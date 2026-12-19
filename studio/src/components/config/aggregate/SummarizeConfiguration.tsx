@@ -568,7 +568,9 @@ export function SummarizeConfiguration({
     [columnActions, updateAction]
   );
 
-  if (upstreamState === "no-input" || upstreamState === "loading") {
+  // While loading, the full layout stays up so a Retry keeps its place and
+  // the saved actions stay visible.
+  if (upstreamState === "no-input") {
     return (
       <div className="flex flex-col h-full">
         <div className="flex-1 p-4">

@@ -79,7 +79,7 @@ describe('CleanseConfiguration', () => {
   it('asks for an input when nothing is connected', () => {
     mockInput([], false);
     renderPanel();
-    expect(screen.getByText("Connect a tool to this tool's input.")).toBeInTheDocument();
+    expect(screen.getByText("Connect a tool to this input.")).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Columns' })).not.toBeInTheDocument();
   });
 

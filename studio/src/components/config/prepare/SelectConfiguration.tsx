@@ -13,7 +13,7 @@ import { ChevronUp, ChevronDown } from "lucide-react";
 import { POLARS_TYPES_MAP, CASTABLE_TYPES_BY_UI_GROUP } from "@data/polarsTypes";
 import { CommonSockets } from "@domain/workflow/constants/socketIds";
 import { ConfigColumnSelector, ColumnSelectorItemHandlers, ReorderButtonsProps } from "@components/primitives";
-import { getUpstreamState, UpstreamStatus } from "../UpstreamStatus";
+import { getUpstreamState, savedSettings, UpstreamStatus } from "../UpstreamStatus";
 
 // Re-export for local use with original name for minimal code changes
 const TYPE_INFO_MAP = POLARS_TYPES_MAP;
@@ -550,7 +550,25 @@ export function SelectConfiguration({
     return (
       <div className="flex flex-col h-full">
         <div className="flex-1 p-4">
-          <UpstreamStatus {...upstream} />
+          <UpstreamStatus
+            {...upstream}
+            saved={savedSettings(
+              {
+                label: "Excluded",
+                values: columnConfigs.filter((c) => !c.selected).map((c) => c.name),
+              },
+              {
+                label: "Renamed",
+                values: columnConfigs.filter((c) => c.rename).map((c) => `${c.name} → ${c.rename}`),
+              },
+              {
+                label: "Type changes",
+                values: columnConfigs
+                  .filter((c) => c.targetType)
+                  .map((c) => `${c.name} → ${c.targetType}`),
+              }
+            )}
+          />
         </div>
       </div>
     );

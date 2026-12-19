@@ -23,7 +23,7 @@ import {
   jsonFieldProblems,
   parseJsonFields,
 } from "@domain/workflow/services/jsonParse";
-import { getUpstreamState, UpstreamStatus } from "../UpstreamStatus";
+import { getUpstreamState, savedSettings, UpstreamStatus } from "../UpstreamStatus";
 
 const TYPE_OPTIONS: { value: JsonFieldType; label: string }[] = [
   { value: "string", label: "Text" },
@@ -160,7 +160,12 @@ export function JSONParseConfiguration({
         </div>
 
         {/* Column */}
-        <UpstreamStatus {...upstream} />
+        <UpstreamStatus
+          {...upstream}
+          saved={savedSettings(
+            { label: "JSON column", values: [column] }
+          )}
+        />
 
         {upstreamReady && (
           <ConfigSelect

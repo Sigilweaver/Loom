@@ -2,7 +2,7 @@
  * React hooks for backend API calls
  */
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import {
   // Non-execution functions (don't need Hub routing)
   getPolarsFunctions,
@@ -313,14 +313,24 @@ export function useCodePreview(): UseCodePreviewResult {
   return { code, loading, error, generateCode };
 }
 
+export interface FetchMetadataOptions {
+  /** Skip the cache and ask the Server again, as a Retry or Refresh does. */
+  force?: boolean;
+}
+
 export interface UseMetadataResult {
   metadata: MetadataResponse | null;
   columns: ColumnSchema[];
   loading: boolean;
   error: string | null;
   /** The upstream tool the Server blamed for ``error``, when it named one. */
-  errorToolId: string | null;
-  fetchMetadata: (toolId: string, workflow: WorkflowJSON, socketId: string) => Promise<void>;
+  errorToolId?: string | null;
+  fetchMetadata: (
+    toolId: string,
+    workflow: WorkflowJSON,
+    socketId: string,
+    options?: FetchMetadataOptions
+  ) => Promise<void>;
 }
 
 /**
@@ -328,6 +338,8 @@ export interface UseMetadataResult {
  * 
  * Returns available columns from a specific input socket.
  * Every tool must specify which socket to fetch metadata for.
+ * Only the latest call's result is kept: an older request that finishes
+ * later is ignored.
  * 
  * @example
  * const { columns, loading, error, fetchMetadata } = useMetadata();
@@ -347,41 +359,55 @@ export function useMetadata(): UseMetadataResult {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errorToolId, setErrorToolId] = useState<string | null>(null);
+  const latestRequest = useRef(0);
 
-  const fetchMetadata = useCallback(async (toolId: string, workflow: WorkflowJSON, socketId: string) => {
-    // Check cache first (include socketId in cache key)
-    const cached = getCachedMetadata(toolId, workflow, socketId);
-    if (cached) {
-      setMetadata(cached);
+  const fetchMetadata = useCallback(
+    async (
+      toolId: string,
+      workflow: WorkflowJSON,
+      socketId: string,
+      options: FetchMetadataOptions = {}
+    ) => {
+      const request = ++latestRequest.current;
+
+      // Check cache first (include socketId in cache key)
+      const cached = options.force ? null : getCachedMetadata(toolId, workflow, socketId);
+      if (cached) {
+        setMetadata(cached);
+        setError(null);
+        setErrorToolId(null);
+        setLoading(false);
+        return;
+      }
+
+      setLoading(true);
       setError(null);
       setErrorToolId(null);
-      return;
-    }
 
-    setLoading(true);
-    setError(null);
-    setErrorToolId(null);
-
-    try {
-      // Resolve database connections before fetching metadata
-      const resolvedWorkflow = await resolveWorkflowConnections(workflow);
-      const result = await getToolMetadata(toolId, resolvedWorkflow, socketId);
-      setMetadata(result);
-      // Cache with original workflow (pre-resolution) for consistent cache keys
-      cacheMetadata(toolId, workflow, result, socketId);
-    } catch (err) {
-      const message = err instanceof BackendError 
-        ? err.message 
-        : err instanceof Error
-          ? err.message
-          : 'Failed to fetch metadata';
-      setError(message);
-      setErrorToolId(err instanceof BackendError ? err.toolId ?? null : null);
-      setMetadata(null);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+      try {
+        // Resolve database connections before fetching metadata
+        const resolvedWorkflow = await resolveWorkflowConnections(workflow);
+        const result = await getToolMetadata(toolId, resolvedWorkflow, socketId);
+        // Cache with original workflow (pre-resolution) for consistent cache keys
+        cacheMetadata(toolId, workflow, result, socketId);
+        if (request !== latestRequest.current) return;
+        setMetadata(result);
+      } catch (err) {
+        if (request !== latestRequest.current) return;
+        const message = err instanceof BackendError 
+          ? err.message 
+          : err instanceof Error
+            ? err.message
+            : 'Failed to fetch metadata';
+        setError(message);
+        setErrorToolId(err instanceof BackendError ? err.toolId ?? null : null);
+        setMetadata(null);
+      } finally {
+        if (request === latestRequest.current) setLoading(false);
+      }
+    },
+    []
+  );
 
   // Columns directly from the socket-specific response
   const columns: ColumnSchema[] = metadata?.columns ?? [];
