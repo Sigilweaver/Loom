@@ -13,6 +13,7 @@ import { ChevronUp, ChevronDown } from "lucide-react";
 import { POLARS_TYPES_MAP, CASTABLE_TYPES_BY_UI_GROUP } from "@data/polarsTypes";
 import { CommonSockets } from "@domain/workflow/constants/socketIds";
 import { ConfigColumnSelector, ColumnSelectorItemHandlers, ReorderButtonsProps } from "@components/primitives";
+import { getUpstreamState, savedSettings, UpstreamStatus } from "../UpstreamStatus";
 
 // Re-export for local use with original name for minimal code changes
 const TYPE_INFO_MAP = POLARS_TYPES_MAP;
@@ -99,7 +100,7 @@ export function SelectConfiguration({
   workflowMeta,
 }: SelectConfigurationProps) {
   // Unified configuration hook - handles metadata and connections
-  const { columns, loading, hasInput } = useToolConfiguration({
+  const { columns, loading, hasInput, error, errorToolId, refreshMetadata } = useToolConfiguration({
     toolId,
     socketId: CommonSockets.INPUT,
     tools,
@@ -108,6 +109,17 @@ export function SelectConfiguration({
     config,
     onChange,
   });
+
+  const upstream = {
+    toolId,
+    hasInput,
+    loading,
+    error,
+    errorToolId,
+    columnCount: columns.length,
+    onRetry: refreshMetadata,
+  };
+  const upstreamState = getUpstreamState(upstream);
 
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -534,29 +546,29 @@ export function SelectConfiguration({
     [getOriginalType, isStringType, toggleSelectedByName, updateColumnByName, resetColumn]
   );
 
-  if (!hasInput) {
+  if (upstreamState !== "ready") {
     return (
       <div className="flex flex-col h-full">
         <div className="flex-1 p-4">
-          <div className="p-4 text-center border border-dashed rounded border-theme-border-primary">
-            <div className="text-sm text-theme-text-tertiary">
-              Connect an input to configure columns
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (loading && inputColumns.length === 0) {
-    return (
-      <div className="flex flex-col h-full">
-        <div className="flex-1 p-4">
-          <div className="p-4 text-center">
-            <div className="text-sm text-theme-text-tertiary">
-              Loading schema...
-            </div>
-          </div>
+          <UpstreamStatus
+            {...upstream}
+            saved={savedSettings(
+              {
+                label: "Excluded",
+                values: columnConfigs.filter((c) => !c.selected).map((c) => c.name),
+              },
+              {
+                label: "Renamed",
+                values: columnConfigs.filter((c) => c.rename).map((c) => `${c.name} → ${c.rename}`),
+              },
+              {
+                label: "Type changes",
+                values: columnConfigs
+                  .filter((c) => c.targetType)
+                  .map((c) => `${c.name} → ${c.targetType}`),
+              }
+            )}
+          />
         </div>
       </div>
     );

@@ -8,6 +8,7 @@ import {
 import { useToolConfiguration } from "@hooks/useToolConfiguration";
 import { ColumnSchema } from "@api/backend";
 import { CommonSockets } from "@domain/workflow/constants/socketIds";
+import { getUpstreamState, savedSettings, UpstreamStatus } from "../UpstreamStatus";
 
 interface UnpivotConfigurationProps {
   config: ToolConfig;
@@ -27,7 +28,7 @@ export function UnpivotConfiguration({
   workflowMeta,
 }: UnpivotConfigurationProps) {
   // Unified configuration hook - handles metadata and connections
-  const { columns, loading, hasInput, updateField, updateFields } = useToolConfiguration({
+  const { columns, loading, hasInput, updateField, updateFields, error, errorToolId, refreshMetadata } = useToolConfiguration({
     toolId,
     socketId: CommonSockets.INPUT,
     tools,
@@ -36,6 +37,17 @@ export function UnpivotConfiguration({
     config,
     onChange,
   });
+
+  const upstream = {
+    toolId,
+    hasInput,
+    loading,
+    error,
+    errorToolId,
+    columnCount: columns.length,
+    onRetry: refreshMetadata,
+  };
+  const upstreamReady = getUpstreamState(upstream) === "ready";
 
   const inputColumns: ColumnSchema[] = columns;
 
@@ -203,25 +215,15 @@ export function UnpivotConfiguration({
             Mark columns to <span className="text-theme-status-info-text">Unpivot</span> (become rows) or <span className="text-theme-status-warning-text">Keep</span> (as identifiers).
           </p>
 
-          {!hasInput && (
-            <div className="p-3 text-sm rounded bg-theme-surface-elevated text-theme-text-tertiary">
-              Connect an input to see available columns.
-            </div>
-          )}
+          <UpstreamStatus
+            {...upstream}
+            saved={savedSettings(
+              { label: "Unpivot", values: selectedOn },
+              { label: "Keep", values: selectedIndex }
+            )}
+          />
 
-          {hasInput && loading && (
-            <div className="p-3 text-sm rounded bg-theme-surface-elevated text-theme-text-tertiary">
-              Loading columns...
-            </div>
-          )}
-
-          {hasInput && !loading && inputColumns.length === 0 && (
-            <div className="p-3 text-sm rounded bg-theme-surface-elevated text-theme-text-tertiary">
-              No columns available from input.
-            </div>
-          )}
-
-          {hasInput && !loading && inputColumns.length > 0 && (
+          {upstreamReady && (
             <div className="border rounded border-theme-border-secondary bg-theme-surface-elevated">
               <div className="grid grid-cols-[1fr_auto_auto] px-3 py-2 text-xs border-b border-theme-border-secondary text-theme-text-tertiary">
                 <span>Column</span>
@@ -286,7 +288,7 @@ export function UnpivotConfiguration({
           </div>
         )}
 
-        {selectedOn.length === 0 && hasInput && !loading && inputColumns.length > 0 && (
+        {selectedOn.length === 0 && upstreamReady && (
           <div className="p-3 text-sm border rounded bg-theme-status-warning-bg border-theme-status-warning-border text-theme-status-warning-text">
             Select at least one column to unpivot.
           </div>

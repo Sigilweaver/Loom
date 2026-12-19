@@ -11,6 +11,7 @@ import { useToolConfiguration } from "@hooks/useToolConfiguration";
 import { ColumnSchema } from "@api/backend";
 import { IconButton } from "@components/ui/Button";
 import { CommonSockets } from "@domain/workflow/constants/socketIds";
+import { getUpstreamState, savedSettings, UpstreamStatus } from "../UpstreamStatus";
 
 export type TopNTies = "exact" | "include";
 
@@ -74,7 +75,7 @@ export function TopNConfiguration({
   workflowMeta,
 }: TopNConfigurationProps) {
   // Unified configuration hook - handles metadata and connections
-  const { columns, loading, hasInput } = useToolConfiguration({
+  const { columns, loading, hasInput, error, errorToolId, refreshMetadata } = useToolConfiguration({
     toolId,
     socketId: CommonSockets.INPUT,
     tools,
@@ -83,6 +84,17 @@ export function TopNConfiguration({
     config,
     onChange,
   });
+
+  const upstream = {
+    toolId,
+    hasInput,
+    loading,
+    error,
+    errorToolId,
+    columnCount: columns.length,
+    onRetry: refreshMetadata,
+  };
+  const upstreamReady = getUpstreamState(upstream) === "ready";
 
   const inputColumns: ColumnSchema[] = columns;
 
@@ -198,19 +210,20 @@ export function TopNConfiguration({
           />
         </label>
 
-        {!hasInput && (
-          <div className="p-3 text-sm rounded bg-theme-surface-elevated text-theme-text-tertiary">
-            Connect an input to see available columns.
-          </div>
-        )}
+        <UpstreamStatus
+          {...upstream}
+          saved={savedSettings(
+            {
+              label: "Top by",
+              values: orderBy
+                .filter((o) => o.column)
+                .map((o) => `${o.column} (${o.descending ? "descending" : "ascending"})`),
+            },
+            { label: "Group by", values: groupBy }
+          )}
+        />
 
-        {hasInput && loading && (
-          <div className="p-3 text-sm rounded bg-theme-surface-elevated text-theme-text-tertiary">
-            Loading columns...
-          </div>
-        )}
-
-        {hasInput && !loading && (
+        {upstreamReady && (
           <>
             {/* Order by */}
             <section className="space-y-2" aria-labelledby={`${toolId}-topn-order`}>
