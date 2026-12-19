@@ -104,7 +104,7 @@ const webAuthOps = createAuthOps({ persist: true });
 // A browser build never runs a Server itself.
 const webBackendOps: BackendOperations = {
   async status() {
-    return { state: 'external' };
+    return { state: 'external', bundled: false };
   },
 
   async retry() {

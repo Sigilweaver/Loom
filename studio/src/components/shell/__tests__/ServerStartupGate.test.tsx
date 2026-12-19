@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { mockPlatformBackend } from '../../../test-setup';
 import { ServerStartupGate, STATUS_POLL_MS } from '../ServerStartupGate';
 import { getShellServerUrl, setShellServerUrl } from '../../../api/serverUrl';
+import { useSettingsStore } from '@state/settingsStore';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -12,6 +13,7 @@ afterEach(() => {
   mockPlatformBackend.retry.mockReset();
   mockPlatformBackend.retry.mockResolvedValue(undefined);
   setShellServerUrl(null);
+  useSettingsStore.setState({ bundledServer: null });
 });
 
 function renderGate() {
@@ -120,5 +122,36 @@ describe('ServerStartupGate', () => {
     expect(writeText).toHaveBeenCalledWith('Port trouble');
     expect(screen.getByRole('status')).toHaveTextContent('Could not copy');
     expect(screen.queryByText(/Server output/)).not.toBeInTheDocument();
+  });
+
+  it('tells the settings whether the shell has a bundled Server', async () => {
+    mockPlatformBackend.status.mockResolvedValue({ state: 'external', bundled: false });
+    const { unmount } = renderGate();
+    await screen.findByText('the app');
+    expect(useSettingsStore.getState().bundledServer).toBe(false);
+    unmount();
+
+    // A Full build with auto-start off runs no Server but still has one.
+    mockPlatformBackend.status.mockResolvedValue({ state: 'external', bundled: true });
+    renderGate();
+    await screen.findByText('the app');
+    expect(useSettingsStore.getState().bundledServer).toBe(true);
+  });
+
+  it('counts a Server the shell started as bundled', async () => {
+    mockPlatformBackend.status.mockResolvedValue({ state: 'ready', url: 'http://localhost:31337' });
+    renderGate();
+    await screen.findByText('the app');
+    expect(useSettingsStore.getState().bundledServer).toBe(true);
+  });
+
+  it('keeps the stored mode when the shell does not say whether it has a bundled Server', async () => {
+    // What the desktop adapter returns when the status call itself fails.
+    useSettingsStore.setState({ loaded: true, executionMode: 'bundled', bundledServer: null });
+    mockPlatformBackend.status.mockResolvedValue({ state: 'external' });
+    renderGate();
+    await screen.findByText('the app');
+    expect(useSettingsStore.getState().bundledServer).toBeNull();
+    expect(useSettingsStore.getState().executionMode).toBe('bundled');
   });
 });
