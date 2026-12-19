@@ -37,6 +37,7 @@ from app.domain.auth.password import (
 )
 from app.domain.auth.roles import Role
 from app.domain.auth.sessions import SessionInfo, SessionManager, hash_token
+from app.domain.auth.setup_token import setup_token_matches
 from app.domain.ownership import relabel_owned_rows
 from app.middleware.rate_limit import limiter as _rl
 
@@ -61,6 +62,21 @@ class RegisterRequest(BaseModel):
     username: str = Field(..., min_length=3, max_length=255)
     password: str = Field(..., min_length=8, max_length=128)
     session_mode: SessionMode = Field("bearer", description=_SESSION_MODE_DESCRIPTION)
+    setup_token: str | None = Field(
+        None,
+        max_length=255,
+        description=(
+            "Needed only for the first account (the Owner) on a Hub with no "
+            "users: the setup token Hub logs at startup. Ignored afterwards."
+        ),
+    )
+
+
+SETUP_TOKEN_REQUIRED = (
+    "Creating the Owner account needs this Hub's setup token. Hub prints it in "
+    "its log at startup ('docker compose logs hub'), and "
+    "'docker compose run --rm hub setup-token' prints it again."
+)
 
 
 class LoginRequest(BaseModel):
@@ -111,8 +127,9 @@ class AuthStatusResponse(BaseModel):
     """Authentication system status"""
 
     initialized: bool
-    registration_open: bool
-    user_count: int
+    registration_open: bool = Field(
+        description="True until the Owner account exists; creating it needs the setup token"
+    )
 
 
 # Helper functions
@@ -197,12 +214,16 @@ async def register(
 ) -> LoginResponse:
     """Register a new user.
 
-    The first user to register becomes the owner with full control.
-    Subsequent registrations require an authenticated admin or owner.
+    The first user to register becomes the owner with full control, and
+    must present the Hub's setup token. Subsequent registrations require an
+    authenticated admin or owner.
     """
     # Check if this is the first user (will become owner)
     user_count = await _get_user_count(db)
     is_first_user = user_count == 0
+
+    if is_first_user and not setup_token_matches(request.setup_token):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=SETUP_TOKEN_REQUIRED)
 
     if not is_first_user:
         # Require authentication for subsequent registrations
@@ -661,12 +682,12 @@ async def auth_status(db: AsyncSession = Depends(get_db)) -> AuthStatusResponse:
     """Check authentication system status.
 
     Returns whether the system has been initialized (has users)
-    and whether registration is open (first user not yet created).
+    and whether registration is open (first user not yet created). It does
+    not say how many users there are.
     """
     user_count = await _get_user_count(db)
 
     return AuthStatusResponse(
         initialized=user_count > 0,
         registration_open=user_count == 0,
-        user_count=user_count,
     )

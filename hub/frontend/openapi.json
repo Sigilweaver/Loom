@@ -397,18 +397,14 @@
             "type": "boolean"
           },
           "registration_open": {
+            "description": "True until the Owner account exists; creating it needs the setup token",
             "title": "Registration Open",
             "type": "boolean"
-          },
-          "user_count": {
-            "title": "User Count",
-            "type": "integer"
           }
         },
         "required": [
           "initialized",
-          "registration_open",
-          "user_count"
+          "registration_open"
         ],
         "title": "AuthStatusResponse",
         "type": "object"
@@ -2534,6 +2530,19 @@
             ],
             "title": "Session Mode",
             "type": "string"
+          },
+          "setup_token": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Needed only for the first account (the Owner) on a Hub with no users: the setup token Hub logs at startup. Ignored afterwards.",
+            "title": "Setup Token"
           },
           "username": {
             "maxLength": 255,
@@ -5429,7 +5438,7 @@
     },
     "/api/v1/auth/register": {
       "post": {
-        "description": "Register a new user.\n\nThe first user to register becomes the owner with full control.\nSubsequent registrations require an authenticated admin or owner.",
+        "description": "Register a new user.\n\nThe first user to register becomes the owner with full control, and\nmust present the Hub's setup token. Subsequent registrations require an\nauthenticated admin or owner.",
         "operationId": "register_api_v1_auth_register_post",
         "requestBody": {
           "content": {
@@ -5561,7 +5570,7 @@
     },
     "/api/v1/auth/status": {
       "get": {
-        "description": "Check authentication system status.\n\nReturns whether the system has been initialized (has users)\nand whether registration is open (first user not yet created).",
+        "description": "Check authentication system status.\n\nReturns whether the system has been initialized (has users)\nand whether registration is open (first user not yet created). It does\nnot say how many users there are.",
         "operationId": "auth_status_api_v1_auth_status_get",
         "responses": {
           "200": {

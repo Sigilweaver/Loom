@@ -225,8 +225,9 @@ export interface paths {
          * Register
          * @description Register a new user.
          *
-         *     The first user to register becomes the owner with full control.
-         *     Subsequent registrations require an authenticated admin or owner.
+         *     The first user to register becomes the owner with full control, and
+         *     must present the Hub's setup token. Subsequent registrations require an
+         *     authenticated admin or owner.
          */
         post: operations["register_api_v1_auth_register_post"];
         delete?: never;
@@ -294,7 +295,8 @@ export interface paths {
          * @description Check authentication system status.
          *
          *     Returns whether the system has been initialized (has users)
-         *     and whether registration is open (first user not yet created).
+         *     and whether registration is open (first user not yet created). It does
+         *     not say how many users there are.
          */
         get: operations["auth_status_api_v1_auth_status_get"];
         put?: never;
@@ -2112,10 +2114,11 @@ export interface components {
         AuthStatusResponse: {
             /** Initialized */
             initialized: boolean;
-            /** Registration Open */
+            /**
+             * Registration Open
+             * @description True until the Owner account exists; creating it needs the setup token
+             */
             registration_open: boolean;
-            /** User Count */
-            user_count: number;
         };
         /**
          * AuthorizeCredentials
@@ -3100,6 +3103,11 @@ export interface components {
              * @enum {string}
              */
             session_mode: "bearer" | "cookie";
+            /**
+             * Setup Token
+             * @description Needed only for the first account (the Owner) on a Hub with no users: the setup token Hub logs at startup. Ignored afterwards.
+             */
+            setup_token?: string | null;
             /** Username */
             username: string;
         };

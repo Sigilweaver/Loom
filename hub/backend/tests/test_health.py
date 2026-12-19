@@ -43,7 +43,7 @@ class TestReadiness:
         """Give the test database an alembic_version table, as a migrated Hub has."""
         from sqlalchemy import text
 
-        from app.api.v1.routes.health import migration_heads
+        from app.db.revisions import migration_heads
         from tests.conftest import TestSessionLocal
 
         async def set_versions(*versions: str) -> None:

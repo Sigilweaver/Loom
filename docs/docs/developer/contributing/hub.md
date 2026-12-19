@@ -129,7 +129,7 @@ async def register_server(
 
 ## Authentication Flow
 
-1. **Registration**: First user automatically becomes Owner
+1. **Registration**: First user becomes Owner, with the setup token Hub logs at startup
 2. **Login**: Returns JWT access token + sets refresh token cookie
 3. **Sessions**: Server-side session tracking enables revocation
 4. **Expiration**: Configurable session lifetime (default 24 hours)

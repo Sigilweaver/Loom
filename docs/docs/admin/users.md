@@ -65,9 +65,16 @@ You cannot delete the Owner or your own account.
 
 ## The Owner account
 
-The first account registered on a fresh Hub is the Owner. It cannot be deleted and its role cannot change. Its password can be changed by the Owner from the profile menu.
+The first account registered on a fresh Hub is the Owner. Registering it needs the setup token that Hub prints in its log; see [Deployment](./deployment.md#6-create-the-owner-account). It cannot be deleted and its role cannot change. Its password can be changed by the Owner from the profile menu.
 
 Register the Owner account right after the first start, before other people can reach Hub.
+
+If the Owner forgets their password, or is the only one who could unlock an account and is locked out, nobody in the web app can help. Whoever runs the Hub container can, with the [administration commands](./deployment.md#administration-commands):
+
+```bash
+docker compose run --rm hub reset-password <username>   # prints a new password
+docker compose run --rm hub unlock <username>
+```
 
 ## Your own account
 
@@ -77,7 +84,7 @@ Changing your password signs you out on every other device.
 
 **Your sessions**, in the same menu, lists the places where you are signed in: the browser and system, the address it signed in from, and when it was last used. Your current one is marked **This device**. You can sign out any of the others one at a time, or all of them at once with **Sign out other sessions**. If you see one you don't recognise, sign it out and change your password.
 
-There is no password reset by email. If someone forgets a password, an Owner or Admin sets a new one.
+There is no password reset by email. If someone forgets a password, an Owner or Admin sets a new one. For the Owner, see [The Owner account](#the-owner-account).
 
 ## API tokens
 

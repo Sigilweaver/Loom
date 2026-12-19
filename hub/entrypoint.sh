@@ -7,6 +7,10 @@
 #   - Startup validation (required secrets)
 #   - Database migrations
 #   - Server launch
+#   - Administration commands (db-status, create-owner, reset-password, ...)
+#
+# Administration commands use the same secrets and DATABASE_URL as the Hub:
+#   docker compose run --rm hub help
 # =============================================================================
 
 set -e
@@ -63,6 +67,7 @@ load_secret_from_file "SESSION_SECRET"
 load_secret_from_file "CONNECTION_ENCRYPTION_KEY"
 load_secret_from_file "SERVER_REGISTRATION_SECRET"
 load_secret_from_file "POSTGRES_PASSWORD"
+load_secret_from_file "SETUP_TOKEN"
 
 # =============================================================================
 # Database URL Construction
@@ -145,9 +150,7 @@ echo "Configuration validated."
 # Database Migrations
 # =============================================================================
 
-run_migrations() {
-    echo "Running database migrations..."
-    
+wait_for_database() {
     # Wait for database to be ready (using asyncpg since that's what we have)
     local max_attempts=30
     local attempt=1
@@ -182,10 +185,45 @@ asyncio.run(check())
         echo "ERROR: Could not connect to database after $max_attempts attempts" >&2
         exit 1
     fi
-    
+}
+
+run_migrations() {
+    echo "Running database migrations..."
+    wait_for_database
+
+    # A database that a newer Hub migrated cannot be migrated by this one
+    # (Alembic would fail with "Can't locate revision" on every start). Stop
+    # with an explanation instead.
+    local status=0
+    python -m app.cli check-schema || status=$?
+    if [ $status -ne 0 ]; then
+        echo "Stopped before migrating: see the message above." >&2
+        exit $status
+    fi
+
     # Run Alembic migrations (use python -m to avoid shebang path issues)
     python -m alembic upgrade head
     echo "Migrations complete."
+}
+
+print_help() {
+    cat <<'HELP'
+Usage: docker compose run --rm hub COMMAND [ARGS]
+
+  serve                     Migrate the database and start Hub (the default)
+  migrate                   Migrate the database and exit
+  db-status                 Show the database's migration, users and Owner
+  setup-token               Print the token for creating the first account
+  create-owner              Create the Owner account of a Hub that has none
+                            [--username NAME] [--password-stdin]
+  reset-password USERNAME   Set a new password (printed, or --password-stdin),
+                            ending the account's sessions and any lock
+  unlock USERNAME           End a lock after repeated wrong passwords
+  shell                     Open a shell in the container
+  help                      Show this help
+
+Add --help after a command for its options.
+HELP
 }
 
 # =============================================================================
@@ -206,6 +244,13 @@ case "${1:-serve}" in
         ;;
     migrate)
         run_migrations
+        ;;
+    db-status|setup-token|create-owner|reset-password|unlock|check-schema)
+        wait_for_database
+        exec python -m app.cli "$@"
+        ;;
+    help|--help|-h)
+        print_help
         ;;
     shell)
         exec /bin/bash

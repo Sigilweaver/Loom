@@ -89,7 +89,7 @@ Then either fill in `SESSION_SECRET`, `CONNECTION_ENCRYPTION_KEY` and `SERVER_RE
 ALLOW_INSECURE_DEFAULTS=true
 ```
 
-Open http://localhost:25803 and register. The first account becomes the Owner. See [Hub Configuration](../admin/hub-configuration.md) for how to generate real values.
+Open http://localhost:25803 and register. The first account becomes the Owner; it needs the setup token that Hub prints in its log at startup (the line ending `Setup token: ...`). See [Hub Configuration](../admin/hub-configuration.md) for how to generate real values.
 
 ## Run the pieces by hand
 

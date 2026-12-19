@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from app.db.models import AuditEvent, Session, User
-from tests.conftest import TestSessionLocal, create_user_direct, new_client
+from tests.conftest import SETUP_TOKEN, TestSessionLocal, create_user_direct, new_client
 
 
 @pytest.fixture
@@ -29,7 +29,8 @@ class TestAuthStatus:
         data = response.json()
         assert data["initialized"] is False
         assert data["registration_open"] is True
-        assert data["user_count"] == 0
+        # How many accounts a Hub has is nobody's business before signing in.
+        assert "user_count" not in data
 
 
 class TestRegister:
@@ -41,7 +42,7 @@ class TestRegister:
         async with client:
             response = await client.post(
                 "/api/v1/auth/register",
-                json={"username": "admin", "password": "password123"},
+                json={"setup_token": SETUP_TOKEN, "username": "admin", "password": "password123"},
             )
 
         assert response.status_code == 201
@@ -58,13 +59,13 @@ class TestRegister:
             # Create first user (owner)
             await client.post(
                 "/api/v1/auth/register",
-                json={"username": "owner", "password": "password123"},
+                json={"setup_token": SETUP_TOKEN, "username": "owner", "password": "password123"},
             )
 
             # Try to register without auth
             response = await client.post(
                 "/api/v1/auth/register",
-                json={"username": "user2", "password": "password123"},
+                json={"setup_token": SETUP_TOKEN, "username": "user2", "password": "password123"},
             )
 
         assert response.status_code == 401
@@ -76,7 +77,7 @@ class TestRegister:
             # Create owner
             owner_response = await client.post(
                 "/api/v1/auth/register",
-                json={"username": "owner", "password": "password123"},
+                json={"setup_token": SETUP_TOKEN, "username": "owner", "password": "password123"},
             )
             owner_token = owner_response.json()["access_token"]
 
@@ -101,7 +102,7 @@ class TestRegister:
             # Create first user
             owner_response = await client.post(
                 "/api/v1/auth/register",
-                json={"username": "admin", "password": "password123"},
+                json={"setup_token": SETUP_TOKEN, "username": "admin", "password": "password123"},
             )
             owner_token = owner_response.json()["access_token"]
 
@@ -121,7 +122,7 @@ class TestRegister:
         async with client:
             response = await client.post(
                 "/api/v1/auth/register",
-                json={"username": "ab", "password": "password123"},
+                json={"setup_token": SETUP_TOKEN, "username": "ab", "password": "password123"},
             )
 
         assert response.status_code == 422  # Validation error
@@ -132,7 +133,7 @@ class TestRegister:
         async with client:
             response = await client.post(
                 "/api/v1/auth/register",
-                json={"username": "validuser", "password": "short"},
+                json={"setup_token": SETUP_TOKEN, "username": "validuser", "password": "short"},
             )
 
         assert response.status_code == 422  # Validation error
@@ -144,7 +145,7 @@ class TestRegister:
             # Create owner
             owner_response = await client.post(
                 "/api/v1/auth/register",
-                json={"username": "owner", "password": "password123"},
+                json={"setup_token": SETUP_TOKEN, "username": "owner", "password": "password123"},
             )
             owner_token = owner_response.json()["access_token"]
 
@@ -179,7 +180,7 @@ class TestFirstOwnerRace:
         async with new_client() as client:
             return await client.post(
                 "/api/v1/auth/register",
-                json={"username": username, "password": "password123"},
+                json={"setup_token": SETUP_TOKEN, "username": username, "password": "password123"},
             )
 
     @pytest.mark.asyncio
@@ -233,7 +234,11 @@ class TestLogin:
             # Create user first
             await client.post(
                 "/api/v1/auth/register",
-                json={"username": "testuser", "password": "password123"},
+                json={
+                    "setup_token": SETUP_TOKEN,
+                    "username": "testuser",
+                    "password": "password123",
+                },
             )
 
             # Login
@@ -255,7 +260,11 @@ class TestLogin:
             # Create user
             await client.post(
                 "/api/v1/auth/register",
-                json={"username": "testuser", "password": "password123"},
+                json={
+                    "setup_token": SETUP_TOKEN,
+                    "username": "testuser",
+                    "password": "password123",
+                },
             )
 
             # Login with wrong password
@@ -285,7 +294,11 @@ class TestLogin:
             # Create user
             await client.post(
                 "/api/v1/auth/register",
-                json={"username": "testuser", "password": "password123"},
+                json={
+                    "setup_token": SETUP_TOKEN,
+                    "username": "testuser",
+                    "password": "password123",
+                },
             )
 
             # Login twice
@@ -313,7 +326,11 @@ class TestLogout:
             # Create and login
             reg_response = await client.post(
                 "/api/v1/auth/register",
-                json={"username": "testuser", "password": "password123"},
+                json={
+                    "setup_token": SETUP_TOKEN,
+                    "username": "testuser",
+                    "password": "password123",
+                },
             )
             token = reg_response.json()["access_token"]
 
@@ -353,7 +370,11 @@ class TestMe:
             # Create user
             reg_response = await client.post(
                 "/api/v1/auth/register",
-                json={"username": "testuser", "password": "password123"},
+                json={
+                    "setup_token": SETUP_TOKEN,
+                    "username": "testuser",
+                    "password": "password123",
+                },
             )
             token = reg_response.json()["access_token"]
 
@@ -400,7 +421,7 @@ class TestCreateUser:
             # Create owner
             owner_response = await client.post(
                 "/api/v1/auth/register",
-                json={"username": "owner", "password": "password123"},
+                json={"setup_token": SETUP_TOKEN, "username": "owner", "password": "password123"},
             )
             owner_token = owner_response.json()["access_token"]
 
@@ -427,7 +448,7 @@ class TestCreateUser:
             # Create owner
             owner_response = await client.post(
                 "/api/v1/auth/register",
-                json={"username": "owner", "password": "password123"},
+                json={"setup_token": SETUP_TOKEN, "username": "owner", "password": "password123"},
             )
             owner_token = owner_response.json()["access_token"]
 
@@ -470,7 +491,7 @@ class TestCreateUser:
             # Create owner
             owner_response = await client.post(
                 "/api/v1/auth/register",
-                json={"username": "owner", "password": "password123"},
+                json={"setup_token": SETUP_TOKEN, "username": "owner", "password": "password123"},
             )
             owner_token = owner_response.json()["access_token"]
 
@@ -513,7 +534,7 @@ class TestCreateUser:
             # Create owner
             owner_response = await client.post(
                 "/api/v1/auth/register",
-                json={"username": "owner", "password": "password123"},
+                json={"setup_token": SETUP_TOKEN, "username": "owner", "password": "password123"},
             )
             owner_token = owner_response.json()["access_token"]
 
@@ -537,7 +558,7 @@ class TestCreateUser:
             # Create owner
             owner_response = await client.post(
                 "/api/v1/auth/register",
-                json={"username": "owner", "password": "password123"},
+                json={"setup_token": SETUP_TOKEN, "username": "owner", "password": "password123"},
             )
             owner_token = owner_response.json()["access_token"]
 

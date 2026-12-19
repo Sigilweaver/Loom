@@ -37,6 +37,12 @@ class Settings(BaseSettings):
     # another host, which also exposes sessions and passwords on the network.
     session_cookie_secure: bool = True
 
+    # First-run setup token. While Hub has no users, creating the first
+    # account (the Owner) needs this token, so whoever reaches a new Hub first
+    # cannot claim it. Empty: Hub derives one from SESSION_SECRET and logs it
+    # at startup. It is not needed once the Owner exists.
+    setup_token: str = ""
+
     # Unused. Kept only so an older .env that still sets SECRET_KEY,
     # ALGORITHM or ACCESS_TOKEN_EXPIRE_MINUTES loads (unknown .env keys are
     # refused). Hub does not require or read them.
