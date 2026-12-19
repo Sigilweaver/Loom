@@ -10,6 +10,7 @@ import {
 import { useMultiSocketConfiguration } from "@hooks/useToolConfiguration";
 import { IconButton } from "@components/ui/Button";
 import { JoinSockets } from "@domain/workflow/constants/socketIds";
+import { UpstreamErrors } from "../UpstreamStatus";
 
 export type NearestJoinDirection = "backward" | "forward" | "nearest";
 
@@ -287,6 +288,14 @@ export function NearestJoinConfiguration({
         {loading && (
           <div className="text-xs text-theme-text-tertiary">Loading column metadata...</div>
         )}
+
+        <UpstreamErrors
+          toolId={toolId}
+          inputs={[
+            { name: "Left (L) input", meta: socketMetadata.left },
+            { name: "Right (R) input", meta: socketMetadata.right },
+          ]}
+        />
 
         {/* Keys */}
         <section className="space-y-2" aria-labelledby={`${toolId}-nj-keys`}>

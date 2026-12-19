@@ -9,6 +9,7 @@ import { useToolConfiguration } from "@hooks/useToolConfiguration";
 import { ColumnSchema } from "@api/backend";
 import { CommonSockets } from "@domain/workflow/constants/socketIds";
 import { ConfigColumnSelector, ColumnSelectorItemHandlers } from "@components/primitives";
+import { getUpstreamState, savedSettings, UpstreamStatus } from "../UpstreamStatus";
 
 /**
  * Sort options for dropdown
@@ -109,7 +110,7 @@ export function SortConfiguration({
   workflowMeta,
 }: SortConfigurationProps) {
   // Unified configuration hook - handles metadata and connections
-  const { columns, loading, hasInput } = useToolConfiguration({
+  const { columns, loading, hasInput, error, errorToolId, refreshMetadata } = useToolConfiguration({
     toolId,
     socketId: CommonSockets.INPUT,
     tools,
@@ -118,6 +119,17 @@ export function SortConfiguration({
     config,
     onChange,
   });
+
+  const upstream = {
+    toolId,
+    hasInput,
+    loading,
+    error,
+    errorToolId,
+    columnCount: columns.length,
+    onRetry: refreshMetadata,
+  };
+  const upstreamState = getUpstreamState(upstream);
 
   // Get input columns from metadata
   const inputColumns: ColumnSchema[] = columns;
@@ -320,29 +332,22 @@ export function SortConfiguration({
     [updateColumnSort]
   );
 
-  if (!hasInput) {
+  if (upstreamState !== "ready") {
     return (
       <div className="flex flex-col h-full">
         <div className="flex-1 p-4">
-          <div className="p-4 text-center border border-dashed rounded border-theme-border-primary">
-            <div className="text-sm text-theme-text-tertiary">
-              Connect an input to configure sort
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (loading && inputColumns.length === 0) {
-    return (
-      <div className="flex flex-col h-full">
-        <div className="flex-1 p-4">
-          <div className="p-4 text-center">
-            <div className="text-sm text-theme-text-tertiary">
-              Loading schema...
-            </div>
-          </div>
+          <UpstreamStatus
+            {...upstream}
+            saved={savedSettings({
+              label: "Sort by",
+              values: parseSortColumns(config).map((c) => {
+                // "Ascending (nulls first)" reads as "sales (ascending, nulls first)".
+                const option = SORT_OPTIONS.find((o) => o.value === toSortOption(c));
+                const how = (option?.label ?? c.direction).toLowerCase().replace(" (", ", ").replace(")", "");
+                return `${c.column} (${how})`;
+              }),
+            })}
+          />
         </div>
       </div>
     );

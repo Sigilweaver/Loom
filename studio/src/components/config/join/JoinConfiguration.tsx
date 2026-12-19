@@ -9,6 +9,7 @@ import { useMultiSocketConfiguration } from "@hooks/useToolConfiguration";
 import { filterCompatibleColumns } from "@domain/workflow/services/typeCompatibility";
 import { JoinSockets } from "@domain/workflow/constants/socketIds";
 import clsx from "clsx";
+import { UpstreamErrors } from "../UpstreamStatus";
 
 interface JoinConfigurationProps {
   config: ToolConfig;
@@ -234,6 +235,14 @@ export function JoinConfiguration({
             </p>
           </div>
         )}
+
+        <UpstreamErrors
+          toolId={toolId}
+          inputs={[
+            { name: "Left (L) input", meta: socketMetadata.left },
+            { name: "Right (R) input", meta: socketMetadata.right },
+          ]}
+        />
 
         {/* Key Pairs Section */}
         <div className="space-y-3">

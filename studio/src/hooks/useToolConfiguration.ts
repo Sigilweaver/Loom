@@ -58,6 +58,8 @@ export interface UseToolConfigurationResult {
   loading: boolean;
   /** Error message if metadata fetch failed */
   error: string | null;
+  /** The upstream tool the Server blamed for ``error``, when it named one */
+  errorToolId: string | null;
   /** Whether the specified socket has an incoming connection */
   hasInput: boolean;
   /** Connection info string (for dependency tracking) */
@@ -79,7 +81,7 @@ export interface UseToolConfigurationResult {
    * @param emitKeys - Optional array of keys to mark for emission
    */
   updateFields: (updates: Partial<ToolConfig>, emitKeys?: string[]) => void;
-  /** Refresh metadata (force re-fetch) */
+  /** Fetch the columns again, skipping the cache */
   refreshMetadata: () => void;
 }
 
@@ -98,7 +100,7 @@ export function useToolConfiguration({
   config,
   onChange,
 }: UseToolConfigurationOptions): UseToolConfigurationResult {
-  const { columns, loading, error, fetchMetadata } = useMetadata();
+  const { columns, loading, error, errorToolId, fetchMetadata } = useMetadata();
 
   // Track wire connections to this specific socket
   const connectionKey = useMemo(() => {
@@ -155,7 +157,8 @@ export function useToolConfiguration({
       upstreamWires,
       workflowMeta
     );
-    fetchMetadata(toolId, JSON.parse(workflow), socketId);
+    // A refresh asks the Server again: a cached answer may be out of date.
+    fetchMetadata(toolId, JSON.parse(workflow), socketId, { force: true });
   }, [toolId, socketId, hasInput, tools, wires, workflowMeta, fetchMetadata]);
 
   // Update single field with emission tracking
@@ -218,6 +221,7 @@ export function useToolConfiguration({
     columns: columns ?? [],
     loading,
     error,
+    errorToolId: errorToolId ?? null,
     hasInput,
     connectionKey,
     updateField,
@@ -259,11 +263,13 @@ export interface SocketMetadata {
   loading: boolean;
   /** Error message if metadata fetch failed */
   error: string | null;
+  /** The upstream tool the Server blamed for ``error``, when it named one */
+  errorToolId: string | null;
   /** Whether the socket has an incoming connection */
   hasInput: boolean;
   /** Connection info string */
   connectionKey: string;
-  /** Refresh metadata for this socket */
+  /** Fetch this socket's columns again, skipping the cache */
   refreshMetadata: () => void;
 }
 
@@ -390,7 +396,7 @@ export function useMultiSocketConfiguration({
       upstreamWires,
       workflowMeta
     );
-    meta0.fetchMetadata(toolId, JSON.parse(workflow), socket.id);
+    meta0.fetchMetadata(toolId, JSON.parse(workflow), socket.id, { force: true });
   }, [sockets, connectionKeys, tools, wires, toolId, workflowMeta, meta0]);
 
   const refreshSocket1 = useCallback(() => {
@@ -404,7 +410,7 @@ export function useMultiSocketConfiguration({
       upstreamWires,
       workflowMeta
     );
-    meta1.fetchMetadata(toolId, JSON.parse(workflow), socket.id);
+    meta1.fetchMetadata(toolId, JSON.parse(workflow), socket.id, { force: true });
   }, [sockets, connectionKeys, tools, wires, toolId, workflowMeta, meta1]);
 
   // Build result object
@@ -419,6 +425,7 @@ export function useMultiSocketConfiguration({
       columns: meta.columns ?? [],
       loading: meta.loading,
       error: meta.error,
+      errorToolId: meta.errorToolId ?? null,
       hasInput: connectionKey !== "",
       connectionKey,
       refreshMetadata: refreshFn,

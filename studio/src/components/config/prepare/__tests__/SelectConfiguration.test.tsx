@@ -6,6 +6,7 @@ import type { Tool, ToolConfig, Wire, WorkflowMeta } from '@domain/workflow/enti
 import type { ColumnSchema } from '@api/backend';
 import { TOOL_DEFAULT_CONFIGS } from '@domain/workflow/constants/toolDefaults';
 import * as hooks from '@api/hooks';
+import { useWorkflowStore } from '@state/workflowStore';
 
 vi.mock('@api/hooks', () => ({
   useMetadata: vi.fn(),
@@ -93,14 +94,57 @@ describe('SelectConfiguration', () => {
 
   it('asks for an input when nothing is connected', () => {
     renderPanel({}, []);
-    expect(screen.getByText('Connect an input to configure columns')).toBeInTheDocument();
+    expect(screen.getByText("Connect a tool to this input.")).toBeInTheDocument();
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
   });
 
   it('shows a loading message while the schema loads', () => {
     mockColumns([], true);
     renderPanel();
-    expect(screen.getByText('Loading schema...')).toBeInTheDocument();
+    expect(screen.getByText('Loading columns...')).toBeInTheDocument();
+  });
+
+  it('keeps saved choices through an upstream error and shows them again when columns arrive', () => {
+    useWorkflowStore.setState({
+      tools: [{ id: 'in1', type: 'Input', x: 0, y: 0, config: {}, sockets: [] }],
+      wires: WIRED,
+      selectedTool: null,
+    });
+    vi.mocked(hooks.useMetadata).mockReturnValue({
+      metadata: null,
+      columns: [],
+      loading: false,
+      error: 'File not found: /data/sales.csv',
+      errorToolId: 'in1',
+      fetchMetadata: vi.fn(),
+    } as unknown as ReturnType<typeof hooks.useMetadata>);
+    const config = {
+      ...TOOL_DEFAULT_CONFIGS.Select,
+      columnConfigs: [
+        { name: 'sales', selected: true, rename: 'revenue' },
+        { name: 'region', selected: false },
+        { name: 'price', selected: true, targetType: 'Int64' },
+      ],
+    } as ToolConfig;
+    const onChange = vi.fn();
+    const props = { config, onChange, toolId: 'sel', tools: [] as Tool[], wires: WIRED, workflowMeta: meta };
+    const { rerender } = render(<SelectConfiguration {...props} />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('File not found: /data/sales.csv');
+    const savedList = screen.getByText('Saved settings').parentElement!;
+    expect(savedList).toHaveTextContent('Excluded:region');
+    expect(savedList).toHaveTextContent('Renamed:sales → revenue');
+    expect(savedList).toHaveTextContent('Type changes:price → Int64');
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+
+    mockColumns();
+    rerender(<SelectConfiguration {...props} />);
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(rowNames()).toEqual(['sales', 'region', 'price']);
+    expect(row('region').checkbox).not.toBeChecked();
+    expect(row('sales').rename).toHaveValue('revenue');
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it('renders the default config: every upstream column kept as it is', () => {

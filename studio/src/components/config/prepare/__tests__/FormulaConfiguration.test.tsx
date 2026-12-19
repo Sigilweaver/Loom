@@ -60,6 +60,7 @@ describe('FormulaConfiguration', () => {
       columns: [],
       loading: false,
       error: null,
+      errorToolId: null,
       fetchMetadata: mockFetchMetadata,
     });
 
