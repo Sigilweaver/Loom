@@ -3,7 +3,7 @@
  * tool, container or comment on the canvas, or insert a new tool.
  */
 import type { Tool, ToolContainer, ToolDefinition } from '@domain/workflow/entities/workflow';
-import { generateComment } from '@domain/workflow/services/commentGenerator';
+import { generateComment, ownComment } from '@domain/workflow/services/commentGenerator';
 import { scoreToolWord, toolPhraseBonus, type SearchableTool } from '@data/toolSearch';
 
 export type PaletteItem =
@@ -55,7 +55,8 @@ export function buildPaletteItems(
   for (const tool of tools) {
     const def = defByType.get(tool.type);
     const name = def?.name ?? tool.type;
-    const auto = tool.comment === undefined ? generateComment(tool.type, tool.config) : '';
+    const comment = ownComment(tool);
+    const auto = comment === undefined ? generateComment(tool.type, tool.config) : '';
     const holder = containerByTool.get(tool.id);
     const detailParts = [auto ? oneLine(auto, 60) : '', holder ? `in ${holder.title}` : ''].filter(Boolean);
     items.push({
@@ -64,7 +65,7 @@ export function buildPaletteItems(
       id: tool.id,
       label: name,
       detail: detailParts.join(' · '),
-      search: `${name} ${tool.type} ${auto} ${tool.comment ?? ''} ${holder?.title ?? ''}`,
+      search: `${name} ${tool.type} ${auto} ${comment ?? ''} ${holder?.title ?? ''}`,
     });
   }
   for (const c of containers) {
@@ -78,15 +79,16 @@ export function buildPaletteItems(
     });
   }
   for (const tool of tools) {
-    if (!tool.comment) continue;
+    const comment = ownComment(tool);
+    if (!comment) continue;
     const name = defByType.get(tool.type)?.name ?? tool.type;
     items.push({
       kind: 'comment',
       key: `comment:${tool.id}`,
       id: tool.id,
-      label: oneLine(tool.comment),
+      label: oneLine(comment),
       detail: `on ${name}`,
-      search: `${tool.comment} ${name}`,
+      search: `${comment} ${name}`,
     });
   }
   for (const def of definitions) {

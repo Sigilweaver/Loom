@@ -7,6 +7,9 @@ interface Props {
   snapToGrid: boolean;
   onToggleMinimap: () => void;
   onToggleSnap: () => void;
+  /** Settings summaries under each tool (View setting) */
+  summariesVisible?: boolean;
+  onToggleSummaries?: () => void;
   onContextMenuMinimap: (e: React.MouseEvent) => void;
   minimapButtonRef: React.RefObject<HTMLDivElement | null>;
   actionsButtonRef?: React.RefObject<HTMLDivElement | null>;
@@ -16,7 +19,7 @@ interface Props {
   children?: React.ReactNode;
 }
 
-export const CanvasControls: React.FC<Props> = ({ minimapVisible, minimapPosition, snapToGrid, onToggleMinimap, onToggleSnap, onContextMenuMinimap, minimapButtonRef, actionsButtonRef, onActionsClick, arrangeButtonRef, onArrangeClick, children }) => (
+export const CanvasControls: React.FC<Props> = ({ minimapVisible, minimapPosition, snapToGrid, onToggleMinimap, onToggleSnap, summariesVisible, onToggleSummaries, onContextMenuMinimap, minimapButtonRef, actionsButtonRef, onActionsClick, arrangeButtonRef, onArrangeClick, children }) => (
   <Controls showInteractive={false} position={minimapPosition}>
     <div ref={minimapButtonRef}>
       <ControlButton
@@ -49,6 +52,23 @@ export const CanvasControls: React.FC<Props> = ({ minimapVisible, minimapPositio
         <path d="M3 3h2v2H3V3zm4 0h2v2H7V3zm4 0h2v2h-2V3zm4 0h2v2h-2V3zm4 0h2v2h-2V3zM3 7h2v2H3V7zm4 0h2v2H7V7zm4 0h2v2h-2V7zm4 0h2v2h-2V7zm4 0h2v2h-2V7zM3 11h2v2H3v-2zm4 0h2v2H7v-2zm4 0h2v2h-2v-2zm4 0h2v2h-2v-2zm4 0h2v2h-2v-2zM3 15h2v2H3v-2zm4 0h2v2H7v-2zm4 0h2v2h-2v-2zm4 0h2v2h-2v-2zm4 0h2v2h-2v-2zM3 19h2v2H3v-2zm4 0h2v2H7v-2zm4 0h2v2h-2v-2zm4 0h2v2h-2v-2zm4 0h2v2h-2v-2z" />
       </svg>
     </ControlButton>
+    {onToggleSummaries && (
+      <ControlButton
+        onClick={onToggleSummaries}
+        title={summariesVisible ? 'Hide settings summaries under tools' : 'Show settings summaries under tools'}
+        aria-label="Show settings summaries"
+        aria-pressed={summariesVisible === true}
+        style={{
+          backgroundColor: summariesVisible ? 'var(--color-canvas-controls-btn-bg-active)' : undefined,
+          color: summariesVisible ? 'var(--color-canvas-controls-btn-text-active)' : undefined,
+        }}
+      >
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+          <rect x="5" y="1.5" width="6" height="6" rx="1.25" />
+          <path d="M2.5 10.5h11M4.5 13.5h7" />
+        </svg>
+      </ControlButton>
+    )}
     <div ref={actionsButtonRef}>
       <ControlButton
         onClick={onActionsClick}

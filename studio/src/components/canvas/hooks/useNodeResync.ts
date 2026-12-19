@@ -20,16 +20,28 @@ export function useNodeResync(nodes: Node[], setNodes: (updater: (curr: Node[]) 
           const samePos = prev.position.x === n.position.x && prev.position.y === n.position.y;
           const sameType = prev.type === n.type;
           if (!(samePos && sameType)) return { ...n, selected };
+          // Nothing changed: keep the very same node so React Flow does not
+          // redraw it (typing in one tool's settings redraws only that tool).
+          const keptSelected = selected && !n.hidden;
+          if (
+            prev.data === n.data &&
+            !!prev.selected === keptSelected &&
+            !!prev.hidden === !!n.hidden &&
+            prev.className === n.className
+          ) {
+            return prev;
+          }
           // Keep React Flow's own node state (measured size and so on) but take
           // the container-driven visibility and styling from the new node.
-          const kept: Node = { ...prev, data: n.data, selected: selected && !n.hidden };
+          const kept: Node = { ...prev, data: n.data, selected: keptSelected };
           if (n.hidden) kept.hidden = true; else delete kept.hidden;
           if (n.className) kept.className = n.className; else delete kept.className;
           return kept;
         }
         return { ...n, selected: false };
       });
-      return next;
+      const unchanged = next.length === curr.length && next.every((node, i) => node === curr[i]);
+      return unchanged ? curr : next;
     });
   }, [nodes, setNodes]);
 
