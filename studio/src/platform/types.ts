@@ -98,13 +98,26 @@ export interface SettingsOperations {
  * The desktop shell's view of the Server it runs (Full build). `ready` gives
  * the URL to use (no trailing slash, no `/api`): the port is 25811 unless
  * another program held it. `external` means this shell runs no Server, so
- * the configured Server URL applies.
+ * the configured Server URL applies; its `bundled` is true when the build has
+ * a bundled Server that is only switched off (auto-start off), false when
+ * there is none (Client build, browser, development), and absent when the
+ * shell did not say.
  */
 export type BackendStatus =
   | { state: 'starting' }
   | { state: 'ready'; url: string }
   | { state: 'failed'; message: string; output?: string[] }
-  | { state: 'external' };
+  | { state: 'external'; bundled?: boolean };
+
+/**
+ * Whether the shell that reported `status` has a bundled Server at all, or
+ * null when it did not say (an `external` status without `bundled`, as from
+ * an older shell or a failed status call): the stored mode then stands.
+ */
+export function hasBundledServer(status: BackendStatus): boolean | null {
+  if (status.state !== 'external') return true;
+  return typeof status.bundled === 'boolean' ? status.bundled : null;
+}
 
 export interface BackendOperations {
   status(): Promise<BackendStatus>;

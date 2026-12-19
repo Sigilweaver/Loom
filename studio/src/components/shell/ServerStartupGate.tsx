@@ -7,13 +7,20 @@
  * frozen window. When the shell runs no Server (browser build, Client build,
  * development) it renders the app straight away. When the Server could not
  * start it says why, shows the Server's last output, and offers Retry.
+ *
+ * It also tells the settings whether this shell has a bundled Server, so a
+ * shell without one starts in External mode, and once the app is up it asks
+ * for a Server address if Studio is in External mode and nothing answers.
  */
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { Loader2 } from 'lucide-react';
 import { platform, type BackendStatus } from '@platform';
+import { hasBundledServer } from '../../platform/types';
 import { setShellServerUrl } from '@api/serverUrl';
+import { useSettingsStore } from '@state/settingsStore';
 import { Button } from '../ui';
+import { ConnectServerPrompt } from './ServerConnection';
 
 /** How often the shell is asked while the Server starts. */
 export const STATUS_POLL_MS = 250;
@@ -36,6 +43,9 @@ export function ServerStartupGate({ children }: ServerStartupGateProps) {
       const next = await platform.backend.status();
       if (cancelled) return;
       setShellServerUrl(next.state === 'ready' ? next.url : null);
+      // Unknown (an older shell, or the status call failed): keep the stored mode.
+      const bundled = hasBundledServer(next);
+      if (bundled !== null) useSettingsStore.getState().setBundledServer(bundled);
       setStatus(next);
       if (next.state === 'starting') {
         timer = setTimeout(poll, STATUS_POLL_MS);
@@ -88,7 +98,12 @@ export function ServerStartupGate({ children }: ServerStartupGateProps) {
     return <StartupFailure message={status.message} output={status.output ?? []} onRetry={retry} />;
   }
 
-  return <>{children}</>;
+  return (
+    <>
+      {children}
+      <ConnectServerPrompt />
+    </>
+  );
 }
 
 function StartupScreen({ children, busy = false }: { children: ReactNode; busy?: boolean }) {
