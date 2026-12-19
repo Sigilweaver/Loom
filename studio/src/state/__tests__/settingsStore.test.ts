@@ -257,6 +257,23 @@ describe("SettingsStore", () => {
     });
   });
 
+  describe("updateShowToolSummaries", () => {
+    it("is on by default, and turns off and on again, saving each time", async () => {
+      expect(useSettingsStore.getState().ui.showToolSummaries).toBe(true);
+
+      await useSettingsStore.getState().updateShowToolSummaries(false);
+      expect(useSettingsStore.getState().ui.showToolSummaries).toBe(false);
+      const calls = mockPlatformSettings.setSettings.mock.calls;
+      const saved = calls[calls.length - 1]?.[0] as typeof DEFAULT_SETTINGS;
+      expect(saved.ui.showToolSummaries).toBe(false);
+      // Other canvas settings are kept.
+      expect(saved.ui.minimapVisible).toBe(DEFAULT_SETTINGS.ui.minimapVisible);
+
+      await useSettingsStore.getState().updateShowToolSummaries(true);
+      expect(useSettingsStore.getState().ui.showToolSummaries).toBe(true);
+    });
+  });
+
   describe("updateMinimapPosition", () => {
     it("updates minimap position", async () => {
       await useSettingsStore.getState().updateMinimapPosition("top-left");

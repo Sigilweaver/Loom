@@ -50,8 +50,12 @@ describe('ServerStatusPanel', () => {
 
     render(<ServerStatusPanel />);
 
-    expect(await screen.findByRole('status', { name: 'Server status' })).toHaveTextContent(
-      'Checking http://my-server:25811'
+    // The first render can say "Checking…" before the check has started, so wait
+    // for the address to appear rather than reading the text once.
+    await waitFor(() =>
+      expect(screen.getByRole('status', { name: 'Server status' })).toHaveTextContent(
+        'Checking http://my-server:25811'
+      )
     );
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     answer(healthy());

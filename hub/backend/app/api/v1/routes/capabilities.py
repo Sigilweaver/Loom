@@ -17,7 +17,7 @@ The simplified flow:
 import logging
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -128,9 +128,10 @@ class TokenResponse(BaseModel):
 # IPs can't escape theirs. get_current_user populates request.state.user_id.
 @_rl.limit(_rl_settings.rate_limit_capability_token, key_func=_user_or_ip)
 async def request_token(
-    request: TokenRequest,
+    body: TokenRequest,
     current_user: CurrentUser,
-    http_request: Request,
+    request: Request,
+    response: Response,
     db: AsyncSession = Depends(get_db),
     issuer: CapabilityIssuer = Depends(get_issuer),
 ) -> TokenResponse:
@@ -144,7 +145,7 @@ async def request_token(
     can be accessed) happens when the server calls /internal/authorize.
     """
     # Select a healthy server
-    server = await _select_healthy_server(db, current_user, request.server_id)
+    server = await _select_healthy_server(db, current_user, body.server_id)
 
     # Issue the token
     capability = await issuer.issue_token(
@@ -154,8 +155,8 @@ async def request_token(
 
     # Log audit event
     audit_service = AuditService(db)
-    client_ip = http_request.client.host if http_request.client else None
-    user_agent = http_request.headers.get("user-agent")
+    client_ip = request.client.host if request.client else None
+    user_agent = request.headers.get("user-agent")
 
     await audit_service.log_event(
         event_type="capability.token_issued",
