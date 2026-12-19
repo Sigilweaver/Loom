@@ -9,8 +9,9 @@ const containers: ToolContainer[] = [
   { id: 'c1', title: 'Inputs', color: 'blue', x: 0, y: 0, width: 200, height: 150, toolIds: ['t1'] },
 ];
 
-function setup() {
+function setup(extra: { insertAfterName?: string } = {}) {
   const props = {
+    ...extra,
     open: true,
     onOpenChange: vi.fn(),
     tools,
@@ -56,5 +57,15 @@ describe('CanvasCommandPalette', () => {
     fireEvent.change(input, { target: { value: 'qqqqzz' } });
     expect(screen.queryAllByRole('option')).toHaveLength(0);
     expect(screen.getByText(/No matches/)).toBeInTheDocument();
+  });
+
+  it('says a new tool goes after the selected tool when it takes an input', () => {
+    const { input } = setup({ insertAfterName: 'Read' });
+    fireEvent.change(input, { target: { value: 'dedupe' } });
+    const unique = screen.getByRole('option', { name: /Unique/ });
+    expect(unique).toHaveTextContent('Insert after Read');
+    expect(unique).toHaveTextContent('Remove duplicate rows');
+    fireEvent.change(input, { target: { value: 'text input' } });
+    expect(screen.getByRole('option', { name: /Text Input/ })).not.toHaveTextContent('Insert after');
   });
 });

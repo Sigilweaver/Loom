@@ -1,5 +1,5 @@
 import { getToolDefinition } from "@data/tools";
-import type { Socket, Tool, ToolConfig, Wire } from "@domain/workflow/entities/workflow";
+import type { Socket, Tool, ToolConfig, ToolContainer, Wire } from "@domain/workflow/entities/workflow";
 import { useHistoryStore } from "@state/historyStore";
 import { useSettingsStore } from "@state/settingsStore";
 import { useTabStore } from "@state/tabStore";
@@ -353,7 +353,10 @@ export function useCanvasHandlers() {
       wiresToAdd: {
         from: { tool: string; socket: string };
         to: { tool: string; socket: string };
-      }[]
+      }[],
+      // Replacement containers, applied in the same undo step (for example
+      // to put a new tool in a container).
+      containers?: ToolContainer[]
     ) => {
       logger.debug(
         "Batch adding:",
@@ -379,6 +382,7 @@ export function useCanvasHandlers() {
 
       pushState(tools, wires, workflowMeta);
       batchAddToolsAndWires(fullTools, fullWires);
+      if (containers) useWorkflowStore.getState().setContainers(containers);
 
       if (activeTabId) {
         markTabDirty(activeTabId);
