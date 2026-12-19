@@ -222,7 +222,7 @@ async def register(
     user_count = await _get_user_count(db)
     is_first_user = user_count == 0
 
-    if is_first_user and not setup_token_matches(request.setup_token):
+    if is_first_user and not setup_token_matches(body.setup_token):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=SETUP_TOKEN_REQUIRED)
 
     if not is_first_user:
