@@ -137,8 +137,9 @@ export interface BackendOperations {
    * Save that list of origins. When it changed and the shell runs its Server,
    * the shell restarts the Server so the list applies, and this resolves with
    * the Server's status once the restart is over. Rejects with the shell's
-   * reason when an entry is not a plain origin, while the Server is starting,
-   * or when the shell cannot do this at all.
+   * reason when an entry is not the plain origin of a local address (the
+   * rule of `hostKind` in `ai/localModels`), while the Server is starting or
+   * restarting, or when the shell cannot do this at all.
    */
   setLocalModelServers(origins: string[]): Promise<BackendStatus>;
 }

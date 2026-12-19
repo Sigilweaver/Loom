@@ -281,9 +281,39 @@ pub async fn start_backend(app: &AppHandle) -> Result<(), String> {
         return Ok(());
     }
 
-    if !manager.begin_start() {
+    let Some(_claim) = StartClaim::take(app) else {
         return Err("The server is already starting".to_string());
+    };
+    start_claimed(app).await
+}
+
+/// The right to start, restart or stop-and-start the server, held from the
+/// check that a start is wanted until the start is over, so two starts never
+/// overlap: a second restart would otherwise stop the server the first one
+/// just started. Released when dropped, so an early return never leaves the
+/// server unable to start again.
+struct StartClaim(AppHandle);
+
+impl StartClaim {
+    /// Claim a start. `None` while another start, retry or restart is under
+    /// way.
+    fn take(app: &AppHandle) -> Option<Self> {
+        app.state::<BackendManager>()
+            .begin_start()
+            .then(|| Self(app.clone()))
     }
+}
+
+impl Drop for StartClaim {
+    fn drop(&mut self) {
+        self.0.state::<BackendManager>().end_start();
+    }
+}
+
+/// Start the server and record how it went in the status. The caller holds a
+/// [`StartClaim`].
+async fn start_claimed(app: &AppHandle) -> Result<(), String> {
+    let manager = app.state::<BackendManager>();
     manager.set_status(BackendStatus::Starting);
     manager.clear_output();
     let result = spawn_and_wait(app).await;
@@ -296,30 +326,46 @@ pub async fn start_backend(app: &AppHandle) -> Result<(), String> {
             output: manager.output(),
         }),
     }
-    manager.end_start();
     result.map(|_| ())
 }
 
+/// Stop the server (if one is recorded) and start it again. The caller holds
+/// a [`StartClaim`]. The status reads "starting" from the moment this is
+/// called; the stop can take a few seconds.
+async fn restart_claimed(app: &AppHandle) -> Result<(), String> {
+    app.state::<BackendManager>()
+        .set_status(BackendStatus::Starting);
+    // A start that timed out can leave its server running: stop it too.
+    let stopper = app.clone();
+    if let Err(e) =
+        tauri::async_runtime::spawn_blocking(move || stop_running(&stopper, false)).await
+    {
+        eprintln!("[Backend] Could not stop the server before starting it again: {e}");
+    }
+    start_claimed(app).await
+}
+
 /// Start the bundled server again after a failed start, from the failure
-/// screen. Does nothing unless the last start failed. Returns at once: the
-/// renderer follows the new start through [`backend_status`].
+/// screen or after a failed restart. Does nothing unless the last start
+/// failed, or while another start is under way. Returns at once: the renderer
+/// follows the new start through [`backend_status`].
 #[tauri::command]
 pub fn retry_backend(app: AppHandle) {
-    let manager = app.state::<BackendManager>();
-    if !matches!(manager.status(), BackendStatus::Failed { .. }) {
+    let Some(claim) = StartClaim::take(&app) else {
+        return;
+    };
+    if !matches!(
+        app.state::<BackendManager>().status(),
+        BackendStatus::Failed { .. }
+    ) {
         return;
     }
-    // Show "starting" straight away; the stop below can take a few seconds.
-    manager.set_status(BackendStatus::Starting);
+    // Show "starting" straight away; the stop can take a few seconds.
+    app.state::<BackendManager>()
+        .set_status(BackendStatus::Starting);
     tauri::async_runtime::spawn(async move {
-        // A start that timed out can leave its server running: stop it first.
-        let stopper = app.clone();
-        if let Err(e) =
-            tauri::async_runtime::spawn_blocking(move || stop_running(&stopper, false)).await
-        {
-            eprintln!("[Backend] Could not stop the earlier server before retrying: {e}");
-        }
-        if let Err(e) = start_backend(&app).await {
+        let _claim = claim;
+        if let Err(e) = restart_claimed(&app).await {
             eprintln!("[Backend] Retry failed: {e}");
         }
     });
@@ -335,17 +381,24 @@ pub fn local_model_servers(app: AppHandle) -> Vec<String> {
 /// Save the local model servers the bundled Server's AI proxy may reach, then,
 /// when the list changed and this shell runs the Server, restart it so the new
 /// list applies. Resolves with the Server's status once the restart is over
-/// (ready or failed). Refuses an entry that is not a plain origin, and a change
-/// while a start is under way.
+/// (ready or failed). Refuses an entry that is not a local origin
+/// ([`local_models::origin_of`]), and a change while a start, retry or other
+/// restart is under way.
 #[tauri::command]
 pub async fn set_local_model_servers(
     app: AppHandle,
     origins: Vec<String>,
 ) -> Result<BackendStatus, String> {
+    const BUSY: &str = "The Loom server is starting. Try again in a moment.";
     let wanted = local_models::normalize_list(&origins)?;
+    // Claimed before the status is read, so no other start can begin between
+    // the check and the restart.
+    let Some(claim) = StartClaim::take(&app) else {
+        return Err(BUSY.to_string());
+    };
     let status = app.state::<BackendManager>().status();
     if status == BackendStatus::Starting {
-        return Err("The Loom server is starting. Try again in a moment.".to_string());
+        return Err(BUSY.to_string());
     }
     let changed = wanted != settings::local_model_servers(&app);
     settings::save_local_model_servers(&app, &wanted)?;
@@ -361,18 +414,12 @@ pub async fn set_local_model_servers(
         "[Backend] Restarting the server for {} allowed local model server(s)",
         wanted.len()
     );
-    app.state::<BackendManager>()
-        .set_status(BackendStatus::Starting);
-    let stopper = app.clone();
-    if let Err(e) =
-        tauri::async_runtime::spawn_blocking(move || stop_running(&stopper, false)).await
-    {
-        eprintln!("[Backend] Could not stop the server before restarting it: {e}");
-    }
-    if let Err(e) = start_backend(&app).await {
+    if let Err(e) = restart_claimed(&app).await {
         eprintln!("[Backend] Restart failed: {e}");
     }
-    Ok(app.state::<BackendManager>().status())
+    let status = app.state::<BackendManager>().status();
+    drop(claim);
+    Ok(status)
 }
 
 /// Path of the server executable inside a resource directory:

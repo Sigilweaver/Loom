@@ -572,7 +572,7 @@ const ExpressionModelSection: React.FC<ExpressionModelSectionProps> = ({
                     placeholder="http://localhost:11434/v1"
                     className="w-full px-2.5 py-1.5 text-xs border rounded focus:outline-none focus:ring-1 focus:ring-theme-border-focus bg-theme-bg-input border-theme-border-primary text-theme-text-primary placeholder:text-theme-text-tertiary"
                   />
-                  {expressionBaseUrl && <LocalModelServerAccess baseUrl={expressionBaseUrl} />}
+                  {expressionBaseUrl && <LocalModelServerAccess baseUrl={expressionBaseUrl} alwaysListAllowed={false} />}
                 </div>
               )}
             </>
@@ -801,7 +801,7 @@ const AuditModelSection: React.FC<AuditModelSectionProps> = ({
                         placeholder="http://localhost:11434/v1"
                         className="w-full px-2.5 py-1.5 text-xs border rounded focus:outline-none focus:ring-1 focus:ring-theme-border-focus bg-theme-bg-input border-theme-border-primary text-theme-text-primary placeholder:text-theme-text-tertiary"
                       />
-                      {auditBaseUrl && <LocalModelServerAccess baseUrl={auditBaseUrl} />}
+                      {auditBaseUrl && <LocalModelServerAccess baseUrl={auditBaseUrl} alwaysListAllowed={false} />}
                     </div>
                   )}
                 </>
