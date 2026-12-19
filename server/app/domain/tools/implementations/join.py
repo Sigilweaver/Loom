@@ -106,7 +106,7 @@ class JoinTool(BaseTool):
         # Safety check: prevent cross join row explosion
         is_cross_join = not left_keys or not right_keys
         if is_cross_join and left_lf is not None and right_lf is not None:
-            raise_if_unsafe(check_cross_join_safety(left_lf, right_lf))
+            raise_if_unsafe(await check_cross_join_safety(left_lf, right_lf))
 
         op = self._build_operation(resolved_config)
         unmatched_left, matched, unmatched_right = op.execute(left_lf, right_lf)

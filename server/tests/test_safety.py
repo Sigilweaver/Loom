@@ -62,7 +62,7 @@ class TestRaiseIfUnsafe:
 class TestCheckPivotSafety:
     """Tests for pivot safety checks."""
 
-    def test_pivot_safe_with_few_unique_values(self):
+    async def test_pivot_safe_with_few_unique_values(self):
         """Pivot should be safe with few unique values."""
         lf = pl.LazyFrame(
             {
@@ -70,11 +70,11 @@ class TestCheckPivotSafety:
                 "value": [1, 2, 3, 4, 5, 6],
             }
         )
-        result = check_pivot_safety(lf, "category")
+        result = await check_pivot_safety(lf, "category")
         assert result.safe is True
         assert result.actual_value == 3
 
-    def test_pivot_unsafe_with_many_unique_values(self, monkeypatch):
+    async def test_pivot_unsafe_with_many_unique_values(self, monkeypatch):
         """Pivot should be unsafe with too many unique values."""
         # Set a low limit for testing
         monkeypatch.setattr("app.domain.execution.safety.settings.safety_max_pivot_columns", 5)
@@ -85,14 +85,14 @@ class TestCheckPivotSafety:
                 "value": list(range(100)),
             }
         )
-        result = check_pivot_safety(lf, "category")
+        result = await check_pivot_safety(lf, "category")
         assert result.safe is False
         assert result.actual_value == 100
         assert result.limit_value == 5
         assert "100" in result.message
         assert "limit: 5" in result.message
 
-    def test_pivot_disabled_when_limit_zero(self, monkeypatch):
+    async def test_pivot_disabled_when_limit_zero(self, monkeypatch):
         """Safety check should be disabled when limit is 0."""
         monkeypatch.setattr("app.domain.execution.safety.settings.safety_max_pivot_columns", 0)
 
@@ -102,55 +102,55 @@ class TestCheckPivotSafety:
                 "value": list(range(10000)),
             }
         )
-        result = check_pivot_safety(lf, "category")
+        result = await check_pivot_safety(lf, "category")
         assert result.safe is True
 
-    def test_pivot_handles_missing_column_gracefully(self):
+    async def test_pivot_handles_missing_column_gracefully(self):
         """Should fail open if column doesn't exist."""
         lf = pl.LazyFrame({"other": [1, 2, 3]})
         # This should not raise, just return safe=True (fail open)
-        result = check_pivot_safety(lf, "nonexistent")
+        result = await check_pivot_safety(lf, "nonexistent")
         assert result.safe is True
 
 
 class TestCheckCrossJoinSafety:
     """Tests for cross join safety checks."""
 
-    def test_cross_join_safe_with_small_inputs(self):
+    async def test_cross_join_safe_with_small_inputs(self):
         """Cross join should be safe with small inputs."""
         left = pl.LazyFrame({"a": [1, 2, 3]})
         right = pl.LazyFrame({"b": [4, 5]})
-        result = check_cross_join_safety(left, right)
+        result = await check_cross_join_safety(left, right)
         assert result.safe is True
         assert result.actual_value == 6  # 3 * 2
 
-    def test_cross_join_unsafe_with_large_inputs(self, monkeypatch):
+    async def test_cross_join_unsafe_with_large_inputs(self, monkeypatch):
         """Cross join should be unsafe with large inputs."""
         # Set a low limit for testing
         monkeypatch.setattr("app.domain.execution.safety.settings.safety_max_cross_join_rows", 100)
 
         left = pl.LazyFrame({"a": list(range(20))})
         right = pl.LazyFrame({"b": list(range(20))})
-        result = check_cross_join_safety(left, right)
+        result = await check_cross_join_safety(left, right)
         assert result.safe is False
         assert result.actual_value == 400  # 20 * 20
         assert result.limit_value == 100
         assert "400" in result.message
 
-    def test_cross_join_disabled_when_limit_zero(self, monkeypatch):
+    async def test_cross_join_disabled_when_limit_zero(self, monkeypatch):
         """Safety check should be disabled when limit is 0."""
         monkeypatch.setattr("app.domain.execution.safety.settings.safety_max_cross_join_rows", 0)
 
         left = pl.LazyFrame({"a": list(range(1000))})
         right = pl.LazyFrame({"b": list(range(1000))})
-        result = check_cross_join_safety(left, right)
+        result = await check_cross_join_safety(left, right)
         assert result.safe is True
 
 
 class TestCheckUnpivotSafety:
     """Tests for unpivot safety checks."""
 
-    def test_unpivot_safe_with_few_columns(self):
+    async def test_unpivot_safe_with_few_columns(self):
         """Unpivot should be safe with few columns."""
         lf = pl.LazyFrame(
             {
@@ -159,11 +159,11 @@ class TestCheckUnpivotSafety:
                 "q2": [110, 210, 310],
             }
         )
-        result = check_unpivot_safety(lf, ["q1", "q2"])
+        result = await check_unpivot_safety(lf, ["q1", "q2"])
         assert result.safe is True
         assert result.actual_value == 6  # 3 rows * 2 columns
 
-    def test_unpivot_unsafe_with_many_columns(self, monkeypatch):
+    async def test_unpivot_unsafe_with_many_columns(self, monkeypatch):
         """Unpivot should be unsafe when it would create too many rows."""
         # Set a low limit for testing
         monkeypatch.setattr("app.domain.execution.safety.settings.safety_max_unpivot_rows", 50)
@@ -177,13 +177,13 @@ class TestCheckUnpivotSafety:
             cols_to_unpivot.append(col_name)
 
         lf = pl.LazyFrame(data)
-        result = check_unpivot_safety(lf, cols_to_unpivot)
+        result = await check_unpivot_safety(lf, cols_to_unpivot)
         assert result.safe is False
         assert result.actual_value == 100  # 10 rows * 10 columns
         assert result.limit_value == 50
         assert "100" in result.message
 
-    def test_unpivot_disabled_when_limit_zero(self, monkeypatch):
+    async def test_unpivot_disabled_when_limit_zero(self, monkeypatch):
         """Safety check should be disabled when limit is 0."""
         monkeypatch.setattr("app.domain.execution.safety.settings.safety_max_unpivot_rows", 0)
 
@@ -195,13 +195,13 @@ class TestCheckUnpivotSafety:
             cols.append(col_name)
 
         lf = pl.LazyFrame(data)
-        result = check_unpivot_safety(lf, cols)
+        result = await check_unpivot_safety(lf, cols)
         assert result.safe is True
 
-    def test_unpivot_empty_columns_list(self):
+    async def test_unpivot_empty_columns_list(self):
         """Unpivot with empty column list should be safe."""
         lf = pl.LazyFrame({"id": [1, 2, 3]})
-        result = check_unpivot_safety(lf, [])
+        result = await check_unpivot_safety(lf, [])
         assert result.safe is True
         assert result.actual_value == 0
 
@@ -367,31 +367,31 @@ class TestCheckSplitRowsSafety:
     def _pieces(column: str = "v") -> pl.Expr:
         return pl.col(column).str.split(",", literal=True)
 
-    def test_counts_every_piece_and_null_rows(self, monkeypatch):
+    async def test_counts_every_piece_and_null_rows(self, monkeypatch):
         monkeypatch.setattr("app.domain.execution.safety.settings.safety_max_split_rows", 100)
         lf = pl.LazyFrame({"v": ["a,b,c", None, "d"]})
-        result = check_split_rows_safety(lf, "v", self._pieces())
+        result = await check_split_rows_safety(lf, "v", self._pieces())
         assert result.safe is True
         assert result.actual_value == 5  # 3 pieces + 1 null row + 1 piece
 
-    def test_empty_lists_still_count_one_row(self, monkeypatch):
+    async def test_empty_lists_still_count_one_row(self, monkeypatch):
         monkeypatch.setattr("app.domain.execution.safety.settings.safety_max_split_rows", 100)
         lf = pl.LazyFrame({"v": [",", "a"]})
         pieces = self._pieces().list.filter(pl.element() != "")
-        assert check_split_rows_safety(lf, "v", pieces).actual_value == 2
+        assert (await check_split_rows_safety(lf, "v", pieces)).actual_value == 2
 
-    def test_unsafe_when_over_limit(self, monkeypatch):
+    async def test_unsafe_when_over_limit(self, monkeypatch):
         monkeypatch.setattr("app.domain.execution.safety.settings.safety_max_split_rows", 3)
         lf = pl.LazyFrame({"v": ["a,b", "c,d"]})
-        result = check_split_rows_safety(lf, "v", self._pieces())
+        result = await check_split_rows_safety(lf, "v", self._pieces())
         assert result.safe is False
         assert result.message is not None
         assert "Split Text would produce 4 rows from column 'v'" in result.message
 
-    def test_disabled_when_limit_zero(self, monkeypatch):
+    async def test_disabled_when_limit_zero(self, monkeypatch):
         monkeypatch.setattr("app.domain.execution.safety.settings.safety_max_split_rows", 0)
         lf = pl.LazyFrame({"v": ["a,b"] * 10})
-        result = check_split_rows_safety(lf, "v", self._pieces())
+        result = await check_split_rows_safety(lf, "v", self._pieces())
         assert result.safe is True
         assert result.actual_value is None
 

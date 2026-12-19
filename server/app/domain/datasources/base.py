@@ -6,6 +6,7 @@ from typing import Any
 
 import polars as pl
 
+from app.domain.execution.cancellation import collect_cancellable
 from app.domain.models.common import DataPreview, DataSchema
 from app.utils.errors import DataSourceError
 from app.utils.type_mapping import dataframe_to_dict_list, schema_from_polars
@@ -72,7 +73,7 @@ class LoaderBackedDataSource(DataSource):
             lf = await self._load(source, config)
             if columns:
                 lf = lf.select(columns)
-            df = lf.slice(offset, max_rows).collect()
+            df = await collect_cancellable(lf.slice(offset, max_rows))
             return DataPreview(
                 data_schema=schema_from_polars(df),
                 data=dataframe_to_dict_list(df),

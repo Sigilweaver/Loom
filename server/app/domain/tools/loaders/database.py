@@ -18,6 +18,7 @@ from app.domain.connections.query_policy import (
     validate_readonly_query,
 )
 from app.domain.connections.uri import guard_database_uri
+from app.domain.execution.cancellation import RunCancelledError, run_blocking
 from app.domain.tools.loaders.base import FileLoader
 from app.utils.errors import ToolError
 
@@ -86,14 +87,18 @@ class DatabaseLoader(FileLoader):
 
         try:
             # read_database_uri returns a DataFrame (eager)
-            # We convert to LazyFrame for consistency with the rest of the system
-            df = pl.read_database_uri(
+            # We convert to LazyFrame for consistency with the rest of the system.
+            # The query runs on a worker thread so the event loop stays free.
+            df = await run_blocking(
+                pl.read_database_uri,
                 query=query,
                 uri=source,
                 engine="connectorx",
             )
             return df.lazy()
 
+        except RunCancelledError:
+            raise
         except Exception as e:
             error_msg = str(e)
 

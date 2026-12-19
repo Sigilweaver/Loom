@@ -5,6 +5,7 @@ from typing import Any
 import polars as pl
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.domain.execution.cancellation import collect_cancellable, run_blocking
 from app.domain.execution.safety import check_pivot_safety, raise_if_unsafe
 from app.domain.models.common import ColumnSchema, DataSchema
 from app.domain.tools.base import BaseTool
@@ -149,10 +150,13 @@ class PivotTool(BaseTool):
         config = resolved_config
 
         # Safety check: prevent creating too many columns
-        raise_if_unsafe(check_pivot_safety(lf, on))
+        raise_if_unsafe(await check_pivot_safety(lf, on))
 
         op = self._build_operation(config)
-        result = op.execute(lf)
+        # Pivot is eager: collect and pivot off the event loop so a stop or
+        # the time limit can end the run while this reads the whole input.
+        df = await collect_cancellable(lf)
+        result = await run_blocking(op.execute, df.lazy())
 
         return {CommonSockets.OUTPUT: result}
 

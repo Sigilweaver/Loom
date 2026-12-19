@@ -3,8 +3,10 @@
 This module provides pre-execution validation to prevent tools from creating
 outputs that could crash the application (e.g., pivot creating millions of columns).
 
-The three original per-tool functions delegate to a single generic
-``check_cardinality`` helper. Public names/signatures are preserved.
+The per-tool checks delegate to a single generic ``check_cardinality``
+helper. They count rows or values with a query, which can read the whole
+input, so they are coroutines that collect off the event loop and stop with
+the run.
 """
 
 import logging
@@ -13,6 +15,7 @@ from dataclasses import dataclass
 import polars as pl
 
 from app.config import settings
+from app.domain.execution.cancellation import RunCancelledError, collect_cancellable
 from app.utils.errors import ToolError
 
 logger = logging.getLogger(__name__)
@@ -59,14 +62,16 @@ def check_cardinality(
     return SafetyCheckResult(safe=True, actual_value=count, limit_value=limit)
 
 
-def check_pivot_safety(lf: pl.LazyFrame, on_column: str) -> SafetyCheckResult:
+async def check_pivot_safety(lf: pl.LazyFrame, on_column: str) -> SafetyCheckResult:
     """Check pivot safety by counting unique values in the 'on' column."""
     limit = settings.safety_max_pivot_columns
     if limit == 0:
         return SafetyCheckResult(safe=True)
 
     try:
-        unique_count = lf.select(pl.col(on_column).n_unique()).collect().item()
+        unique_count = (await collect_cancellable(lf.select(pl.col(on_column).n_unique()))).item()
+    except RunCancelledError:
+        raise
     except Exception as e:
         logger.warning(f"Could not perform pivot safety check: {e}")
         return SafetyCheckResult(safe=True)
@@ -83,7 +88,7 @@ def check_pivot_safety(lf: pl.LazyFrame, on_column: str) -> SafetyCheckResult:
     return check_cardinality("Pivot", unique_count, limit, message=message)
 
 
-def check_cross_join_safety(
+async def check_cross_join_safety(
     left_lf: pl.LazyFrame,
     right_lf: pl.LazyFrame,
 ) -> SafetyCheckResult:
@@ -93,8 +98,10 @@ def check_cross_join_safety(
         return SafetyCheckResult(safe=True)
 
     try:
-        left_count = left_lf.select(pl.len()).collect().item()
-        right_count = right_lf.select(pl.len()).collect().item()
+        left_count = (await collect_cancellable(left_lf.select(pl.len()))).item()
+        right_count = (await collect_cancellable(right_lf.select(pl.len()))).item()
+    except RunCancelledError:
+        raise
     except Exception as e:
         logger.warning(f"Could not perform cross join safety check: {e}")
         return SafetyCheckResult(safe=True)
@@ -110,7 +117,7 @@ def check_cross_join_safety(
     return check_cardinality("Cross join", estimated_output, limit, message=message)
 
 
-def check_unpivot_safety(
+async def check_unpivot_safety(
     lf: pl.LazyFrame, columns_to_unpivot: list[str]
 ) -> SafetyCheckResult:
     """Check unpivot safety by estimating output row count."""
@@ -119,7 +126,9 @@ def check_unpivot_safety(
         return SafetyCheckResult(safe=True)
 
     try:
-        row_count = lf.select(pl.len()).collect().item()
+        row_count = (await collect_cancellable(lf.select(pl.len()))).item()
+    except RunCancelledError:
+        raise
     except Exception as e:
         logger.warning(f"Could not perform unpivot safety check: {e}")
         return SafetyCheckResult(safe=True)
@@ -136,7 +145,7 @@ def check_unpivot_safety(
     return check_cardinality("Unpivot", estimated_output, limit, message=message)
 
 
-def check_split_rows_safety(
+async def check_split_rows_safety(
     lf: pl.LazyFrame, column: str, pieces: pl.Expr
 ) -> SafetyCheckResult:
     """Check Split Text (rows mode) safety by counting the rows it would produce.
@@ -150,10 +159,12 @@ def check_split_rows_safety(
 
     try:
         row_count = (
-            lf.select(pieces.list.len().fill_null(1).clip(lower_bound=1).sum())
-            .collect()
-            .item()
-        )
+            await collect_cancellable(
+                lf.select(pieces.list.len().fill_null(1).clip(lower_bound=1).sum())
+            )
+        ).item()
+    except RunCancelledError:
+        raise
     except Exception as e:
         logger.warning(f"Could not perform split rows safety check: {e}")
         return SafetyCheckResult(safe=True)

@@ -69,7 +69,7 @@ Stop a run started with a `run_id`.
 
 The request must carry the same `Authorization` header as the run. In Hub mode that is the run's single-use server token, which the Server has already spent on authorizing the run and accepts once more only to stop that run. The Server keeps a SHA-256 digest of the header, not the header itself, and forgets it when the run ends.
 
-The executor checks for a stop before each tool. A query that is collecting is interrupted. Polars cannot interrupt a file that is being streamed out, so a Write tool that has started writing finishes its file first, and the run stops after it.
+The executor checks for a stop before each tool. Heavy work inside a tool (collecting a query, caching a blocking tool's output, eager reads such as Excel or a database query, safety counts) runs off the Server's event loop, so this request is answered while it runs, and the run stops at once. A query that is collecting is interrupted. Work that cannot be interrupted (a cache file being written, an eager read) finishes in the background and its result is discarded. Polars cannot interrupt a file that is being streamed out, so a Write tool that has started writing finishes its file first, and the run stops after it.
 
 ### POST /api/workflow/tool/execute
 
