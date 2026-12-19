@@ -18,12 +18,13 @@ import {
   getHubClient,
   hasHubClient,
   initHubClient,
+  normalizeHubUrl,
   type HubClient,
   type HubWorkflowRevision,
   type HubWorkflowSummary,
 } from "../api/hub";
-import { useSettingsStore } from "./settingsStore";
-import { useTabStore, type HubOrigin } from "./tabStore";
+import { useSettingsStore, whenHubTokenRestored } from "./settingsStore";
+import { useTabStore, type HubOrigin, type WorkflowSnapshot } from "./tabStore";
 import { useUIStore } from "./uiStore";
 import { useWorkflowStore } from "./workflowStore";
 import { confirmAction } from "./confirmStore";
@@ -41,27 +42,32 @@ interface HubWorkflowUIState {
   dialog: HubWorkflowDialog;
   /** Whether the Hub sign-in dialog is showing */
   loginOpen: boolean;
-  /** What to do once the user has signed in */
-  afterLogin: (() => void) | null;
+  /**
+   * What to do once the user has signed in: every Hub command that asked
+   * for the sign-in, in the order they asked.
+   */
+  afterLogin: (() => void)[];
   /** A save to the Hub is under way */
   saving: boolean;
   setDialog: (dialog: HubWorkflowDialog) => void;
+  /** Show the sign-in dialog; `afterLogin` runs once the user has signed in. */
   requestLogin: (afterLogin: () => void) => void;
-  /** Close the sign-in dialog; on success, carry on with what asked for it. */
+  /** Close the sign-in dialog; on success, carry on with everything that asked for it. */
   finishLogin: (signedIn: boolean) => void;
 }
 
 export const useHubWorkflowUI = create<HubWorkflowUIState>((set, get) => ({
   dialog: null,
   loginOpen: false,
-  afterLogin: null,
+  afterLogin: [],
   saving: false,
   setDialog: (dialog) => set({ dialog }),
-  requestLogin: (afterLogin) => set({ loginOpen: true, afterLogin }),
+  requestLogin: (afterLogin) =>
+    set((state) => ({ loginOpen: true, afterLogin: [...state.afterLogin, afterLogin] })),
   finishLogin: (signedIn) => {
-    const next = get().afterLogin;
-    set({ loginOpen: false, afterLogin: null });
-    if (signedIn && next) next();
+    const queued = get().afterLogin;
+    set({ loginOpen: false, afterLogin: [] });
+    if (signedIn) queued.forEach((next) => next());
   },
 }));
 
@@ -71,7 +77,7 @@ export const useHubWorkflowUI = create<HubWorkflowUIState>((set, get) => ({
 
 /** Two Hub addresses name the same Hub (ignoring trailing slashes). */
 export function sameHubUrl(a: string, b: string): boolean {
-  return a.replace(/\/+$/, "") === b.replace(/\/+$/, "");
+  return normalizeHubUrl(a) === normalizeHubUrl(b);
 }
 
 /** The file name a workflow is uploaded under. */
@@ -189,8 +195,13 @@ function notify(message: string, type: "error" | "warning" | "success" | "info",
 
 /** The Hub client for the current sign-in, or null when signed out. */
 function signedInClient(): HubClient | null {
-  if (hasHubClient()) return getHubClient();
   const { hub } = useSettingsStore.getState();
+  if (hasHubClient()) {
+    const client = getHubClient();
+    // Never send a sign-in to a Hub other than the one in Settings.
+    if (sameHubUrl(client.baseUrl, hub.url)) return client;
+    clearHubClient();
+  }
   if (hub.url && hub.sessionToken) {
     return initHubClient({ url: hub.url, sessionToken: hub.sessionToken });
   }
@@ -199,14 +210,21 @@ function signedInClient(): HubClient | null {
 
 /**
  * The Hub client, or null after asking the user to set up the Hub or sign
- * in. `retry` runs once they have signed in.
+ * in. `retry` runs once they have signed in. Waits for a remembered sign-in
+ * to be read back after start, so it is not asked for again.
  */
-function requireHub(retry: () => void): HubClient | null {
-  const { hub } = useSettingsStore.getState();
+async function requireHub(retry: () => void): Promise<HubClient | null> {
+  let { hub } = useSettingsStore.getState();
   if (!hub.url) {
     notify("Set up the Hub first: choose Hub under Execution in Settings and enter its address.", "warning");
     if (typeof window !== "undefined") window.dispatchEvent(new Event("open-settings"));
     return null;
+  }
+  if (!hub.sessionToken && hub.rememberLogin) {
+    await whenHubTokenRestored();
+    // Whatever the restore found, or a sign-out made meanwhile.
+    hub = useSettingsStore.getState().hub;
+    if (!hub.url) return null;
   }
   const client = signedInClient();
   if (!client) {
@@ -216,13 +234,21 @@ function requireHub(retry: () => void): HubClient | null {
   return client;
 }
 
+/**
+ * The Hub turned the sign-in down: forget it and ask the user to sign in
+ * again. `retry` runs once they have.
+ */
+export async function expireHubSignIn(retry: () => void): Promise<void> {
+  clearHubClient();
+  await useSettingsStore.getState().updateHubSessionToken(null);
+  notify("Your Hub sign-in has expired. Sign in again to continue.", "warning");
+  useHubWorkflowUI.getState().requestLogin(retry);
+}
+
 /** Report a failed Hub call; an expired sign-in asks the user to sign in again. */
 async function reportHubError(error: unknown, what: string, retry: () => void): Promise<void> {
   if (error instanceof HubError && error.statusCode === 401) {
-    clearHubClient();
-    await useSettingsStore.getState().updateHubSessionToken(null);
-    notify("Your Hub sign-in has expired. Sign in again to continue.", "warning");
-    useHubWorkflowUI.getState().requestLogin(retry);
+    await expireHubSignIn(retry);
     return;
   }
   logger.error(`Could not ${what}`, error);
@@ -231,14 +257,14 @@ async function reportHubError(error: unknown, what: string, retry: () => void): 
 }
 
 /** Show the Open from Hub dialog (after signing in if needed). */
-export function showOpenFromHub(): void {
-  if (!requireHub(showOpenFromHub)) return;
+export async function showOpenFromHub(): Promise<void> {
+  if (!(await requireHub(() => void showOpenFromHub()))) return;
   useHubWorkflowUI.getState().setDialog("open");
 }
 
 /** Show the Save to Hub as dialog (after signing in if needed). */
-export function showSaveToHubAs(): void {
-  if (!requireHub(showSaveToHubAs)) return;
+export async function showSaveToHubAs(): Promise<void> {
+  if (!(await requireHub(() => void showSaveToHubAs()))) return;
   useHubWorkflowUI.getState().setDialog("saveAs");
 }
 
@@ -251,14 +277,14 @@ export async function listHubWorkflows(): Promise<HubWorkflowSummary[]> {
 
 /**
  * Open a Hub workflow in a new tab, or switch to the tab that already holds
- * it. A blank, unchanged tab (like the one Studio starts with) is replaced.
+ * it. A blank tab (like the one Studio starts with) is replaced.
  * Returns whether it opened.
  */
 export async function openHubWorkflow(summary: HubWorkflowSummary): Promise<boolean> {
   const retry = () => void openHubWorkflow(summary);
-  const client = requireHub(retry);
+  const client = await requireHub(retry);
   if (!client) return false;
-  const hubUrl = useSettingsStore.getState().hub.url;
+  const hubUrl = client.baseUrl;
 
   const tabs = useTabStore.getState();
   const existing = tabs.tabs.find(
@@ -308,10 +334,60 @@ export async function openHubWorkflow(summary: HubWorkflowSummary): Promise<bool
   return true;
 }
 
-/** The active tab's workflow, as Save writes it. */
-function activeWorkflowFile(): { json: string; name: string } {
-  const { tools, wires, workflowMeta } = useWorkflowStore.getState();
-  return { json: WorkflowSerializer.toJSON(tools, wires, workflowMeta), name: workflowMeta.name };
+/**
+ * A tab's workflow as it is now: the active tab's lives in the workflow
+ * store, any other tab's in the tab store. Null once the tab is closed.
+ */
+function tabWorkflow(tabId: string): WorkflowSnapshot | null {
+  const { activeTabId, tabData, getTabById } = useTabStore.getState();
+  if (!getTabById(tabId)) return null;
+  if (tabId === activeTabId) {
+    const { tools, wires, workflowMeta } = useWorkflowStore.getState();
+    return { tools, wires, workflowMeta };
+  }
+  return tabData[tabId]?.workflow ?? null;
+}
+
+/** A tab's workflow file, as Save writes it. */
+function tabWorkflowJson(tabId: string, name?: string): string | null {
+  const workflow = tabWorkflow(tabId);
+  if (!workflow) return null;
+  const meta = name === undefined ? workflow.workflowMeta : { ...workflow.workflowMeta, name };
+  return WorkflowSerializer.toJSON(workflow.tools, workflow.wires, meta);
+}
+
+/**
+ * Record a finished save on the tab it was for, active or not. The tab is
+ * marked saved only if it still holds what was uploaded; changes made while
+ * saving keep it unsaved, now against the new revision.
+ */
+function recordHubSave(tabId: string, origin: HubOrigin, uploaded: string): void {
+  const tabs = useTabStore.getState();
+  if (!tabs.getTabById(tabId)) return;
+  tabs.setTabHubOrigin(tabId, origin);
+  if (tabWorkflowJson(tabId) === uploaded) {
+    useTabStore.getState().markTabClean(tabId);
+  } else {
+    useTabStore.getState().markTabDirty(tabId);
+  }
+}
+
+/** Give a tab's workflow a new name, whether or not it is the active tab. */
+function renameTabWorkflow(tabId: string, name: string): void {
+  const { activeTabId } = useTabStore.getState();
+  if (tabId === activeTabId) {
+    useWorkflowStore.getState().updateWorkflowMeta({ name });
+  } else {
+    useTabStore.setState((state) => {
+      const data = state.tabData[tabId];
+      if (!data) return {};
+      const workflow = { ...data.workflow, workflowMeta: { ...data.workflow.workflowMeta, name } };
+      return { tabData: { ...state.tabData, [tabId]: { ...data, workflow } } };
+    });
+  }
+  useTabStore.setState((state) => ({
+    tabs: state.tabs.map((t) => (t.id === tabId ? { ...t, name } : t)),
+  }));
 }
 
 function describeRevision(latest: HubWorkflowRevision | null, current: HubWorkflowSummary): string {
@@ -329,18 +405,23 @@ function describeRevision(latest: HubWorkflowRevision | null, current: HubWorkfl
 export async function saveActiveTabToHub(options: { overwrite?: boolean | undefined } = {}): Promise<boolean> {
   const { activeTabId } = useTabStore.getState();
   if (!activeTabId) return false;
-  const origin = useTabStore.getState().getTabById(activeTabId)?.hubOrigin;
+  return saveTabToHub(activeTabId, options);
+}
+
+async function saveTabToHub(tabId: string, options: { overwrite?: boolean | undefined }): Promise<boolean> {
+  const tab = useTabStore.getState().getTabById(tabId);
+  if (!tab) return false;
+  const origin = tab.hubOrigin;
   if (!origin) {
-    showSaveToHubAs();
+    await showSaveToHubAs();
     return false;
   }
 
-  const retry = () => void saveActiveTabToHub(options);
-  const client = requireHub(retry);
+  const retry = () => void saveTabToHub(tabId, options);
+  const client = await requireHub(retry);
   if (!client) return false;
 
-  const hubUrl = useSettingsStore.getState().hub.url;
-  if (!sameHubUrl(origin.hubUrl, hubUrl)) {
+  if (!sameHubUrl(origin.hubUrl, client.baseUrl)) {
     notify(
       `"${origin.name}" came from another Hub (${origin.hubUrl}). Switch to it in Settings, or use Save to Hub as to save a copy here.`,
       "warning",
@@ -351,9 +432,11 @@ export async function saveActiveTabToHub(options: { overwrite?: boolean | undefi
 
   const ui = useHubWorkflowUI.getState();
   if (ui.saving) return false;
+  const json = tabWorkflowJson(tabId);
+  const name = tabWorkflow(tabId)?.workflowMeta.name;
+  if (json === null || name === undefined) return false;
   useHubWorkflowUI.setState({ saving: true });
   try {
-    const { json, name } = activeWorkflowFile();
     const outcome = await saveHubRevision(client, origin, json, {
       fileName: hubFileName(name),
       message: "Saved from Studio",
@@ -368,14 +451,13 @@ export async function saveActiveTabToHub(options: { overwrite?: boolean | undefi
         message: `${describeRevision(outcome.latest, outcome.current)}${opened}. Saving now makes your version the latest; the other stays in the workflow's history.`,
         confirmLabel: "Save over it",
       });
-      if (confirmed) return saveActiveTabToHub({ overwrite: true });
+      // Saves the tab as it is once confirmed, even if another tab is active by then.
+      if (confirmed) return saveTabToHub(tabId, { overwrite: true });
       notify("Not saved. Use Save to Hub as to keep your version as a separate workflow.", "info", 6000);
       return false;
     }
 
-    // The tab may have changed while saving; record the save on the tab it was for.
-    useTabStore.getState().setTabHubOrigin(activeTabId, outcome.origin);
-    useTabStore.getState().markTabClean(activeTabId);
+    recordHubSave(tabId, outcome.origin, json);
     const revision = outcome.origin.revisionNumber;
     notify(`Saved to the Hub${revision ? ` as revision ${revision}` : ""}.`, "success");
     return true;
@@ -408,7 +490,8 @@ export async function saveActiveTabToHub(options: { overwrite?: boolean | undefi
 
 /**
  * Upload the active tab as a new Hub workflow. From then on the tab saves to
- * that workflow (and no longer to a file). Returns whether it saved.
+ * that workflow (and no longer to a file). The tab takes the new name only
+ * once the upload has worked. Returns whether it saved.
  */
 export async function saveActiveTabToHubAs(details: {
   name: string;
@@ -417,20 +500,26 @@ export async function saveActiveTabToHubAs(details: {
 }): Promise<boolean> {
   const { activeTabId } = useTabStore.getState();
   if (!activeTabId) return false;
-  const retry = () => void saveActiveTabToHubAs(details);
-  const client = requireHub(retry);
-  if (!client) return false;
-  const hubUrl = useSettingsStore.getState().hub.url;
+  return saveTabToHubAs(activeTabId, details);
+}
 
-  const name = details.name.trim();
-  if (name && name !== useWorkflowStore.getState().workflowMeta.name) {
-    // The Hub names a workflow after the name inside its file.
-    useWorkflowStore.getState().updateWorkflowMeta({ name });
-  }
+async function saveTabToHubAs(
+  tabId: string,
+  details: { name: string; folderPath?: string; message?: string }
+): Promise<boolean> {
+  const retry = () => void saveTabToHubAs(tabId, details);
+  const client = await requireHub(retry);
+  if (!client) return false;
+
+  const current = tabWorkflow(tabId);
+  if (!current) return false;
+  // The Hub names a workflow after the name inside its file.
+  const savedName = details.name.trim() || current.workflowMeta.name;
+  const json = tabWorkflowJson(tabId, savedName);
+  if (json === null) return false;
 
   useHubWorkflowUI.setState({ saving: true });
   try {
-    const { json, name: savedName } = activeWorkflowFile();
     const origin = await uploadHubWorkflow(
       client,
       json,
@@ -439,13 +528,12 @@ export async function saveActiveTabToHubAs(details: {
         folderPath: details.folderPath?.trim() || "/",
         message: details.message?.trim() || undefined,
       },
-      hubUrl
+      client.baseUrl
     );
-    useTabStore.getState().setTabHubOrigin(activeTabId, origin);
-    useTabStore.setState((state) => ({
-      tabs: state.tabs.map((t) => (t.id === activeTabId ? { ...t, name: savedName } : t)),
-    }));
-    useTabStore.getState().markTabClean(activeTabId);
+    if (useTabStore.getState().getTabById(tabId)) {
+      renameTabWorkflow(tabId, savedName);
+      recordHubSave(tabId, origin, json);
+    }
     notify(`Saved "${savedName}" to the Hub.`, "success");
     return true;
   } catch (error) {

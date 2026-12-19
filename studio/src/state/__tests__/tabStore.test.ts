@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useTabStore } from "../tabStore";
 import { useWorkflowStore } from "../workflowStore";
 import { useHistoryStore } from "../historyStore";
+import { useAIStore } from "../aiStore";
 import { useSettingsStore } from "../settingsStore";
 import { useUIStore, PreviewState } from "../uiStore";
 import { Tool, WorkflowMeta } from "../../domain/workflow/entities/workflow";
@@ -508,6 +509,26 @@ describe("TabStore", () => {
         const withTools = useTabStore.getState().createTab();
         useWorkflowStore.getState().addTool(createTestTool("t1"));
         expect(useTabStore.getState().isBlankTab(withTools)).toBe(false);
+      });
+
+      it("is false for an empty tab with an assistant conversation or a running agent", () => {
+        const chatted = useTabStore.getState().createTab();
+        useAIStore.setState({
+          messages: [{ id: "m1", role: "user", content: "Build me a report", timestamp: 1 }],
+        });
+        expect(useTabStore.getState().isBlankTab(chatted)).toBe(false);
+
+        // Still counts once another tab is active and the chat is stored with the tab.
+        useTabStore.getState().createTab();
+        expect(useTabStore.getState().isBlankTab(chatted)).toBe(false);
+
+        const working = useTabStore.getState().activeTabId!;
+        expect(useTabStore.getState().isBlankTab(working)).toBe(true);
+        useAIStore.setState({ agentTabId: working });
+        expect(useTabStore.getState().isBlankTab(working)).toBe(false);
+        useAIStore.setState({ agentTabId: null, runQueues: { [working]: ["next"] } });
+        expect(useTabStore.getState().isBlankTab(working)).toBe(false);
+        useAIStore.setState({ runQueues: {} });
       });
     });
 

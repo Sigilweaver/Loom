@@ -14,6 +14,7 @@ import type {
   FileOperations,
   SettingsOperations,
   CredentialOperations,
+  HubTokenEntry,
   BackendOperations,
   WindowOperations,
   BackendStatus,
@@ -129,6 +130,23 @@ const tauriAuthOps = createAuthOps({
 // Credential Operations Implementation
 // =============================================================================
 
+/**
+ * Read a remembered Hub sign-in back from its keychain entry, which holds the
+ * token together with the Hub it is for. Anything else is ignored.
+ */
+function parseHubTokenEntry(stored: string | null): HubTokenEntry | null {
+  if (!stored) return null;
+  try {
+    const value = JSON.parse(stored) as Partial<HubTokenEntry> | null;
+    if (value && typeof value.hubUrl === 'string' && typeof value.token === 'string' && value.token) {
+      return { hubUrl: value.hubUrl, token: value.token };
+    }
+  } catch {
+    // Not an entry this Studio wrote.
+  }
+  return null;
+}
+
 const tauriCredentialOps: CredentialOperations = {
   async isAvailable() {
     try {
@@ -170,11 +188,11 @@ const tauriCredentialOps: CredentialOperations = {
   },
 
   async getHubToken() {
-    return tauriInvoke<string | null>('get_hub_token');
+    return parseHubTokenEntry(await tauriInvoke<string | null>('get_hub_token'));
   },
 
-  async setHubToken(token) {
-    await tauriInvoke('set_hub_token', { token });
+  async setHubToken(entry) {
+    await tauriInvoke('set_hub_token', { token: entry ? JSON.stringify(entry) : null });
   },
 };
 

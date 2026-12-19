@@ -55,7 +55,8 @@ fn delete_password(id: &str) -> Result<(), String> {
 
 // ---------------------------------------------------------------------------
 // Hub sign-in token. Studio keeps it here only while "Remember login" is on;
-// otherwise it lives in memory for the session.
+// otherwise it lives in memory for the session. The stored text is opaque to
+// the shell: Studio writes the token together with the Hub address it is for.
 // ---------------------------------------------------------------------------
 
 /// Service name for the remembered Hub token, apart from connection secrets.
@@ -67,7 +68,7 @@ fn hub_token_entry() -> Result<keyring::Entry, String> {
         .map_err(|e| format!("Failed to open keychain entry: {e}"))
 }
 
-/// The remembered Hub token, if any.
+/// The remembered Hub sign-in, if any.
 #[tauri::command]
 pub async fn get_hub_token() -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(|| match hub_token_entry()?.get_password() {
@@ -79,7 +80,7 @@ pub async fn get_hub_token() -> Result<Option<String>, String> {
     .map_err(|e| e.to_string())?
 }
 
-/// Remember the Hub token, or forget it when `token` is null.
+/// Remember the Hub sign-in, or forget it when `token` is null.
 #[tauri::command]
 pub async fn set_hub_token(token: Option<String>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {

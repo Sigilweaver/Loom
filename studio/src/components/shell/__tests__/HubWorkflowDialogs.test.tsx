@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HubOpenDialog, HubSaveAsDialog } from "../HubWorkflowDialogs";
-import { clearHubClient, type HubWorkflowSummary } from "../../../api/hub";
+import { clearHubClient, hasHubClient, type HubWorkflowSummary } from "../../../api/hub";
+import { useHubWorkflowUI } from "@state/hubWorkflows";
 import { useSettingsStore } from "@state/settingsStore";
 import { useTabStore } from "@state/tabStore";
 import { useWorkflowStore } from "@state/workflowStore";
@@ -40,6 +41,7 @@ describe("Hub workflow dialogs", () => {
       hubTokenInSettings: false,
     });
     useTabStore.setState({ tabs: [], activeTabId: null, tabData: {} });
+    useHubWorkflowUI.setState({ dialog: null, loginOpen: false, afterLogin: [], saving: false });
   });
 
   afterEach(() => {
@@ -81,6 +83,23 @@ describe("Hub workflow dialogs", () => {
     render(<HubOpenDialog open onClose={vi.fn()} />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not list Hub workflows: Hub is down");
+  });
+
+  it("asks to sign in again when the Hub turns the sign-in down, then reopens", async () => {
+    fetchMock.mockResolvedValue(json({ detail: "Invalid or expired session" }, 401));
+    const onClose = vi.fn();
+    render(<HubOpenDialog open onClose={onClose} />);
+
+    await waitFor(() => expect(useHubWorkflowUI.getState().loginOpen).toBe(true));
+    expect(onClose).toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(useSettingsStore.getState().hub.sessionToken).toBeNull();
+    expect(hasHubClient()).toBe(false);
+
+    // Signing in carries on to the dialog.
+    useSettingsStore.setState({ hub: { url: HUB, rememberLogin: false, sessionToken: "s2" } });
+    useHubWorkflowUI.getState().finishLogin(true);
+    await waitFor(() => expect(useHubWorkflowUI.getState().dialog).toBe("open"));
   });
 
   it("Save to Hub as starts from the workflow's name", async () => {

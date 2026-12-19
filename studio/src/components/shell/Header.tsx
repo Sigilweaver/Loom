@@ -194,11 +194,11 @@ const Header = forwardRef<HeaderRef, object>((_, ref) => {
                   </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-52">
-                  <DropdownMenuItem onSelect={showOpenFromHub}>Open from Hub...</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => void showOpenFromHub()}>Open from Hub...</DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => void saveActiveTabToHub()}>
                     {hubOrigin ? "Save to Hub" : "Save to Hub..."}
                   </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={showSaveToHubAs}>Save to Hub as...</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => void showSaveToHubAs()}>Save to Hub as...</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             )}

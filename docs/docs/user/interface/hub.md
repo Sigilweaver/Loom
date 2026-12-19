@@ -31,7 +31,9 @@ Studio connects to Hub for connections, for running workflows, and to open and s
 4. Click **Login to Hub** and sign in with your Hub username and password, or with an API token (below).
 5. Optionally turn on **Remember login** to stay signed in after Studio restarts.
 
-The status box shows **Connected as** your username when it works.
+The status box shows **Connected as** your username when it works. If Studio cannot reach the Hub (you are offline, or the Hub is down), the status box says so and keeps your sign-in for when the Hub is back; only a sign-in the Hub turns down is forgotten.
+
+A sign-in belongs to the Hub that issued it. Changing the **Hub URL** signs you out (and forgets a remembered sign-in), so sign in again to the new Hub.
 
 ### Sign in with an API token
 
@@ -45,7 +47,7 @@ The token acts as you until it expires or you revoke it in the Hub web app. **Lo
 
 ### Remember login
 
-With **Remember login** off, Studio keeps your sign-in only until it closes. With it on, the desktop app keeps the sign-in (session or API token) in the system keychain (Keychain on macOS, Credential Manager on Windows, Secret Service on Linux). Where there is no keychain, such as the web build or a Linux desktop without a keyring service, it is saved with Studio's settings instead. Turning **Remember login** off forgets the saved sign-in at once; you stay signed in until Studio closes.
+With **Remember login** off, Studio keeps your sign-in only until it closes. With it on, the desktop app keeps the sign-in (session or API token) in the system keychain (Keychain on macOS, Credential Manager on Windows, Secret Service on Linux), together with the Hub it is for; after a restart Studio uses it only for that Hub. Where there is no keychain, such as the web build or a Linux desktop without a keyring service, it is saved with Studio's settings instead. If the keychain refuses to store it, Studio says so once and saves it with the settings. Turning **Remember login** off forgets the saved sign-in at once; you stay signed in until Studio closes.
 
 ## Open and save Hub workflows
 
@@ -53,9 +55,9 @@ In Hub mode, the header has a **Hub** menu:
 
 | Command               | What it does |
 | --------------------- | ------------ |
-| **Open from Hub...**  | Lists the workflows you can open (your own; auditors and administrators see everyone's), with owner and last change. Type to filter by name, owner, folder or tag, then click one. It opens at its newest revision in a new tab, replacing an empty Untitled tab. If it is already open, Studio switches to that tab. |
+| **Open from Hub...**  | Lists the workflows you can open (your own; auditors and administrators see everyone's), with owner and last change. Type to filter by name, owner, folder or tag, then click one. It opens at its newest revision in a new tab, replacing an empty, never-saved tab with no assistant chat (such as the Untitled tab Studio starts with). If it is already open, Studio switches to that tab. |
 | **Save to Hub**       | Saves the tab as a new revision of the Hub workflow it came from. For a tab that is not on the Hub yet, this works like **Save to Hub as**. |
-| **Save to Hub as...** | Uploads the tab as a new Hub workflow, with a name, folder and optional note. From then on the tab saves to that workflow. |
+| **Save to Hub as...** | Uploads the tab as a new Hub workflow, with a name, folder and optional note. The tab takes the new name once the upload works. From then on the tab saves to that workflow. |
 
 A tab opened from or saved to the Hub shows a cloud icon, and the header shows **Hub** with the revision number. For such a tab, `Ctrl+S` saves the next revision to the Hub instead of writing a file. **Save As** to a file switches the tab back to saving to that file.
 
@@ -63,7 +65,9 @@ Some saves need a decision:
 
 - **Someone saved a newer revision.** Before saving, Studio checks whether the workflow changed on the Hub since you opened it. If it did, it says who saved which revision and asks before saving. **Save over it** makes your version the latest; the other stays in the workflow's version history. **Cancel** saves nothing; use **Save to Hub as** to keep your version as a separate workflow.
 - **The workflow belongs to someone else.** Only the person who uploaded a workflow can save new revisions of it. Use **Save to Hub as** to save your own copy.
-- **Your sign-in expired.** Studio asks you to sign in again and then carries on.
+- **Your sign-in expired.** Studio asks you to sign in again and then carries on, whether you were opening, listing or saving.
+
+You can keep editing while a save is under way. Changes you make in the meantime are not part of that revision, so the tab stays marked as unsaved until you save again.
 
 Folders, tags, version history and restoring old versions are in the Hub web app.
 

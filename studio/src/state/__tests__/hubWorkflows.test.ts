@@ -2,8 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import type { Tool } from "@domain/workflow/entities/workflow";
 import { WorkflowSerializer } from "@domain/workflow/services/WorkflowSerializer";
-import { clearHubClient, hasHubClient, type HubClient, type HubWorkflowSummary } from "../../api/hub";
+import { clearHubClient, hasHubClient, initHubClient, type HubClient, type HubWorkflowSummary } from "../../api/hub";
 import { useWorkflowFiles } from "../../hooks/useWorkflowFiles";
+import { useAIStore } from "../aiStore";
 import { useConfirmStore } from "../confirmStore";
 import {
   fetchHubWorkflow,
@@ -19,6 +20,8 @@ import { useTabStore, type HubOrigin } from "../tabStore";
 import { useUIStore } from "../uiStore";
 import { useWorkflowStore } from "../workflowStore";
 import { DEFAULT_SETTINGS } from "../../types/settings";
+import { mockPlatformCapabilities, mockPlatformCredentials } from "../../test-setup";
+import { capabilitiesReady } from "@platform";
 
 const HUB = "https://hub.example";
 
@@ -170,6 +173,9 @@ interface FakeHub {
   revisions: ReturnType<typeof revision>[];
   files: Record<string, string>;
   putStatus: number;
+  postStatus: number;
+  /** Runs while the Hub handles an upload, like a user working meanwhile */
+  duringUpload?: () => void;
   requests: { method: string; path: string; body?: BodyInit | null }[];
 }
 
@@ -196,6 +202,7 @@ function installFakeHub(hub: FakeHub, fetchMock: ReturnType<typeof vi.fn>) {
       return new Response(hub.files[download[1]!] ?? "", { status: 200 });
     }
     if (method === "PUT" && path === "/api/v1/workflows/w1") {
+      hub.duringUpload?.();
       if (hub.putStatus !== 200) {
         const detail =
           hub.putStatus === 403 ? "Cannot update workflows uploaded by other users" : "Invalid or expired session";
@@ -207,6 +214,8 @@ function installFakeHub(hub: FakeHub, fetchMock: ReturnType<typeof vi.fn>) {
       return jsonResponse(summary({ checksum: hub.checksum }));
     }
     if (method === "POST" && path === "/api/v1/workflows") {
+      hub.duringUpload?.();
+      if (hub.postStatus !== 201) return jsonResponse({ detail: "Storage is full" }, hub.postStatus);
       hub.checksum = "c1";
       hub.revisions = [revision(1, "c1")];
       return jsonResponse({ id: "w1", name: "Copy", message: "ok" }, 201);
@@ -226,6 +235,7 @@ describe("Hub workflows in Studio", () => {
       revisions: [revision(2, "c2"), revision(1, "c1")],
       files: { r2: workflowFile("Sales"), r1: workflowFile("Sales (old)") },
       putStatus: 200,
+      postStatus: 201,
       requests: [],
     };
     installFakeHub(hub, fetchMock);
@@ -239,7 +249,7 @@ describe("Hub workflows in Studio", () => {
     });
     useTabStore.setState({ tabs: [], activeTabId: null, tabData: {} });
     useWorkflowStore.setState({ tools: [], wires: [], selectedTool: null });
-    useHubWorkflowUI.setState({ dialog: null, loginOpen: false, afterLogin: null, saving: false });
+    useHubWorkflowUI.setState({ dialog: null, loginOpen: false, afterLogin: [], saving: false });
     useConfirmStore.setState({ pending: null });
     useUIStore.setState({ notification: { message: "", type: "info", isVisible: false, duration: 4000 } });
   });
@@ -377,19 +387,19 @@ describe("Hub workflows in Studio", () => {
     expect(useSettingsStore.getState().hub.sessionToken).toBeNull();
     expect(hasHubClient()).toBe(false);
     expect(useHubWorkflowUI.getState().loginOpen).toBe(true);
-    expect(useHubWorkflowUI.getState().afterLogin).toBeTypeOf("function");
+    expect(useHubWorkflowUI.getState().afterLogin).toHaveLength(1);
   });
 
-  it("asks to sign in before opening when signed out", () => {
+  it("asks to sign in before opening when signed out", async () => {
     useSettingsStore.setState({ hub: { url: HUB, rememberLogin: false, sessionToken: null } });
 
-    showOpenFromHub();
+    await showOpenFromHub();
 
     expect(useHubWorkflowUI.getState()).toMatchObject({ loginOpen: true, dialog: null });
     // Signing in carries on to the dialog.
     useSettingsStore.setState({ hub: { url: HUB, rememberLogin: false, sessionToken: "s2" } });
     useHubWorkflowUI.getState().finishLogin(true);
-    expect(useHubWorkflowUI.getState().dialog).toBe("open");
+    await vi.waitFor(() => expect(useHubWorkflowUI.getState().dialog).toBe("open"));
   });
 
   it("Save to Hub as uploads a new workflow and the tab saves there from then on", async () => {
@@ -414,5 +424,164 @@ describe("Hub workflows in Studio", () => {
     const tab = activeTab()!;
     expect(tab.filePath).toBeUndefined();
     expect(tab).toMatchObject({ name: "Copy", isDirty: false, hubOrigin: { workflowId: "w1", revisionNumber: 1 } });
+  });
+  describe("while a save is under way", () => {
+    const tabNamed = (name: string) => useTabStore.getState().tabs.find((t) => t.name === name)!;
+
+    it("keeps changes made meanwhile unsaved, against the new revision", async () => {
+      await openSales();
+      const salesId = useTabStore.getState().activeTabId!;
+      hub.duringUpload = () => {
+        useWorkflowStore.setState({ tools: [...useWorkflowStore.getState().tools, filter("f2")] });
+        useTabStore.getState().markTabDirty(salesId);
+      };
+
+      await expect(saveActiveTabToHub()).resolves.toBe(true);
+
+      const uploaded = JSON.parse(await ((puts()[0]!.body as FormData).get("file") as File).text());
+      expect(uploaded.tools.map((t: Tool) => t.id)).toEqual(["f1"]);
+      expect(activeTab()).toMatchObject({ isDirty: true, hubOrigin: { revisionNumber: 3, checksum: "c3" } });
+    });
+
+    it("records the save on its own tab after a switch, and checks that tab's changes", async () => {
+      await openSales();
+      const salesId = useTabStore.getState().activeTabId!;
+      hub.duringUpload = () => {
+        useWorkflowStore.setState({ tools: [...useWorkflowStore.getState().tools, filter("f2")] });
+        useTabStore.getState().markTabDirty(salesId);
+        useTabStore.getState().createTab("Other");
+      };
+
+      await expect(saveActiveTabToHub()).resolves.toBe(true);
+
+      expect(useTabStore.getState().getTabById(salesId)).toMatchObject({
+        isDirty: true,
+        hubOrigin: { revisionNumber: 3 },
+      });
+      expect(tabNamed("Other")).toMatchObject({ isDirty: false });
+      expect(tabNamed("Other").hubOrigin).toBeUndefined();
+    });
+
+    it("marks its own tab saved after a switch when nothing changed", async () => {
+      await openSales();
+      const salesId = useTabStore.getState().activeTabId!;
+      useTabStore.getState().markTabDirty(salesId);
+      hub.duringUpload = () => {
+        useTabStore.getState().createTab("Other");
+      };
+
+      await expect(saveActiveTabToHub()).resolves.toBe(true);
+
+      expect(useTabStore.getState().getTabById(salesId)).toMatchObject({
+        isDirty: false,
+        hubOrigin: { revisionNumber: 3 },
+      });
+      expect(activeTab()?.name).toBe("Other");
+    });
+
+    it("saving over a newer revision saves the tab it was for, even after a switch", async () => {
+      await openSales();
+      const salesId = useTabStore.getState().activeTabId!;
+      hub.checksum = "c3";
+      hub.revisions = [revision(3, "c3"), ...hub.revisions];
+
+      const saving = saveActiveTabToHub();
+      await vi.waitFor(() => expect(useConfirmStore.getState().pending).not.toBeNull());
+      useTabStore.getState().createTab("Other");
+      useConfirmStore.getState().answer(true);
+
+      await expect(saving).resolves.toBe(true);
+      expect(puts()).toHaveLength(1);
+      const uploaded = JSON.parse(await ((puts()[0]!.body as FormData).get("file") as File).text());
+      expect(uploaded.meta.name).toBe("Sales");
+      expect(useTabStore.getState().getTabById(salesId)?.hubOrigin?.revisionNumber).toBe(4);
+      expect(tabNamed("Other").hubOrigin).toBeUndefined();
+    });
+  });
+
+  it("Save to Hub as keeps the old name when the upload fails", async () => {
+    useTabStore.getState().createTab("Local", {
+      tools: [filter("f1")],
+      wires: [],
+      workflowMeta: { name: "Local", description: "", author: "a", workflowId: "d", created: "" },
+    });
+    hub.postStatus = 500;
+
+    await expect(saveActiveTabToHubAs({ name: "Copy" })).resolves.toBe(false);
+
+    expect(useWorkflowStore.getState().workflowMeta.name).toBe("Local");
+    expect(activeTab()).toMatchObject({ name: "Local" });
+    expect(activeTab()?.hubOrigin).toBeUndefined();
+    expect(notification()).toContain("Storage is full");
+  });
+
+  it("does not replace a blank tab that has an assistant conversation", async () => {
+    const chatTab = useTabStore.getState().createTab("Untitled Workflow");
+    useAIStore.setState({ messages: [{ id: "m1", role: "user", content: "hello", timestamp: 1 }] });
+
+    await openSales();
+
+    expect(useTabStore.getState().tabs.map((t) => t.id)).toContain(chatTab);
+    useAIStore.setState({ messages: [] });
+  });
+
+  it("builds the tab's Hub address from the signed-in client", async () => {
+    useSettingsStore.setState({ hub: { url: `${HUB}/`, rememberLogin: false, sessionToken: "s1" } });
+
+    await openSales();
+
+    expect(activeTab()?.hubOrigin?.hubUrl).toBe(HUB);
+  });
+
+  it("does not send the sign-in to a Hub other than the one in Settings", async () => {
+    initHubClient({ url: "https://other.example", sessionToken: "elsewhere" });
+
+    await openSales();
+
+    expect(fetchMock.mock.calls.every(([url]) => String(url).startsWith(HUB))).toBe(true);
+    expect(activeTab()?.hubOrigin?.hubUrl).toBe(HUB);
+  });
+
+  it("carries on with every command that asked for the sign-in", () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    useHubWorkflowUI.getState().requestLogin(first);
+    useHubWorkflowUI.getState().requestLogin(second);
+
+    useHubWorkflowUI.getState().finishLogin(true);
+
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(useHubWorkflowUI.getState().afterLogin).toEqual([]);
+  });
+
+  it("waits for a remembered sign-in instead of asking for one", async () => {
+    localStorage.setItem(
+      "application-settings",
+      JSON.stringify({
+        ...DEFAULT_SETTINGS,
+        executionMode: "hub",
+        hub: { url: HUB, rememberLogin: true, sessionToken: null },
+      })
+    );
+    mockPlatformCapabilities.secureStorage = true;
+    mockPlatformCredentials.getHubToken.mockResolvedValueOnce({ hubUrl: HUB, token: "kept" });
+    // The keychain probe answers only after the command was given.
+    let answerProbe: () => void = () => {};
+    vi.mocked(capabilitiesReady).mockReturnValueOnce(new Promise<void>((resolve) => (answerProbe = resolve)));
+    try {
+      await useSettingsStore.getState().loadSettings();
+      const showing = showOpenFromHub();
+      await Promise.resolve();
+      expect(useHubWorkflowUI.getState().loginOpen).toBe(false);
+
+      answerProbe();
+      await showing;
+
+      expect(useHubWorkflowUI.getState()).toMatchObject({ loginOpen: false, dialog: "open" });
+      expect(useSettingsStore.getState().hub.sessionToken).toBe("kept");
+    } finally {
+      localStorage.clear();
+    }
   });
 });

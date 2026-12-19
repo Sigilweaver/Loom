@@ -151,6 +151,11 @@ export function isHubApiToken(token: string | null | undefined): boolean {
   return !!token && token.startsWith(HUB_API_TOKEN_PREFIX);
 }
 
+/** A Hub address in one form: no surrounding spaces or trailing slashes. */
+export function normalizeHubUrl(url: string): string {
+  return url.trim().replace(/\/+$/, '');
+}
+
 /** Options for saving a workflow file to the Hub */
 export interface HubWorkflowSaveOptions {
   /** File name sent with the upload; must end in .swwf */
@@ -183,8 +188,13 @@ export class HubClient {
   private sessionToken: string | null;
 
   constructor(config: HubConfig) {
-    this.url = config.url.replace(/\/$/, ''); // Remove trailing slash
+    this.url = normalizeHubUrl(config.url);
     this.sessionToken = config.sessionToken;
+  }
+
+  /** The Hub address this client talks to (see normalizeHubUrl). */
+  get baseUrl(): string {
+    return this.url;
   }
 
   /**

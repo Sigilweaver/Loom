@@ -153,7 +153,10 @@ interface TabState {
   // Queries
   getTabById: (tabId: string) => Tab | undefined;
   hasUnsavedChanges: (tabId: string) => boolean;
-  /** An empty, unchanged tab that was never saved (like the one Studio opens at start). */
+  /**
+   * An empty, unchanged tab that was never saved and has no assistant
+   * conversation or running agent (like the one Studio opens at start).
+   */
   isBlankTab: (tabId: string) => boolean;
   getTabName: (tabId: string) => string;
 }
@@ -739,6 +742,15 @@ export const useTabStore = create<TabState>()(
         const { activeTabId, tabData } = get();
         const tab = get().getTabById(tabId);
         if (!tab || tab.isDirty || tab.filePath || tab.hubOrigin) return false;
+        // A conversation with the assistant, or an agent working on the tab,
+        // would be lost with it.
+        const ai = useAIStore.getState();
+        if (ai.agentTabId === tabId || (ai.runQueues[tabId]?.length ?? 0) > 0) return false;
+        if (tabId === activeTabId && ai.isGenerating) return false;
+        const session = tabId === activeTabId ? ai.snapshotSession() : tabData[tabId]?.aiSession;
+        if (session && (session.messages.length > 0 || session.threads?.some((t) => t.messages.length > 0))) {
+          return false;
+        }
         // The active tab's latest state lives in the workflow store.
         const workflow =
           tabId === activeTabId ? useWorkflowStore.getState() : tabData[tabId]?.workflow;

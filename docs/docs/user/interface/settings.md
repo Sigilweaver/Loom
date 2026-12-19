@@ -24,7 +24,7 @@ Choose where workflows run. See [Execution modes](../concepts.md#execution-modes
 | **Auto-start bundled server** | Bundled           | Start the bundled Server when the app launches. Desktop Full builds only. Takes effect the next time Studio starts. |
 | **Preview Rows**              | Bundled, External | Rows shown in data previews. Default 100.                         |
 | **Status**, **Test**          | Bundled, External | Whether the Server answers: **Connected**, **Can't reach** (nothing answered at the address) or **Can't use** (something answered but refused, for example because the Server needs a session token). Studio checks when you open the section and after you change the URL. **Test** checks again. |
-| **Hub URL**                   | Hub               | Your Hub's address, for example `https://hub.example.com`.        |
+| **Hub URL**                   | Hub               | Your Hub's address, for example `https://hub.example.com`. Changing it signs you out, so a sign-in is only ever sent to the Hub that issued it. |
 | **Remember login**            | Hub               | Stay signed in after Studio restarts. The desktop app keeps the sign-in in the system keychain; see [Using Hub](./hub.md#remember-login). |
 | **Login to Hub** / **Logout** | Hub               | Sign in with your Hub username and password, or with an API token from the Hub web app. |
 

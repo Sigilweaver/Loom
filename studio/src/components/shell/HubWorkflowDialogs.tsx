@@ -6,11 +6,13 @@
 import React, { useEffect, useId, useMemo, useState } from 'react';
 import { AlertCircle, Loader2, Search } from 'lucide-react';
 import { Button, Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui';
-import type { HubWorkflowSummary } from '../../api/hub';
+import { HubError, type HubWorkflowSummary } from '../../api/hub';
 import {
+  expireHubSignIn,
   listHubWorkflows,
   openHubWorkflow,
   saveActiveTabToHubAs,
+  showOpenFromHub,
   useHubWorkflowUI,
 } from '@state/hubWorkflows';
 import { useSettingsStore } from '@state/settingsStore';
@@ -79,11 +81,20 @@ export const HubOpenDialog: React.FC<{ open: boolean; onClose: () => void }> = (
         setWorkflows([...list].sort((a, b) => b.updated_at.localeCompare(a.updated_at)));
       })
       .catch((err: unknown) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : String(err));
+        if (cancelled) return;
+        if (err instanceof HubError && err.statusCode === 401) {
+          // The sign-in expired: sign in again, then come back here.
+          onClose();
+          void expireHubSignIn(() => void showOpenFromHub());
+          return;
+        }
+        setError(err instanceof Error ? err.message : String(err));
       });
     return () => {
       cancelled = true;
     };
+    // Load once per opening; onClose changes on every render of the host.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   const shown = useMemo(
@@ -130,7 +141,7 @@ export const HubOpenDialog: React.FC<{ open: boolean; onClose: () => void }> = (
           )}
 
           {!workflows && !error && (
-            <div className="flex items-center gap-2 py-6 justify-center text-sm text-theme-text-tertiary">
+            <div role="status" className="flex items-center gap-2 py-6 justify-center text-sm text-theme-text-tertiary">
               <Loader2 className="w-4 h-4 animate-spin" aria-hidden />
               Loading workflows...
             </div>
