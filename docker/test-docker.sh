@@ -181,15 +181,15 @@ test_compose_syntax() {
         docker compose -f docker-compose.yml config 2>&1 | head -20
     fi
     
-    # Validate override file
-    if [ -f docker-compose.override.yml ]; then
-        if docker compose -f docker-compose.yml -f docker-compose.override.yml config --quiet 2>/dev/null; then
-            log_success "docker-compose.override.yml: syntax valid"
+    # Validate the development overlay
+    if [ -f docker-compose.dev.yml ]; then
+        if docker compose -f docker-compose.yml -f docker-compose.dev.yml config --quiet 2>/dev/null; then
+            log_success "docker-compose.dev.yml: syntax valid"
         else
-            log_fail "docker-compose.override.yml: syntax invalid"
+            log_fail "docker-compose.dev.yml: syntax invalid"
         fi
     else
-        log_skip "docker-compose.override.yml not found"
+        log_skip "docker-compose.dev.yml not found"
     fi
     
     # Check for required services
@@ -566,25 +566,32 @@ test_env_files() {
     
     if [ -f "$env_example" ]; then
         log_success ".env.example exists"
-        
-        # Check for required variables
-        local required_vars=(
-            "SESSION_SECRET"
-            "CONNECTION_ENCRYPTION_KEY"
-            "SERVER_REGISTRATION_SECRET"
-            "POSTGRES_PASSWORD"
-        )
-        
-        for var in "${required_vars[@]}"; do
-            if grep -q "^$var=" "$env_example" || grep -q "^# $var=" "$env_example"; then
-                log_success ".env.example: documents $var"
-            else
-                log_fail ".env.example: missing $var"
-            fi
-        done
+        if grep -q "^VERSION=" "$env_example"; then
+            log_success ".env.example: sets VERSION"
+        else
+            log_fail ".env.example: does not set VERSION"
+        fi
     else
         log_fail ".env.example not found"
     fi
+    
+    # Every secret file the compose file mounts is created by init-secrets.sh
+    local secret
+    for secret in $(sed -n 's|^ *file: .*/\([a-z_]*\)$|\1|p' "$DOCKER_DIR/docker-compose.yml"); do
+        if grep -q "^    $secret$" "$DOCKER_DIR/init-secrets.sh"; then
+            log_success "init-secrets.sh: creates $secret"
+        else
+            log_fail "init-secrets.sh: does not create $secret"
+        fi
+    done
+    
+    # Optional per-service settings files hold secrets too
+    local optional
+    for optional in hub.env server.env; do
+        if [ -f "$DOCKER_DIR/$optional" ] && ! git check-ignore "$DOCKER_DIR/$optional" >/dev/null 2>&1; then
+            log_fail "$optional exists and is NOT gitignored"
+        fi
+    done
     
     # Check no actual secrets in repo (verify they're gitignored if they exist)
     if [ -f "$DOCKER_DIR/.env" ]; then

@@ -2,10 +2,18 @@
 # Sigilweaver Loom Production Docker Compose
 # =============================================================================
 #
-# Usage:
-#   1. Copy .env.example to .env and fill in required values
-#   2. docker compose up -d
-#   3. Scale servers: docker compose up -d --scale server=3
+# Usage (full walkthrough: docs/docs/admin/deployment.md):
+#   1. ./init-secrets.sh                 # create missing secret files
+#   2. cp .env.example .env              # set VERSION, PUBLIC_ENDPOINT_URL
+#   3. docker compose up -d
+#
+# Optional files:
+#   hub.env / server.env                 # any other Hub or Server setting
+#   docker-compose.tls.yml               # Caddy HTTPS front for the Hub
+#   docker-compose.dev.yml               # local development only
+#
+# Each extra Server needs its own token and service definition; do not use
+# `docker compose --scale server=N` (the copies would share one token).
 #
 # Security Features:
 #   - Read-only root filesystems
@@ -19,15 +27,10 @@
 name: sigilweaver-loom
 
 # =============================================================================
-# Secrets (recommended for production)
+# Secrets
 # =============================================================================
-# Create secrets with:
-#   echo "your-secret-value" | docker secret create session_secret -
-#   echo "your-fernet-key" | docker secret create connection_encryption_key -
-#   echo "your-secret-value" | docker secret create server_registration_secret -
-#   echo "your-password" | docker secret create postgres_password -
-#
-# For non-swarm mode, use file-based secrets (see below)
+# File-based secrets in ${SECRETS_DIR:-./.secrets}. Create any that are
+# missing with ./init-secrets.sh (it never overwrites an existing file).
 # =============================================================================
 secrets:
   session_secret:
@@ -38,6 +41,8 @@ secrets:
     file: ${SECRETS_DIR:-./.secrets}/server_registration_secret
   postgres_password:
     file: ${SECRETS_DIR:-./.secrets}/postgres_password
+  server_token:
+    file: ${SECRETS_DIR:-./.secrets}/server_token
 
 services:
   # ===========================================================================
@@ -49,8 +54,7 @@ services:
     init: true
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-sigilweaver_loom}
-      # In production: reads password from Docker secret file
-      # In development: override file sets POSTGRES_PASSWORD env var instead
+      # Reads the password from the Docker secret file
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
       POSTGRES_DB: ${POSTGRES_DB:-sigilweaver_loom_hub}
     secrets:
@@ -93,6 +97,12 @@ services:
       - connection_encryption_key
       - server_registration_secret
       - postgres_password
+    # Optional: any other Hub setting (OIDC_*, RATE_LIMIT_*,
+    # SESSION_COOKIE_SECURE, ...). See hub.env.example. Values under
+    # `environment:` below take precedence over this file.
+    env_file:
+      - path: ./hub.env
+        required: false
     environment:
       # Runtime mode - enforces secret validation at startup
       ENVIRONMENT: production
@@ -121,6 +131,11 @@ services:
       # read-only, so both must point at the mounted volumes below.
       WORKFLOW_STORAGE_PATH: /app/data/workflows
       ARTIFACT_STORAGE_PATH: /app/data/artifacts
+
+      # Each Server re-registers every 30 seconds (120 times an hour, counted
+      # per Server address). Hub's default of 20/hour would refuse most of
+      # them, so allow the heartbeat plus restarts.
+      RATE_LIMIT_SERVER_REGISTRATION: ${RATE_LIMIT_SERVER_REGISTRATION:-300/hour}
 
       # Logging
       LOG_LEVEL: ${LOG_LEVEL:-info}
@@ -167,13 +182,26 @@ services:
         condition: service_healthy
     secrets:
       - server_registration_secret
+      - server_token
+    # Optional: any other Server setting (execution limits, ...). See
+    # server.env.example. Values under `environment:` below take precedence.
+    env_file:
+      - path: ./server.env
+        required: false
     environment:
       # Hub connection
       HUB_URL: http://hub:25802
       HUB_REGISTRATION_SECRET_FILE: /run/secrets/server_registration_secret
-      # Fallback to env var for backwards compatibility
+      # This Server's identity in Hub; the Server registers itself with it
+      HUB_SERVER_TOKEN_FILE: /run/secrets/server_token
+      # Fallback to env vars for backwards compatibility
       HUB_REGISTRATION_SECRET: ${SERVER_REGISTRATION_SECRET:-}
+      HUB_SERVER_TOKEN: ${HUB_SERVER_TOKEN:-}
       SERVER_NAME: ${SERVER_NAME:-server-${HOSTNAME:-1}}
+      # Address Hub and Studio use to reach this Server. The default works
+      # for Hub inside the Docker network; set it in .env to an address your
+      # Studio users can reach too, e.g. http://loom.example.lan:25811
+      PUBLIC_ENDPOINT_URL: ${PUBLIC_ENDPOINT_URL:-http://server:25811}
 
       # Authentication
       AUTH_MODE: hub
@@ -201,8 +229,9 @@ services:
     networks:
       - sigilweaver-loom-internal
       - sigilweaver-loom-external
-    # Port exposed for direct Studio -> Server connections (bypassing Hub)
-    # Remove this section if all traffic should route through Hub
+    # Published for Studio, which runs workflows on the Server directly at
+    # PUBLIC_ENDPOINT_URL. Bind it to loopback (SERVER_PORT=127.0.0.1:25811)
+    # if no Studio user connects to this Server directly.
     ports:
       - "${SERVER_PORT:-25811}:25811"
     healthcheck:
@@ -211,7 +240,7 @@ services:
       timeout: 10s
       start_period: 5s
       retries: 3
-    # Scale with: docker compose up -d --scale server=3
+    # One Server per token: add capacity with another service, not --scale
     deploy:
       resources:
         limits:

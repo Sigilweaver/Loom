@@ -5,11 +5,11 @@ title: Hub Configuration
 
 # Hub Configuration
 
-Reference for Hub's environment variables. Names are case-insensitive. Set them in the environment or in a `.env` file in the backend's working directory. List values must be JSON arrays.
+Reference for Hub's environment variables. Names are case-insensitive. Set them in the environment or in a `.env` file in the backend's working directory. List values must be JSON arrays. With `docker/docker-compose.yml`, put them in `docker/hub.env` (see [Deployment](./deployment.md#hub-and-server-settings)).
 
 ## Required secrets
 
-Hub refuses to start if any of these is empty:
+Hub refuses to start if any of these is empty, or if `CONNECTION_ENCRYPTION_KEY` is not a valid Fernet key:
 
 | Variable                     | Meaning                                                                     |
 | ---------------------------- | --------------------------------------------------------------------------- |
@@ -17,7 +17,7 @@ Hub refuses to start if any of these is empty:
 | `CONNECTION_ENCRYPTION_KEY`  | Fernet key that encrypts stored connection credentials                      |
 | `SERVER_REGISTRATION_SECRET` | Shared secret that Servers present to register. Must match each Server's `HUB_REGISTRATION_SECRET`. |
 
-Generate them with OpenSSL:
+With the Docker Compose files, `docker/init-secrets.sh` creates them; see [Deployment](./deployment.md#2-create-the-secrets). Otherwise generate them with OpenSSL:
 
 ```bash
 openssl rand -hex 32                                    # SESSION_SECRET, SERVER_REGISTRATION_SECRET

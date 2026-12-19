@@ -1,0 +1,52 @@
+# =============================================================================
+# Sigilweaver Loom - Local Development Overlay
+# =============================================================================
+#
+# Opt-in overrides for working on the images locally. Never use it for a real
+# deployment. It uses the same secret files as production, so create them
+# first:
+#
+#   ./init-secrets.sh
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+#
+# What it changes:
+#   - Hub and Server run with writable root filesystems and debug, text logs
+#   - PostgreSQL is published on 127.0.0.1:25801 for local database tools
+#     (DBeaver, psql, ...). It is bound to loopback only.
+#
+# For a throwaway stack with fixed, well-known secrets, use
+# hub/docker-compose.yml instead.
+# =============================================================================
+
+services:
+  hub:
+    # Writable root filesystem (debugging, ad-hoc installs)
+    read_only: false
+
+    # Mount source for hot reload (optional - uncomment if needed)
+    # volumes:
+    #   - ../hub/backend/app:/app/app:ro
+
+    environment:
+      LOG_LEVEL: debug
+      LOG_FORMAT: text
+
+  server:
+    read_only: false
+
+    # Mount source for hot reload (optional - uncomment if needed)
+    # volumes:
+    #   - ../server/app:/app/app:ro
+
+    environment:
+      LOG_LEVEL: debug
+      LOG_FORMAT: text
+
+  postgres:
+    # The internal network blocks host access, so join the external one to
+    # publish the port.
+    networks:
+      - sigilweaver-loom-internal
+      - sigilweaver-loom-external
+    ports:
+      - "127.0.0.1:25801:5432"
