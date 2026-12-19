@@ -11,6 +11,7 @@
 
 import { Tab as TabType } from "@state/tabStore";
 import React from "react";
+import { Cloud } from "lucide-react";
 
 interface TabProps {
   tab: TabType;
@@ -73,8 +74,16 @@ export default function Tab({
         }
       }}
       onContextMenu={onContextMenu}
-      title={tab.filePath || tab.name}
+      title={
+        tab.filePath ||
+        (tab.hubOrigin
+          ? `${tab.name} (on the Hub${tab.hubOrigin.revisionNumber ? `, revision ${tab.hubOrigin.revisionNumber}` : ""})`
+          : tab.name)
+      }
     >
+      {tab.hubOrigin && (
+        <Cloud className="w-3.5 h-3.5 shrink-0 text-theme-text-tertiary" aria-label="Saved on the Hub" role="img" />
+      )}
       {/* Tab name */}
       <span className="text-sm font-medium pr-0.5">{tab.name}</span>
 

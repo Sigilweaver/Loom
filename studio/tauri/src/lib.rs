@@ -206,6 +206,8 @@ pub fn run() {
             credentials::update_connection,
             credentials::delete_connection,
             credentials::test_connection,
+            credentials::get_hub_token,
+            credentials::set_hub_token,
             // Credential proxy
             proxy::backend_request,
             // Bundled server status

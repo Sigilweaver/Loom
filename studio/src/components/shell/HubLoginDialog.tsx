@@ -1,13 +1,15 @@
 /**
  * Hub Login Dialog
- * 
- * Modal dialog for authenticating with Hub when in hub execution mode.
+ *
+ * Modal dialog for signing in to the Hub, with a username and password or
+ * with a personal API token (for accounts that sign in to the Hub through
+ * single sign-on and have no password).
  */
 
 import React, { useId, useState } from 'react';
 import { Globe, AlertCircle, Loader2 } from 'lucide-react';
 import { Button, Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui';
-import { HubError, initHubClient, clearHubClient } from '../../api/hub';
+import { HubError, initHubClient, clearHubClient, HUB_API_TOKEN_PREFIX } from '../../api/hub';
 import { useSettingsStore } from '../../state/settingsStore';
 
 interface HubLoginDialogProps {
@@ -16,14 +18,26 @@ interface HubLoginDialogProps {
   onSuccess: () => void;
 }
 
+type SignInMethod = 'password' | 'token';
+
+const INPUT_CLASS =
+  'w-full px-3 py-2 text-sm rounded focus:outline-none focus:ring-1 focus:ring-theme-border-focus bg-theme-bg-input border border-theme-border-primary text-theme-text-primary';
+
 export const HubLoginDialog: React.FC<HubLoginDialogProps> = ({ isOpen, onClose, onSuccess }) => {
   const { hub } = useSettingsStore();
+  const [method, setMethod] = useState<SignInMethod>('password');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [apiToken, setApiToken] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const usernameId = useId();
   const passwordId = useId();
+  const tokenId = useId();
+  const tokenHintId = useId();
+
+  const canSubmit =
+    !!hub.url && (method === 'password' ? !!username && !!password : !!apiToken.trim());
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -31,21 +45,22 @@ export const HubLoginDialog: React.FC<HubLoginDialogProps> = ({ isOpen, onClose,
     setError(null);
 
     try {
-      // Initialize Hub client with the configured URL
       const client = initHubClient({
         url: hub.url,
         sessionToken: null,
       });
 
-      // Attempt login
-      const result = await client.login(username, password);
+      const result =
+        method === 'password'
+          ? await client.login(username, password)
+          : await client.loginWithToken(apiToken);
 
-      // Always persist the token to settings store so it survives HMR reloads
-      // The rememberLogin setting controls whether the token persists across app restarts
-      const { useSettingsStore } = await import('../../state/settingsStore');
+      // The store keeps the token for this session, and for later ones only
+      // while Remember login is on.
       await useSettingsStore.getState().updateHubSessionToken(result.token);
 
-      // Success - close dialog and notify parent
+      setPassword('');
+      setApiToken('');
       onSuccess();
       onClose();
     } catch (err) {
@@ -59,6 +74,11 @@ export const HubLoginDialog: React.FC<HubLoginDialogProps> = ({ isOpen, onClose,
     } finally {
       setLoading(false);
     }
+  };
+
+  const switchMethod = (next: SignInMethod) => {
+    setMethod(next);
+    setError(null);
   };
 
   return (
@@ -80,6 +100,32 @@ export const HubLoginDialog: React.FC<HubLoginDialogProps> = ({ isOpen, onClose,
             </div>
           </div>
 
+          {/* Sign-in method */}
+          <div
+            role="group"
+            aria-label="Sign-in method"
+            className="flex overflow-hidden border rounded border-theme-border-primary"
+          >
+            {([
+              { id: 'password', label: 'Username and password' },
+              { id: 'token', label: 'API token' },
+            ] as const).map(({ id, label }) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={method === id}
+                disabled={loading}
+                onClick={() => switchMethod(id)}
+                className={`flex-1 px-3 py-1.5 text-xs font-medium transition-colors ${method === id
+                    ? 'bg-theme-interactive-accent text-theme-text-on-accent'
+                    : 'bg-theme-bg-secondary text-theme-text-secondary hover:bg-theme-bg-tertiary'
+                  }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
           {/* Error message */}
           {error && (
             <div role="alert" className="flex items-start gap-2 p-3 rounded bg-theme-status-error-bg border border-theme-status-error-border">
@@ -88,40 +134,81 @@ export const HubLoginDialog: React.FC<HubLoginDialogProps> = ({ isOpen, onClose,
             </div>
           )}
 
-          {/* Username */}
-          <div>
-            <label htmlFor={usernameId} className="block text-xs font-medium mb-1.5 text-theme-text-primary">
-              Username
-            </label>
-            <input
-              id={usernameId}
-              type="text"
-              autoComplete="username"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              className="w-full px-3 py-2 text-sm rounded focus:outline-none focus:ring-1 focus:ring-theme-border-focus bg-theme-bg-input border border-theme-border-primary text-theme-text-primary"
-              placeholder="Enter username"
-              autoFocus
-              disabled={loading}
-            />
-          </div>
+          {method === 'password' ? (
+            <>
+              {/* Username */}
+              <div>
+                <label htmlFor={usernameId} className="block text-xs font-medium mb-1.5 text-theme-text-primary">
+                  Username
+                </label>
+                <input
+                  id={usernameId}
+                  type="text"
+                  autoComplete="username"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  className={INPUT_CLASS}
+                  placeholder="Enter username"
+                  autoFocus
+                  disabled={loading}
+                />
+              </div>
 
-          {/* Password */}
-          <div>
-            <label htmlFor={passwordId} className="block text-xs font-medium mb-1.5 text-theme-text-primary">
-              Password
-            </label>
-            <input
-              id={passwordId}
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full px-3 py-2 text-sm rounded focus:outline-none focus:ring-1 focus:ring-theme-border-focus bg-theme-bg-input border border-theme-border-primary text-theme-text-primary"
-              placeholder="Enter password"
-              disabled={loading}
-            />
-          </div>
+              {/* Password */}
+              <div>
+                <label htmlFor={passwordId} className="block text-xs font-medium mb-1.5 text-theme-text-primary">
+                  Password
+                </label>
+                <input
+                  id={passwordId}
+                  type="password"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className={INPUT_CLASS}
+                  placeholder="Enter password"
+                  disabled={loading}
+                />
+              </div>
+            </>
+          ) : (
+            <div>
+              <label htmlFor={tokenId} className="block text-xs font-medium mb-1.5 text-theme-text-primary">
+                API token
+              </label>
+              <input
+                id={tokenId}
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                value={apiToken}
+                onChange={(e) => setApiToken(e.target.value)}
+                aria-describedby={tokenHintId}
+                className={`${INPUT_CLASS} font-mono`}
+                placeholder={`${HUB_API_TOKEN_PREFIX}...`}
+                autoFocus
+                disabled={loading}
+              />
+              <p id={tokenHintId} className="mt-1.5 text-xs text-theme-text-tertiary">
+                For accounts that sign in with single sign-on. Create a token in the Hub web app:
+                open your account menu at the foot of the sidebar and choose API tokens. Pick
+                write access to save and run workflows; a read-only token can only open them.
+                {hub.url && (
+                  <>
+                    {' '}
+                    <a
+                      href={hub.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="underline text-theme-interactive-accent"
+                    >
+                      Open the Hub
+                    </a>
+                  </>
+                )}
+              </p>
+            </div>
+          )}
 
           {/* Actions */}
           <div className="flex justify-end gap-2 pt-2">
@@ -131,7 +218,7 @@ export const HubLoginDialog: React.FC<HubLoginDialogProps> = ({ isOpen, onClose,
             <Button
               type="submit"
               variant="primary"
-              disabled={loading || !hub.url || !username || !password}
+              disabled={loading || !canSubmit}
             >
               {loading && <Loader2 className="w-4 h-4 animate-spin" aria-hidden />}
               {loading ? 'Logging in...' : 'Login'}

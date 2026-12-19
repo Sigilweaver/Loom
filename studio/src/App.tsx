@@ -15,6 +15,7 @@ import Notification from "./components/shell/Notification";
 import KeyboardShortcutsDialog from "./components/shell/KeyboardShortcutsDialog";
 import SessionRecovery from "./components/shell/SessionRecovery";
 import ConfirmDialogHost from "./components/common/ConfirmDialogHost";
+import HubWorkflowDialogs from "./components/shell/HubWorkflowDialogs";
 import BottomPane from "./components/shell/BottomPane";
 import TabBar from "./components/shell/TabBar";
 import { ThemeProvider } from "./contexts/ThemeContext";
@@ -83,19 +84,6 @@ function App() {
         useUIStore.getState().setMinimapPosition(settings.ui.minimapPosition);
       }
 
-      // Initialize Hub client if we have a persisted session
-      // This ensures Hub connections are available immediately on app startup
-      if (settings.executionMode === 'hub' && settings.hub.sessionToken && settings.hub.url) {
-        if (!hasHubClient()) {
-          initHubClient({
-            url: settings.hub.url,
-            sessionToken: settings.hub.sessionToken,
-          });
-          // Trigger Hub connections refresh now that client is ready
-          triggerHubConnectionsRefresh();
-        }
-      }
-
       // Create initial tab AFTER settings are loaded
       const tabs = useTabStore.getState().tabs;
       if (tabs.length === 0) {
@@ -108,6 +96,18 @@ function App() {
 
     initSettings();
   }, [loadSettings, createTab]);
+
+  // Start the Hub client once there is a Hub sign-in: a remembered one is
+  // read back from the keychain after start, so this follows the store.
+  const executionMode = useSettingsStore((s) => s.executionMode);
+  const hubUrl = useSettingsStore((s) => s.hub.url);
+  const hubSessionToken = useSettingsStore((s) => s.hub.sessionToken);
+  useEffect(() => {
+    if (executionMode === 'hub' && hubSessionToken && hubUrl && !hasHubClient()) {
+      initHubClient({ url: hubUrl, sessionToken: hubSessionToken });
+      triggerHubConnectionsRefresh();
+    }
+  }, [executionMode, hubUrl, hubSessionToken]);
 
   // Load connections on mount (after auth is initialized)
   useEffect(() => {
@@ -356,6 +356,7 @@ function App() {
             <Notification />
             <KeyboardShortcutsDialog />
             <SessionRecovery />
+            <HubWorkflowDialogs />
             <ConfirmDialogHost />
           </div>
         </TooltipProvider>

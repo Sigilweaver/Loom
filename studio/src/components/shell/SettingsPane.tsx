@@ -15,12 +15,13 @@ import { Checkbox } from '@components/ui/Checkbox';
 import { Button } from '@components/ui/Button';
 import { User, Database, Palette, Info, ChevronDown, ChevronRight, Globe, LogIn, LogOut, RefreshCw, Sparkles, MousePointerClick, MessageSquare, LayoutDashboard } from 'lucide-react';
 import type { ExecutionMode } from '../../types/settings';
-import { hasHubClient, getHubClient, clearHubClient, initHubClient } from '../../api/hub';
+import { HubError, hasHubClient, getHubClient, clearHubClient, initHubClient } from '../../api/hub';
 import { triggerHubConnectionsRefresh } from '../../hooks/useAllConnections';
 import AISettingsPanel from '../ai/AISettingsPanel';
 import { useUIStore } from '@state/uiStore';
 import { confirmAction } from '@state/confirmStore';
 import { getShellServerUrl } from '@api/serverUrl';
+import { capabilitiesReady, hasSecureStorage } from '@platform';
 import { ServerStatusPanel } from './ServerConnection';
 
 interface SectionProps {
@@ -63,8 +64,24 @@ const SettingsPane: React.FC = () => {
   const [openSections, setOpenSections] = useState<string[]>(['general']);
   const [showHubLogin, setShowHubLogin] = useState(false);
   const [hubUser, setHubUser] = useState<{ username: string } | null>(null);
+  const [hubUnreachable, setHubUnreachable] = useState(false);
+  // Whether the keychain can be used is known only once its probe answers.
+  const [secureStorage, setSecureStorage] = useState(hasSecureStorage);
+  const hubTokenInSettings = useSettingsStore((s) => s.hubTokenInSettings);
   const [hubConnections, setHubConnections] = useState<Array<{ id: string; name: string; type: string }>>([]);
   const [hubConnectionsLoading, setHubConnectionsLoading] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    capabilitiesReady()
+      .then(() => {
+        if (live) setSecureStorage(hasSecureStorage());
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
 
   const toggleSection = (id: string) => {
     setOpenSections(prev =>
@@ -120,39 +137,49 @@ const SettingsPane: React.FC = () => {
   // Check Hub login status on mount and when mode changes
   // Restore session from persisted token if available
   useEffect(() => {
+    let cancelled = false;
     const checkHubStatus = async () => {
-      if (executionMode === 'hub') {
-        // If we have a persisted token but no client, restore it
-        if (!hasHubClient() && hub.sessionToken && hub.url) {
-          initHubClient({
-            url: hub.url,
-            sessionToken: hub.sessionToken,
-          });
-        }
-
-        // Check if we're logged in
-        if (hasHubClient()) {
-          try {
-            const user = await getHubClient().getCurrentUser();
-            setHubUser({ username: user.username });
-            // Trigger Hub connections to be fetched when session is restored
-            triggerHubConnectionsRefresh();
-          } catch {
-            // Token expired or invalid - clear it
-            setHubUser(null);
-            clearHubClient();
-            if (hub.sessionToken) {
-              updateHubSessionToken(null);
-            }
+      setHubUnreachable(false);
+      if (executionMode !== 'hub') {
+        setHubUser(null);
+        return;
+      }
+      // If we have a persisted token but no client, restore it
+      if (!hasHubClient() && hub.sessionToken && hub.url) {
+        initHubClient({
+          url: hub.url,
+          sessionToken: hub.sessionToken,
+        });
+      }
+      if (!hasHubClient()) {
+        setHubUser(null);
+        return;
+      }
+      try {
+        const user = await getHubClient().getCurrentUser();
+        if (cancelled) return;
+        setHubUser({ username: user.username });
+        // Trigger Hub connections to be fetched when session is restored
+        triggerHubConnectionsRefresh();
+      } catch (error) {
+        if (cancelled) return;
+        setHubUser(null);
+        if (error instanceof HubError && error.statusCode === 401) {
+          // The Hub turned the sign-in down: forget it.
+          clearHubClient();
+          if (hub.sessionToken) {
+            void updateHubSessionToken(null);
           }
         } else {
-          setHubUser(null);
+          // Offline or the Hub is down: keep the sign-in for when it is back.
+          setHubUnreachable(true);
         }
-      } else {
-        setHubUser(null);
       }
     };
-    checkHubStatus();
+    void checkHubStatus();
+    return () => {
+      cancelled = true;
+    };
   }, [executionMode, hub.sessionToken, hub.url, updateHubSessionToken]);
 
   const handleHubLogout = async () => {
@@ -307,7 +334,11 @@ const SettingsPane: React.FC = () => {
                   checked={hub.rememberLogin}
                   onCheckedChange={(checked) => updateHubRememberLogin(checked === true)}
                   label="Remember login"
-                  description="Stay logged in between sessions"
+                  description={
+                    secureStorage && !hubTokenInSettings
+                      ? 'Stay signed in after Studio restarts. The sign-in is kept in the system keychain.'
+                      : 'Stay signed in after Studio restarts. The sign-in is saved with Studio\'s settings on this computer.'
+                  }
                 />
                 <div className="p-3 border rounded bg-theme-bg-secondary border-theme-border-primary">
                   <div className="space-y-2 text-xs text-theme-text-primary">
@@ -335,7 +366,12 @@ const SettingsPane: React.FC = () => {
                         Login to Hub
                       </Button>
                     )}
-                    {!hubUser && (
+                    {!hubUser && hubUnreachable && (
+                      <p className="text-theme-status-warning-text">
+                        Could not reach the Hub. Your sign-in is kept for when it is back.
+                      </p>
+                    )}
+                    {!hubUser && !hubUnreachable && (
                       <p className="text-theme-text-tertiary">
                         Login required. Hub provides secure credential management.
                       </p>
