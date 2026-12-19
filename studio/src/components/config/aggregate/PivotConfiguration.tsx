@@ -13,6 +13,7 @@ import { CommonSockets } from "@domain/workflow/constants/socketIds";
 import { AlertTriangle, Info } from "lucide-react";
 import { isNumericPolarsType } from "@data/polarsTypes";
 import { WorkflowSerializer } from "@domain/workflow/services/WorkflowSerializer";
+import { getUpstreamState, UpstreamStatus } from "../UpstreamStatus";
 
 /** Threshold for warning about too many unique values for pivot */
 const PIVOT_UNIQUE_WARNING = 100;
@@ -64,7 +65,7 @@ export function PivotConfiguration({
   workflowMeta,
 }: PivotConfigurationProps) {
   // Unified configuration hook - handles metadata and connections
-  const { columns, loading, hasInput, connectionKey, updateField, updateFields } = useToolConfiguration({
+  const { columns, loading, hasInput, connectionKey, updateField, updateFields, error, errorToolId, refreshMetadata } = useToolConfiguration({
     toolId,
     socketId: CommonSockets.INPUT,
     tools,
@@ -73,6 +74,17 @@ export function PivotConfiguration({
     config,
     onChange,
   });
+
+  const upstream = {
+    toolId,
+    hasInput,
+    loading,
+    error,
+    errorToolId,
+    columnCount: columns.length,
+    onRetry: refreshMetadata,
+  };
+  const upstreamReady = getUpstreamState(upstream) === "ready";
 
   const inputColumns: ColumnSchema[] = columns;
 
@@ -302,25 +314,9 @@ export function PivotConfiguration({
           </div>
         </div>
 
-        {!hasInput && (
-          <div className="p-3 text-sm rounded bg-theme-surface-elevated text-theme-text-tertiary">
-            Connect an input to configure pivot settings.
-          </div>
-        )}
+        <UpstreamStatus {...upstream} />
 
-        {hasInput && loading && (
-          <div className="p-3 text-sm rounded bg-theme-surface-elevated text-theme-text-tertiary">
-            Loading columns...
-          </div>
-        )}
-
-        {hasInput && !loading && inputColumns.length === 0 && (
-          <div className="p-3 text-sm rounded bg-theme-surface-elevated text-theme-text-tertiary">
-            No columns available from input.
-          </div>
-        )}
-
-        {hasInput && !loading && inputColumns.length > 0 && (
+        {upstreamReady && (
           <>
             {/* Group By Columns (Index) - at top for workflow clarity */}
             <div className="space-y-2">

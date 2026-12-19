@@ -87,14 +87,14 @@ describe('SummarizeConfiguration', () => {
 
   it('asks for an input when nothing is connected', () => {
     renderPanel({}, []);
-    expect(screen.getByText('Connect an input to configure summarize')).toBeInTheDocument();
+    expect(screen.getByText("Connect a tool to this tool's input.")).toBeInTheDocument();
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
   });
 
   it('shows a loading message while the schema loads', () => {
     mockColumns([], true);
     renderPanel();
-    expect(screen.getByText('Loading schema...')).toBeInTheDocument();
+    expect(screen.getByText('Loading columns...')).toBeInTheDocument();
   });
 
   it('renders the default config: every upstream column and no actions', () => {

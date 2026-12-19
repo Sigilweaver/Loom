@@ -58,6 +58,8 @@ export interface UseToolConfigurationResult {
   loading: boolean;
   /** Error message if metadata fetch failed */
   error: string | null;
+  /** The upstream tool the Server blamed for ``error``, when it named one */
+  errorToolId: string | null;
   /** Whether the specified socket has an incoming connection */
   hasInput: boolean;
   /** Connection info string (for dependency tracking) */
@@ -98,7 +100,7 @@ export function useToolConfiguration({
   config,
   onChange,
 }: UseToolConfigurationOptions): UseToolConfigurationResult {
-  const { columns, loading, error, fetchMetadata } = useMetadata();
+  const { columns, loading, error, errorToolId, fetchMetadata } = useMetadata();
 
   // Track wire connections to this specific socket
   const connectionKey = useMemo(() => {
@@ -218,6 +220,7 @@ export function useToolConfiguration({
     columns: columns ?? [],
     loading,
     error,
+    errorToolId: errorToolId ?? null,
     hasInput,
     connectionKey,
     updateField,
@@ -259,6 +262,8 @@ export interface SocketMetadata {
   loading: boolean;
   /** Error message if metadata fetch failed */
   error: string | null;
+  /** The upstream tool the Server blamed for ``error``, when it named one */
+  errorToolId: string | null;
   /** Whether the socket has an incoming connection */
   hasInput: boolean;
   /** Connection info string */
@@ -419,6 +424,7 @@ export function useMultiSocketConfiguration({
       columns: meta.columns ?? [],
       loading: meta.loading,
       error: meta.error,
+      errorToolId: meta.errorToolId ?? null,
       hasInput: connectionKey !== "",
       connectionKey,
       refreshMetadata: refreshFn,

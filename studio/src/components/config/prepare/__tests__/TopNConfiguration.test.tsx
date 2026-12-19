@@ -21,6 +21,7 @@ function mockInput(columns: ColumnSchema[] = COLUMNS, hasInput = true, loading =
     columns,
     loading,
     error: null,
+    errorToolId: null,
     hasInput,
     connectionKey: hasInput ? 'in-output' : '',
     updateField: vi.fn(),
@@ -71,7 +72,7 @@ describe('TopNConfiguration', () => {
   it('asks for an input when nothing is connected, but still shows N and ties', () => {
     mockInput([], false);
     renderPanel();
-    expect(screen.getByText('Connect an input to see available columns.')).toBeInTheDocument();
+    expect(screen.getByText("Connect a tool to this tool's input.")).toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Add order column' })).not.toBeInTheDocument();
     expect(screen.getByRole('spinbutton', { name: 'Rows to keep' })).toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'Ties at the last place' })).toBeInTheDocument();

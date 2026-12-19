@@ -11,6 +11,7 @@ import { useToolConfiguration } from "@hooks/useToolConfiguration";
 import { ColumnSchema } from "@api/backend";
 import { Button, IconButton } from "@components/ui/Button";
 import { CommonSockets } from "@domain/workflow/constants/socketIds";
+import { getUpstreamState, UpstreamStatus } from "../UpstreamStatus";
 
 export type WindowFunction =
   | "running_sum"
@@ -142,7 +143,7 @@ export function WindowConfiguration({
   workflowMeta,
 }: WindowConfigurationProps) {
   // Unified configuration hook - handles metadata and connections
-  const { columns, loading, hasInput } = useToolConfiguration({
+  const { columns, loading, hasInput, error, errorToolId, refreshMetadata } = useToolConfiguration({
     toolId,
     socketId: CommonSockets.INPUT,
     tools,
@@ -151,6 +152,17 @@ export function WindowConfiguration({
     config,
     onChange,
   });
+
+  const upstream = {
+    toolId,
+    hasInput,
+    loading,
+    error,
+    errorToolId,
+    columnCount: columns.length,
+    onRetry: refreshMetadata,
+  };
+  const upstreamReady = getUpstreamState(upstream) === "ready";
 
   const inputColumns: ColumnSchema[] = columns;
 
@@ -292,19 +304,9 @@ export function WindowConfiguration({
           </p>
         </div>
 
-        {!hasInput && (
-          <div className="p-3 text-sm rounded bg-theme-surface-elevated text-theme-text-tertiary">
-            Connect an input to see available columns.
-          </div>
-        )}
+        <UpstreamStatus {...upstream} />
 
-        {hasInput && loading && (
-          <div className="p-3 text-sm rounded bg-theme-surface-elevated text-theme-text-tertiary">
-            Loading columns...
-          </div>
-        )}
-
-        {hasInput && !loading && (
+        {upstreamReady && (
           <>
             {/* Group by */}
             <section className="space-y-2" aria-labelledby={`${toolId}-window-groups`}>

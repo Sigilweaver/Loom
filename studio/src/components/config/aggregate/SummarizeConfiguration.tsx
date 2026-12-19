@@ -21,6 +21,7 @@ import {
   ConfigColumnSelector,
   ColumnSelectorItemHandlers,
 } from "@components/primitives";
+import { getUpstreamState, UpstreamStatus } from "../UpstreamStatus";
 
 /**
  * Aggregation action definitions
@@ -278,7 +279,7 @@ export function SummarizeConfiguration({
   wires,
   workflowMeta,
 }: SummarizeConfigurationProps) {
-  const { columns, loading, hasInput } = useToolConfiguration({
+  const { columns, loading, hasInput, error, errorToolId, refreshMetadata } = useToolConfiguration({
     toolId,
     socketId: CommonSockets.INPUT,
     tools,
@@ -287,6 +288,17 @@ export function SummarizeConfiguration({
     config,
     onChange,
   });
+
+  const upstream = {
+    toolId,
+    hasInput,
+    loading,
+    error,
+    errorToolId,
+    columnCount: columns.length,
+    onRetry: refreshMetadata,
+  };
+  const upstreamState = getUpstreamState(upstream);
 
   // Track selected columns from the top panel
   const [selectedColumns, setSelectedColumns] = useState<ColumnItem[]>([]);
@@ -556,29 +568,11 @@ export function SummarizeConfiguration({
     [columnActions, updateAction]
   );
 
-  if (!hasInput) {
+  if (upstreamState === "no-input" || upstreamState === "loading") {
     return (
       <div className="flex flex-col h-full">
         <div className="flex-1 p-4">
-          <div className="p-4 text-center border border-dashed rounded border-theme-border-primary">
-            <div className="text-sm text-theme-text-tertiary">
-              Connect an input to configure summarize
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (loading && inputColumns.length === 0) {
-    return (
-      <div className="flex flex-col h-full">
-        <div className="flex-1 p-4">
-          <div className="p-4 text-center">
-            <div className="text-sm text-theme-text-tertiary">
-              Loading schema...
-            </div>
-          </div>
+          <UpstreamStatus {...upstream} />
         </div>
       </div>
     );
@@ -600,15 +594,21 @@ export function SummarizeConfiguration({
           </div>
         </div>
 
-        <ConfigColumnSelector<ColumnItem>
-          items={columnItems}
-          onReorder={handleColumnsReorder}
-          onSelectionChange={handleColumnSelectionChange}
-          itemRenderer={renderColumnItem}
-          emptyMessage="No columns available"
-          showReorderButtons={false}
-          className="flex-1 min-h-0"
-        />
+        {upstreamState === "ready" ? (
+          <ConfigColumnSelector<ColumnItem>
+            items={columnItems}
+            onReorder={handleColumnsReorder}
+            onSelectionChange={handleColumnSelectionChange}
+            itemRenderer={renderColumnItem}
+            emptyMessage="No columns available"
+            showReorderButtons={false}
+            className="flex-1 min-h-0"
+          />
+        ) : (
+          <div className="flex-1 min-h-0 p-4 overflow-auto">
+            <UpstreamStatus {...upstream} />
+          </div>
+        )}
       </div>
 
       {/* Middle Bar: Add Actions */}

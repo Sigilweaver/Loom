@@ -27,6 +27,7 @@ function socket(columns: ColumnSchema[], hasInput: boolean, loading = false): So
     columns,
     loading,
     error: null,
+    errorToolId: null,
     hasInput,
     connectionKey: hasInput ? 'in-output' : '',
     refreshMetadata: vi.fn(),

@@ -15,6 +15,7 @@ import ExpressionAssist from "@components/ai/ExpressionAssist";
 import FormulaAssist from "@components/ai/FormulaAssist";
 import type { BasicFormulaOperation } from '../../../ai/agent';
 import { ALL_OPERATIONS } from "./formulaOperations";
+import { getUpstreamState, UpstreamStatus } from "../UpstreamStatus";
 
 // ---------------------------------------------------------------------------
 // Config shape
@@ -140,7 +141,7 @@ export function FormulaConfiguration({
   workflowMeta,
 }: FormulaConfigurationProps) {
   // Unified configuration hook
-  const { columns } = useToolConfiguration({
+  const { columns, hasInput, loading, error, errorToolId, refreshMetadata } = useToolConfiguration({
     toolId,
     socketId: CommonSockets.INPUT,
     tools,
@@ -149,6 +150,18 @@ export function FormulaConfiguration({
     config,
     onChange,
   });
+
+  const upstream = {
+    toolId,
+    hasInput,
+    loading,
+    error,
+    errorToolId,
+    columnCount: columns.length,
+    onRetry: refreshMetadata,
+  };
+  // Formulas need no input columns, so only a problem upstream is worth showing.
+  const upstreamFailed = getUpstreamState(upstream) === "error";
 
   // Polars functions for autocomplete
   const { functions, fetchFunctions } = usePolarsFunctions();
@@ -375,6 +388,8 @@ export function FormulaConfiguration({
             </p>
           </div>
         </div>
+
+        {upstreamFailed && <UpstreamStatus {...upstream} />}
 
         {/* AI Formula Assist */}
         <FormulaAssist

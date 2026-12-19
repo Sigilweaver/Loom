@@ -22,6 +22,7 @@ function mockInput(columns: ColumnSchema[] = COLUMNS, hasInput = true, loading =
     columns,
     loading,
     error: null,
+    errorToolId: null,
     hasInput,
     connectionKey: hasInput ? 'in-output' : '',
     updateField: vi.fn(),
@@ -74,7 +75,7 @@ describe('BinConfiguration', () => {
   it('asks for an input when nothing is connected, but still shows the method', () => {
     mockInput([], false);
     renderPanel();
-    expect(screen.getByText('Connect an input to see available columns.')).toBeInTheDocument();
+    expect(screen.getByText("Connect a tool to this tool's input.")).toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Column to bin' })).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Add group column' })).not.toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'Method' })).toBeInTheDocument();

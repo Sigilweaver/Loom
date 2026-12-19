@@ -1,7 +1,9 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, onTestFinished } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { JoinConfiguration } from '../JoinConfiguration';
 import { Tool, Wire, WorkflowMeta, ToolConfig } from '@domain/workflow/entities/workflow';
+import * as hooks from '@api/hooks';
+import { useWorkflowStore } from '@state/workflowStore';
 
 // Mock the hooks
 vi.mock('@api/hooks', () => ({
@@ -53,6 +55,43 @@ describe('JoinConfiguration', () => {
     render(<JoinConfiguration {...defaultProps} />);
     expect(screen.getByText('Join Tool')).toBeInTheDocument();
     expect(screen.getByText(/Combines two datasets/)).toBeInTheDocument();
+  });
+
+  it('shows an upstream error for the input that could not be read', () => {
+    const input: Tool = { id: 'input1', type: 'Input', x: 0, y: 0, config: {}, sockets: [] };
+    useWorkflowStore.setState({ tools: [input], wires: [], selectedTool: null });
+    // useMetadata is called once per input on each render: left, then right.
+    const left = {
+      metadata: null,
+      columns: [],
+      fetchMetadata: vi.fn(),
+      loading: false,
+      error: 'File not found: /data/orders.csv',
+      errorToolId: 'input1',
+    };
+    const right = {
+      metadata: null,
+      columns: [{ name: 'id', dtype: 'Int64', nullable: true }],
+      fetchMetadata: vi.fn(),
+      loading: false,
+      error: null,
+      errorToolId: null,
+    };
+    let calls = 0;
+    const original = vi.mocked(hooks.useMetadata).getMockImplementation()!;
+    vi.mocked(hooks.useMetadata).mockImplementation(() => (calls++ % 2 === 0 ? left : right));
+    onTestFinished(() => {
+      vi.mocked(hooks.useMetadata).mockImplementation(original);
+    });
+    const wires: Wire[] = [
+      { from: { tool: 'input1', socket: 'output' }, to: { tool: 'join1', socket: 'input-left' } },
+      { from: { tool: 'input2', socket: 'output' }, to: { tool: 'join1', socket: 'input-right' } },
+    ];
+    render(<JoinConfiguration {...defaultProps} wires={wires} />);
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('Read has a problem, so this tool can\'t list the columns of its Left (L) input.');
+    expect(alert).toHaveTextContent('File not found: /data/orders.csv');
+    expect(screen.getByRole('button', { name: 'Select Read' })).toBeInTheDocument();
   });
 
   it('shows connection warning when no inputs connected', () => {

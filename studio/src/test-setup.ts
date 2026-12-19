@@ -278,7 +278,7 @@ vi.mock('lucide-react', () => {
     'Trash2', 'Plus', 'Loader2', 'MessageSquare', 'Copy', 'GripVertical',
     'AlertCircle', 'CheckCircle2', 'ShieldCheck', 'Database', 'Pencil', 'Info',
     'Sliders', 'Sparkles', 'Trophy', 'Replace', 'ChartColumn', 'Braces', 'Magnet', 'Search', 'FileText', 'ListOrdered',
-    'Upload', 'Download', 'RotateCcw', 'MoreHorizontal'
+    'Upload', 'Download', 'RotateCcw', 'MoreHorizontal', 'Plug', 'Columns3', 'RefreshCw'
   ];
   
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
