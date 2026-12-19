@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -165,15 +165,36 @@ async def list_servers(
 # =============================================================================
 
 
+def _has_valid_registration_secret(request: Request) -> bool:
+    """True when the request carries Hub's registration secret.
+
+    Servers re-register every 30 seconds with the secret, so those requests
+    are not counted against RATE_LIMIT_SERVER_REGISTRATION. The limit then
+    applies to admin sessions and to every request without the right secret,
+    which is where guessing it would show up.
+    """
+    expected = settings.server_registration_secret
+    presented = request.headers.get("x-registration-secret")
+    if not expected or not presented:
+        return False
+    return secrets.compare_digest(presented.encode(), expected.encode())
+
+
 @router.post("", response_model=ServerResponse, status_code=status.HTTP_201_CREATED)
 # Key by user id when an admin session is registering (falling back to IP for
 # the machine self-registration path that carries X-Registration-Secret rather
 # than a session). get_optional_user populates request.state.user_id when a
-# session is present.
-@_rl.limit(_rl_settings.rate_limit_server_registration, key_func=_user_or_ip)
+# session is present. The limiter finds the endpoint's Request and Response by
+# the parameter names `request` and `response`, so the body is named `body`.
+@_rl.limit(
+    _rl_settings.rate_limit_server_registration,
+    key_func=_user_or_ip,
+    exempt_when=_has_valid_registration_secret,
+)
 async def register_server(
-    request: ServerCreate,
-    http_request: Request,
+    body: ServerCreate,
+    request: Request,
+    response: Response,
     current_user: OptionalUser,
     db: AsyncSession = Depends(get_db),
     x_registration_secret: Annotated[str | None, Header()] = None,
@@ -215,15 +236,15 @@ async def register_server(
             )
 
     # Normalize endpoint URL
-    endpoint_url = request.endpoint_url.rstrip("/")
+    endpoint_url = body.endpoint_url.rstrip("/")
 
     # Identity is by token, not endpoint. A missing/empty token identifies nothing,
     # so it must never match (and overwrite) another server that also has no token.
     server = None
-    if request.auth_token:
+    if body.auth_token:
         existing = await db.execute(
             select(Server)
-            .where(Server.auth_token_hash == hash_server_token(request.auth_token))
+            .where(Server.auth_token_hash == hash_server_token(body.auth_token))
             .limit(2)
         )
         matches = existing.scalars().all()
@@ -241,30 +262,40 @@ async def register_server(
         server = matches[0] if matches else None
 
     created = server is None
+    # A Server re-registers every 30 seconds. Its heartbeat is audited only
+    # when it creates the record or changes the name or address; an admin's
+    # registration is always audited.
+    changed = created
     if server:
         # Update existing server (endpoint may have changed)
-        server.name = request.name
+        changed = server.name != body.name or server.endpoint_url != endpoint_url
+        server.name = body.name
         server.endpoint_url = endpoint_url
         server.status = "unknown"  # Will be updated by health check below
         # Re-encrypt the token, so a Server repairs Hub's copy after
         # CONNECTION_ENCRYPTION_KEY changes just by registering again.
-        set_server_auth_token(server, request.auth_token)
-        logger.info("Re-registered existing server: %s (%s)", server.name, server.endpoint_url)
+        set_server_auth_token(server, body.auth_token)
+        logger.log(
+            logging.INFO if changed else logging.DEBUG,
+            "Re-registered existing server: %s (%s)",
+            server.name,
+            server.endpoint_url,
+        )
     else:
         # Create new server record
         server = Server(
-            name=request.name,
+            name=body.name,
             endpoint_url=endpoint_url,
             status="unknown",
             created_by=admin_user.username if admin_user is not None else "system",
         )
-        set_server_auth_token(server, request.auth_token)
+        set_server_auth_token(server, body.auth_token)
         db.add(server)
         logger.info("Registered new server: %s (%s)", server.name, server.endpoint_url)
 
     # Immediately poll the server to get initial status. The request carries
     # the token, and a matched server has the same one, so no decryption.
-    client = ServerClient(server.endpoint_url, request.auth_token or None)
+    client = ServerClient(server.endpoint_url, body.auth_token or None)
     result = await client.health()
     now = datetime.now(UTC)
 
@@ -287,10 +318,10 @@ async def register_server(
     }
     if admin_user is not None:
         await log_request_event(
-            db, http_request, admin_user, "server.registered", server_id=server.id, details=details
+            db, request, admin_user, "server.registered", server_id=server.id, details=details
         )
-    else:
-        client_ip, user_agent = client_context(http_request)
+    elif changed:
+        client_ip, user_agent = client_context(request)
         await AuditService(db).log_event(
             event_type="server.registered",
             actor_type="system",

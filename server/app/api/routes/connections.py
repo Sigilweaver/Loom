@@ -28,6 +28,7 @@ from app.domain.connections.store import (
     get_connection_store,
 )
 from app.domain.connections.uri import guard_database_uri
+from app.domain.execution.cancellation import run_blocking
 from app.utils.security import validate_file_path
 
 router = APIRouter(prefix="/connections", tags=["connections"])
@@ -270,8 +271,10 @@ async def test_connection(connection_id: str) -> ConnectionTestResult:
         else:
             test_query = "SELECT 1"
 
-        # Attempt the query
-        pl.read_database_uri(
+        # Attempt the query on a worker thread: an unreachable host can take
+        # a while to time out, and the event loop must keep answering.
+        await run_blocking(
+            pl.read_database_uri,
             query=test_query,
             uri=uri,
             engine="connectorx",

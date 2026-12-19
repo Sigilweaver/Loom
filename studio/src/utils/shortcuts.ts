@@ -69,7 +69,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { keys: ['Mod', 'X'], description: 'Cut selected tools' },
       { keys: ['Mod', 'V'], description: 'Paste' },
       { keys: ['Mod', 'A'], description: 'Select all tools' },
-      { keys: ['Mod', 'K'], description: 'Jump to a tool or add one (command palette)' },
+      { keys: ['Mod', 'K'], description: 'Go to or insert a tool (command palette)' },
       { keys: ['Mod', 'G'], description: 'Group the selection into a container' },
       { keys: ['Mod', 'Shift', 'G'], description: 'Remove the selection from its container' },
       { keys: ['Delete'], description: 'Delete the selection (also Backspace)' },

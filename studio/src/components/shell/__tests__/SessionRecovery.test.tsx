@@ -96,6 +96,15 @@ describe("SessionRecovery", () => {
     expect(localStorage.getItem(RECOVERY_STORAGE_KEY)).toBe(before);
   });
 
+  it("tells other start-up questions to wait while it is open", () => {
+    leaveCopy("Sales");
+    render(<SessionRecovery />);
+    expect(useUIStore.getState().sessionRecoveryOpen).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    expect(useUIStore.getState().sessionRecoveryOpen).toBe(false);
+  });
+
   it("does not close on Escape, so the choice is not lost", () => {
     leaveCopy("Sales");
     render(<SessionRecovery />);

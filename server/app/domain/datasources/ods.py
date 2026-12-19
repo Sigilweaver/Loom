@@ -5,6 +5,7 @@ from typing import Any
 import polars as pl
 
 from app.domain.datasources.base import DataSource
+from app.domain.execution.cancellation import run_blocking
 from app.domain.models.common import DataPreview, DataSchema
 from app.utils.errors import DataSourceError
 from app.utils.security import validate_file_path
@@ -34,7 +35,7 @@ class ODSDataSource(DataSource):
             # Default to full file scan for schema inference (eager read anyway)
             # Override with config value if provided, otherwise use None for full scan
             read_kwargs["infer_schema_length"] = config.get("infer_schema_length", None)
-            df = pl.read_ods(str(file_path), **read_kwargs)
+            df = await run_blocking(lambda: pl.read_ods(str(file_path), **read_kwargs))
 
             # Get schema
             schema = schema_from_polars(df)
@@ -66,7 +67,7 @@ class ODSDataSource(DataSource):
 
         try:
             # Read the ODS file
-            df = pl.read_ods(str(file_path), **read_kwargs)
+            df = await run_blocking(lambda: pl.read_ods(str(file_path), **read_kwargs))
 
             # Apply offset and limit via slicing
             if offset > 0:

@@ -151,7 +151,7 @@ Hub logs these events:
 | `grant_group.created`, `grant_group.updated`, `grant_group.deleted` | A grant group was managed.                                                                                           |
 | `grant_group.connection_added`, `grant_group.connection_removed`    | A connection was added to or removed from a grant group.                                                             |
 | `connection.created`, `connection.updated`, `connection.deleted`    | A connection was managed. A credential change is recorded as the field `credentials`, without values.                |
-| `server.registered`, `server.updated`, `server.deleted`             | A Server was registered (or re-registered), changed or removed.                                                      |
+| `server.registered`, `server.updated`, `server.deleted`             | A Server was registered, changed or removed. A Server's 30-second re-registration is recorded only when it creates the record or changes its name or address. |
 | `server.group_added`, `server.group_removed`                        | A Server was assigned to or removed from a group.                                                                    |
 | `access.denied`                                                     | A request was refused with 403 (wrong role, or not the owner of the resource), with its method and path.             |
 | `access.csrf_rejected`                                              | A cookie-authenticated change was refused for a missing or wrong CSRF token. The actor is recorded as `anonymous`.   |

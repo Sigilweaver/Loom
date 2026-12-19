@@ -95,7 +95,12 @@ services:
       AUTH_MODE: hub
       HUB_URL: http://hub:25802
       HUB_REGISTRATION_SECRET: dev-server-registration-secret-0000000000
+      # The Server's identity in Hub; it registers itself only with a token.
+      HUB_SERVER_TOKEN: dev-server-token-not-for-production-0000000000
       SERVER_NAME: dev-server
+      # The address Hub is given for this Server. It works from the Hub
+      # container (Hub-run workflows), not from Studio on the host.
+      PUBLIC_ENDPOINT_URL: http://server:25811
       CORS_MODE: development
       LOG_LEVEL: info
       LOG_FORMAT: text

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../types/settings';
+import { hasBundledServer } from '../types';
 
 const invoke = vi.fn();
 
@@ -240,11 +241,31 @@ describe('tauri adapter: bundled server', () => {
     expect(invoke.mock.lastCall?.[0]).toBe('retry_backend');
   });
 
+  it('leaves out whether a Server is bundled when the status call fails', async () => {
+    const tauri = await loadAdapter();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    invoke.mockRejectedValueOnce(new Error('unknown command'));
+    const status = await tauri.backend.status();
+    expect(status).toEqual({ state: 'external' });
+    expect(hasBundledServer(status)).toBeNull();
+    warn.mockRestore();
+  });
+
   it('does not throw on an older shell without the retry command', async () => {
     const tauri = await loadAdapter();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     invoke.mockRejectedValueOnce(new Error('unknown command'));
     await expect(tauri.backend.retry()).resolves.toBeUndefined();
     warn.mockRestore();
+  });
+});
+
+describe('hasBundledServer', () => {
+  it('reads the shell report, and is unknown when the shell did not say', () => {
+    expect(hasBundledServer({ state: 'ready', url: 'http://localhost:25811' })).toBe(true);
+    expect(hasBundledServer({ state: 'starting' })).toBe(true);
+    expect(hasBundledServer({ state: 'external', bundled: true })).toBe(true);
+    expect(hasBundledServer({ state: 'external', bundled: false })).toBe(false);
+    expect(hasBundledServer({ state: 'external' })).toBeNull();
   });
 });

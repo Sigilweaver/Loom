@@ -40,8 +40,9 @@ describe("ToolPalette blocking indicators", () => {
 
     render(<ToolPalette />);
 
-    // Sort is a blocking tool - its labels should include the blocking explanation.
-    const sortLabels = screen.getAllByTitle("Sort (blocking operation - breaks lazy evaluation)");
+    // Sort is a blocking tool - its labels should include the blocking explanation
+    // before its description.
+    const sortLabels = screen.getAllByTitle(/^Sort \(blocking operation - breaks lazy evaluation\): /);
     expect(sortLabels.length).toBeGreaterThanOrEqual(1);
   });
 
@@ -52,8 +53,8 @@ describe("ToolPalette blocking indicators", () => {
 
     render(<ToolPalette />);
 
-    // Sort labels should just show the name, not the blocking explanation.
-    const sortLabels = screen.getAllByTitle("Sort");
+    // Sort labels should show the name and description, not the blocking explanation.
+    const sortLabels = screen.getAllByTitle(/^Sort: Order rows/);
     expect(sortLabels.length).toBeGreaterThanOrEqual(1);
 
     // No blocking tooltips should exist

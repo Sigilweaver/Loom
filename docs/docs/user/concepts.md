@@ -108,8 +108,8 @@ The execution mode decides which Server runs your workflow. Change it in **Setti
 
 | Mode         | Where the work happens                                | Typical use              |
 | ------------ | ----------------------------------------------------- | ------------------------ |
-| **Bundled**  | A Server that ships inside the Full desktop app.      | One person, one machine. Default. |
-| **External** | A Server you run and address by URL.                  | Your own or a shared Server. |
+| **Bundled**  | A Server that ships inside the Full desktop app.      | One person, one machine. Default in the Full app. |
+| **External** | A Server you run and address by URL.                  | Your own or a shared Server. Default in the Client app and the web build. |
 | **Hub**      | A Server that Hub selects, after you log in to Hub.   | Teams. See [Using Hub](./interface/hub.md). |
 
 ## Where to go next

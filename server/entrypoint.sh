@@ -44,6 +44,11 @@ load_secret_from_file() {
     
     # If file path is set and file exists, read it
     if [ -n "$file_path" ] && [ -f "$file_path" ]; then
+        if [ ! -r "$file_path" ]; then
+            echo "ERROR: $file_var points to $file_path, which user $(id -u) cannot read." >&2
+            echo "       Make the secret file readable by UID $(id -u) (docker/init-secrets.sh creates readable files)." >&2
+            exit 1
+        fi
         local value
         # Strip trailing newlines to avoid issues with cryptographic keys
         value="$(tr -d '\n' < "$file_path")"
@@ -54,6 +59,7 @@ load_secret_from_file() {
 
 # Load secrets from Docker secret files (if mounted)
 load_secret_from_file "HUB_REGISTRATION_SECRET"
+load_secret_from_file "HUB_SERVER_TOKEN"
 
 # =============================================================================
 # Startup Configuration
@@ -73,6 +79,10 @@ if [ -n "$HUB_URL" ]; then
     if [ -z "$HUB_REGISTRATION_SECRET" ]; then
         echo "WARNING: HUB_REGISTRATION_SECRET not set - Hub may reject registration" >&2
     fi
+    if [ -z "$HUB_SERVER_TOKEN" ]; then
+        echo "WARNING: HUB_SERVER_TOKEN not set - this Server will not register with Hub" >&2
+    fi
+    echo "Public endpoint: ${PUBLIC_ENDPOINT_URL:-not set (Hub and Studio will be told http://localhost:${PORT:-25811})}"
 else
     echo "Mode: Standalone"
     export AUTH_MODE="${AUTH_MODE:-disabled}"

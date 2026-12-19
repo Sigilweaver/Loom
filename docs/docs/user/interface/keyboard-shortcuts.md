@@ -52,6 +52,9 @@ In the browser build, `Ctrl+T`, `Ctrl+W` and `Ctrl+Tab` are taken by the browser
 | `Delete`, `Backspace`      | Delete the selected tools or wire |
 | `Escape`                   | Clear the selection           |
 | `Enter` on a palette tool  | Add the tool to the canvas    |
+| `Ctrl+K`                   | Open the command palette: go to or insert a tool |
+| `Ctrl+G`                   | Group the selected tools into a container |
+| `Ctrl+Shift+G`             | Remove the selected tools from their container |
 | `?`                        | Show the shortcut list        |
 
 ## Moving tools
@@ -60,6 +63,24 @@ In the browser build, `Ctrl+T`, `Ctrl+W` and `Ctrl+Tab` are taken by the browser
 | --------------------- | -------------------------------- |
 | Arrow keys            | Move the selection one grid step (20 px) |
 | `Shift` + arrow keys  | Move five grid steps (100 px)    |
+
+## Command palette
+
+Press `Ctrl+K` on the canvas to open the command palette, and `Ctrl+K` or `Escape` to close it. Type to find a tool, container or comment already on the canvas and jump to it, or a tool to insert. Tools to insert match their names, descriptions and common words for the same job, such as `group by` for Aggregate or `dedupe` for Unique; each result shows the tool's category and what it does.
+
+| Shortcut           | Action                         |
+| ------------------ | ------------------------------ |
+| Up and down arrows | Move through the results       |
+| `Home`, `End`      | Go to the first or last result |
+| `Enter`            | Go to or insert the result     |
+| `Escape`           | Close the palette              |
+
+Where an inserted tool goes:
+
+- If exactly one tool is selected, it has an output and the new tool has an input, the new tool is placed to the right of the selected one and wired from its main output (`T` for Filter, `J` for Join, `U` for Unique) to the new tool's first input. If that spot is taken by a tool or another container, it moves down until there is room. If the selected tool is in a container, the new tool joins that container, which grows to fit it. The result reads **Insert after** and the selected tool's name. One `Ctrl+Z` removes both the tool and the wire.
+- Otherwise the new tool is placed in the middle of the view, and auto-connect applies as for a dropped tool.
+
+The new tool is then selected, so you can press `Ctrl+K` again to add the next step.
 
 ## Menus and panels
 

@@ -25,8 +25,7 @@ Hub serves both the API (`/api/v1`) and the web app on port 25802. The container
 
 ## Prerequisites
 
-- Docker Engine and Docker Compose v2
-- OpenSSL, to generate secrets
+- Docker Engine and Docker Compose 2.24 or newer
 - A host that Studio users can reach on the ports you publish
 
 ## Quick start
@@ -38,75 +37,87 @@ git clone https://github.com/Sigilweaver/Loom.git
 cd Loom/docker
 ```
 
-### 2. Generate secrets
-
-Hub refuses to start without four secrets, and PostgreSQL needs a password. The compose file reads them from files in `.secrets/`.
-
-```bash
-mkdir -p .secrets
-chmod 700 .secrets
-
-openssl rand -hex 32 > .secrets/session_secret
-openssl rand -hex 32 > .secrets/server_registration_secret
-openssl rand -hex 16 > .secrets/postgres_password
-
-# Fernet key that encrypts stored connection credentials
-openssl rand -base64 32 | tr '+/' '-_' | tr -d '\n' > .secrets/connection_encryption_key
-
-chmod 600 .secrets/*
-```
-
-| Secret file                  | Used for                                                           |
-| ---------------------------- | ------------------------------------------------------------------ |
-| `session_secret`             | Signing Hub sessions                                               |
-| `connection_encryption_key`  | Encrypting connection credentials in the database                  |
-| `server_registration_secret` | Shared secret that Servers present when they register              |
-| `postgres_password`          | PostgreSQL password                                                |
-
-:::warning Back up the encryption key
-If you lose `connection_encryption_key`, every stored Hub connection becomes unrecoverable. Store a copy somewhere safe, apart from the database backups.
-:::
-
-### 3. Optional settings
-
-Copy the example file if you want to change ports, the image version or CORS origins. Secrets stay in `.secrets/`, so leave the secret lines in `.env` empty.
+### 2. Choose a version and an address
 
 ```bash
 cp .env.example .env
 ```
 
-The variables that matter most:
+Edit `.env`:
+
+- `VERSION`: the release to run, from the [releases page](https://github.com/Sigilweaver/Loom/releases), for example `1.4.2`. Pinning a release means `docker compose pull` never upgrades Hub before you have made a backup. If you build the images yourself, any label works, such as `VERSION=local`. While `VERSION` is empty, every `docker compose` command stops with "Set VERSION in docker/.env".
+- `PUBLIC_ENDPOINT_URL`: the address of the Server as your Studio users reach it, for example `http://loom.example.lan:25811`. The default, `http://server:25811`, works only inside the Docker network: Hub reaches the Server, Studio does not. See [Connect a Server](#connect-a-server).
+- `CORS_ORIGINS`: the address people use to open Hub, as a JSON array, for example `["http://loom.example.lan:25802"]`. An empty or malformed value stops Hub from starting.
+- `SECRETS_DIR`, only if the secrets should live somewhere other than `docker/.secrets`. The next step reads it from `.env`.
+
+Secrets never go in `.env`. Other settings that matter:
 
 | Variable        | Default                                        | Meaning                                                   |
 | --------------- | ---------------------------------------------- | --------------------------------------------------------- |
-| `VERSION`       | `latest`                                       | Image tag to run                                          |
 | `HUB_PORT`      | `25802`                                        | Published Hub port                                        |
-| `SERVER_PORT`   | `25811`                                        | Published Server port                                     |
-| `CORS_ORIGINS`  | `["http://localhost:25803","http://localhost:25810"]` | Browser origins allowed to call Hub. A JSON array, not a comma list |
+| `SERVER_PORT`   | `25811`                                        | Published Server port, which Studio uses to run workflows |
+| `SERVER_NAME`   | `server-1`                                     | Name of the bundled Server in Hub                         |
 | `LOG_LEVEL`     | `info`                                         | `debug`, `info`, `warning` or `error`                     |
 
-Set `CORS_ORIGINS` to the address people use to open Hub, for example `["https://loom.example.com"]`. An empty or malformed value stops Hub from starting.
+#### Hub and Server settings
+
+Any other [Hub setting](./hub-configuration.md) goes in `hub.env`, and any other [Server setting](./server-configuration.md) in `server.env`. Both files are optional and git-ignored; start from the examples:
+
+```bash
+cp hub.env.example hub.env
+cp server.env.example server.env
+```
+
+Variables the compose file sets itself take precedence over these files, so a line for them there has no effect; `hub.env.example` and `server.env.example` list them. Change `CORS_ORIGINS`, `SERVER_NAME`, `PUBLIC_ENDPOINT_URL` and `LOG_LEVEL` in `.env`.
+
+:::tip Plain HTTP on your network
+Hub's session cookie is marked `Secure`, so browsers only send it over HTTPS or to `http://localhost`. If people open Hub at a plain `http://` address on your network, sign-in fails until you add `SESSION_COOKIE_SECURE=false` to `hub.env`. Leave it on once Hub is behind [HTTPS](#https-with-caddy).
+:::
+
+### 3. Create the secrets
+
+```bash
+./init-secrets.sh
+```
+
+The script creates the five secret files the compose file reads, in `.secrets/` (or `SECRETS_DIR`), each with a fresh random value. It never changes a file that already has content, so run it again whenever you like, for example after an upgrade that adds a secret.
+
+| Secret file                  | Used for                                                           |
+| ---------------------------- | ------------------------------------------------------------------ |
+| `postgres_password`          | PostgreSQL password                                                |
+| `session_secret`             | Signing Hub sessions                                               |
+| `connection_encryption_key`  | Encrypting connection credentials in the database (a Fernet key)   |
+| `server_registration_secret` | Shared secret that Servers present when they register              |
+| `server_token`               | Identifies the bundled Server to Hub                               |
+
+The directory is readable only by you. The files themselves are world-readable inside it, because Compose bind-mounts them into the containers, where Hub and the Server run as a non-root user (UID 1000).
+
+If a secret file exists but is empty, the script warns and writes a new value, except for `postgres_password` and `connection_encryption_key`: a new value would not match an existing database, so it stops and asks you to put the old value back or delete the file.
+
+:::warning Back up the encryption key
+If you lose `connection_encryption_key`, every stored Hub connection becomes unrecoverable. Store a copy somewhere safe, apart from the database backups.
+:::
 
 ### 4. Start the stack
 
-Name the compose file explicitly. Plain `docker compose up` also loads `docker-compose.override.yml`, which is for local development and relaxes the security settings.
-
 ```bash
-docker compose -f docker-compose.yml up -d
+docker compose up -d
 ```
 
-Compose pulls the images. If a tag is not published for your `VERSION`, build them locally instead:
+Compose pulls the images for your `VERSION`. If that tag is not published, build the images locally instead:
 
 ```bash
-docker compose -f docker-compose.yml build
-docker compose -f docker-compose.yml up -d
+docker compose build
+docker compose up -d
 ```
+
+`docker compose up` uses `docker-compose.yml` alone. The other compose files in the directory are overlays you name with `-f`: `docker-compose.tls.yml` for [HTTPS](#https-with-caddy) and `docker-compose.dev.yml`, which is for working on the images locally (writable filesystems, debug logs, PostgreSQL on `127.0.0.1:25801`) and never for a deployment.
 
 ### 5. Check it
 
 ```bash
-docker compose -f docker-compose.yml ps
-docker compose -f docker-compose.yml logs -f hub
+docker compose ps
+docker compose logs -f hub
 ```
 
 Hub is ready when `curl -f http://localhost:25802/api/v1/health/ready` succeeds. The Server's health endpoint is `/api/health` on port 25811.
@@ -119,6 +130,8 @@ Hub has two checks, both public:
 ### 6. Claim the Owner account
 
 Open Hub in a browser and register. **The first account registered becomes the Owner.** Do this immediately, before you publish Hub's address to anyone else. After that, only an Owner or Admin can create accounts.
+
+The bundled Server registers itself within a minute of Hub becoming ready and shows as Online in **Admin > Servers**.
 
 ## Connect a Server
 
@@ -139,11 +152,11 @@ A Server registers when these variables are set:
 
 The Server then re-registers with Hub every 30 seconds, so it recovers if either side restarts.
 
-:::note The sample compose files do not set everything
-`docker-compose.yml` sets `AUTH_MODE`, `HUB_URL`, the registration secret and `SERVER_NAME` for the `server` service. It does not set `HUB_SERVER_TOKEN` or `PUBLIC_ENDPOINT_URL`. Without a token the Server does not register at all. Without a public endpoint it advertises `http://localhost:25811`, which neither Hub nor Studio can use. Add both variables to the `server` service, or register the Server by hand as described below.
-:::
+`docker-compose.yml` sets all of these for the bundled `server` service. The token comes from the `server_token` secret file, and `SERVER_NAME` and `PUBLIC_ENDPOINT_URL` from `.env`.
 
-`PUBLIC_ENDPOINT_URL` matters because Hub hands that address to Studio. It must work from your users' machines, not only from inside the Docker network.
+`PUBLIC_ENDPOINT_URL` matters because Hub hands that address to Studio, which runs workflows on the Server directly. It must work from your users' machines and from inside the Hub container. The default, `http://server:25811`, satisfies only Hub: scheduled and Hub-run workflows work, but Studio cannot reach the Server until you set an address such as `http://loom.example.lan:25811` in `.env` and run `docker compose up -d` again.
+
+Re-registrations that carry the right registration secret do not count against Hub's `RATE_LIMIT_SERVER_REGISTRATION` (20 an hour by default), so any number of Servers can share one address. The limit applies to registrations from an admin session and to every attempt without the right secret.
 
 ### Register a Server by hand
 
@@ -242,12 +255,12 @@ Hub must be on the tailnet too. See `docker/sidecar/README.md` for the full walk
 
 ## Use an external PostgreSQL
 
-1. Set the Hub's `DATABASE_URL` to `postgresql+asyncpg://user:password@host:5432/database`. The Hub image runs database migrations on start.
-2. Remove the `postgres` service and the Hub's `depends_on` entry for it from your copy of the compose file.
+1. Put the Hub's `DATABASE_URL` in `hub.env`: `postgresql+asyncpg://user:password@host:5432/database`. The Hub image runs database migrations on start.
+2. In your copy of the compose file, remove the `postgres` service, the Hub's `depends_on` entry for it, and the Hub's `DATABASE_URL_TEMPLATE` and `DATABASE_PASSWORD_FILE` lines. The template builds `DATABASE_URL` from the bundled database's password and would replace yours.
 
 ## Add Server capacity
 
-Run another Server container with its own `HUB_SERVER_TOKEN`, `SERVER_NAME` and `PUBLIC_ENDPOINT_URL`. Hub identifies a Server by its token, so containers that share a token count as one Server. Do not use `docker compose --scale` for this.
+Run another Server container with its own `HUB_SERVER_TOKEN`, `SERVER_NAME` and `PUBLIC_ENDPOINT_URL`. Hub identifies a Server by its token, so containers that share a token count as one Server. Do not use `docker compose --scale` for this: the copies would share the bundled Server's token.
 
 ## Update
 
@@ -255,15 +268,23 @@ Run another Server container with its own `HUB_SERVER_TOKEN`, `SERVER_NAME` and 
 cd Loom
 git pull
 cd docker
-docker compose -f docker-compose.yml pull     # or: build --pull
-docker compose -f docker-compose.yml up -d
+# set VERSION in .env to the new release
+./init-secrets.sh                 # adds any secret a new version needs
+docker compose pull               # or: docker compose build --pull
+docker compose up -d
 ```
+
+If your `.env` still holds secrets from an older guide, such as `HUB_SERVER_TOKEN`, `CONNECTION_ENCRYPTION_KEY`, `SESSION_SECRET`, `SERVER_REGISTRATION_SECRET` or `POSTGRES_PASSWORD`, run `./init-secrets.sh` before you remove them. It writes each value into the matching secret file instead of a new random one, so the bundled Server keeps its identity in Hub (and the schedules on it), and the database password and stored credentials keep working. The compose file no longer reads these variables from `.env`; once the files exist, delete the lines.
 
 Hub applies database migrations when it starts. Run `./backup.sh` before you upgrade a beta deployment, so you can go back with `./restore.sh` and the older image.
 
 ## Troubleshooting
 
-**Hub exits at startup.** Read `docker compose logs hub`. The usual cause is a missing or empty secret. Hub also stops if `CORS_ORIGINS` is not valid JSON, or if the database is unreachable after 30 attempts. If a migration fails, Hub does not start and the log names the migration. Migration `011_not_null_drift` stops without changing anything if `audit_events.details` or `execution_records.execution_id` contain NULLs; the message gives the row counts to fix before you start Hub again.
+**Hub exits at startup.** Read `docker compose logs hub`. The usual cause is a missing or empty secret: run `./init-secrets.sh`. Hub also stops if `connection_encryption_key` is not a valid Fernet key, if `CORS_ORIGINS` is not valid JSON, or if the database is unreachable after 30 attempts. If a migration fails, Hub does not start and the log names the migration. Migration `011_not_null_drift` stops without changing anything if `audit_events.details` or `execution_records.execution_id` contain NULLs; the message gives the row counts to fix before you start Hub again.
+
+**Hub logs "Could not connect to database".** Hub and PostgreSQL read the same `postgres_password` file. If you changed that file after PostgreSQL first started, the database still has the old password: PostgreSQL sets it only when it creates the `sigilweaver_loom_postgres_data` volume. Put the old password back, or change it inside PostgreSQL.
+
+**Sign-in fails over plain HTTP.** Set `SESSION_COOKIE_SECURE=false` in `hub.env`, or serve Hub over HTTPS. See [Hub and Server settings](#hub-and-server-settings).
 
 **A Server never appears in Admin > Servers.** Check that it has `HUB_SERVER_TOKEN` and `HUB_URL`, that `HUB_REGISTRATION_SECRET` matches Hub's `server_registration_secret`, and that the Server's log shows a successful registration.
 

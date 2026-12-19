@@ -162,6 +162,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     if get_bridge().enabled:
         get_bridge().disable()
 
+    # Shutdown: let go of blocking calls from stopped runs without waiting
+    from app.domain.execution.cancellation import shutdown_blocking_pool
+
+    shutdown_blocking_pool()
+
 
 # Create FastAPI application
 # Note: named 'application' so the module-level 'app' name stays free for the

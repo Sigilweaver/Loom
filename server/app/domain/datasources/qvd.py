@@ -10,6 +10,7 @@ import openqvd
 import polars as pl
 
 from app.domain.datasources.base import DataSource
+from app.domain.execution.cancellation import run_blocking
 from app.domain.models.common import DataPreview, DataSchema
 from app.utils.errors import DataSourceError
 from app.utils.security import validate_file_path
@@ -36,7 +37,7 @@ class QvdDataSource(DataSource):
         file_path = validate_file_path(source)
 
         try:
-            table = openqvd.read(str(file_path))
+            table = await run_blocking(openqvd.read, str(file_path))
             # openqvd.read returns an Arrow Table, so from_arrow yields a
             # DataFrame (not a Series); narrow the DataFrame | Series union.
             df = pl.from_arrow(table)
@@ -70,9 +71,9 @@ class QvdDataSource(DataSource):
             # OpenQVD applies column projection at the Rust level, decoding
             # only the requested symbol tables.
             table = (
-                openqvd.read(str(file_path), columns=columns)
+                await run_blocking(openqvd.read, str(file_path), columns=columns)
                 if columns
-                else openqvd.read(str(file_path))
+                else await run_blocking(openqvd.read, str(file_path))
             )
             # from_arrow on an Arrow Table yields a DataFrame; narrow the union.
             df = pl.from_arrow(table)

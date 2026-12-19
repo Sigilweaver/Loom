@@ -333,6 +333,11 @@ class SampleOperation:
         """Check if this mode requires full data scan."""
         return self.mode in BLOCKING_SAMPLE_MODES
 
+    def collects_input(self) -> bool:
+        """Whether :meth:`execute` collects its input eagerly (random and
+        percent modes). Callers can collect it off the event loop first."""
+        return self.mode in {"Random", "RandomPercent", "FirstPercent"}
+
     def execute(self, lf: pl.LazyFrame) -> pl.LazyFrame:
         """Execute sample operation."""
         if self.mode == "FirstN":
