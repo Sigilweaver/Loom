@@ -577,6 +577,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/executions/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Compare Executions
+         * @description Compare two runs: status, duration, rows per output, steps and errors.
+         *
+         *     Accessible when the caller may read both runs (auditor+, or the user
+         *     who triggered each one).
+         */
+        get: operations["compare_executions_api_v1_executions_compare_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/executions/stream": {
         parameters: {
             query?: never;
@@ -745,7 +768,12 @@ export interface paths {
         };
         /**
          * Get Execution Logs
-         * @description Get logs for an execution.
+         * @description Get the step log for an execution, oldest entry first.
+         *
+         *     The Hub records each step of a run (queued, picked up, sent to the
+         *     Server, finished or failed, outputs stored). Executions from before step
+         *     logging fall back to an older execution record's log, if one exists; with
+         *     neither, the answer is 404.
          *
          *     Accessible to auditor+ or the user who triggered the execution.
          */
@@ -1136,6 +1164,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/notifications/webhook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Global Webhook
+         * @description The Hub-wide webhook sent for every failed run.
+         */
+        get: operations["get_global_webhook_api_v1_notifications_webhook_get"];
+        /** Update Global Webhook */
+        put: operations["update_global_webhook_api_v1_notifications_webhook_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/webhook/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Webhook Deliveries
+         * @description Recent deliveries of every webhook, Hub-wide and per schedule, newest first.
+         */
+        get: operations["list_webhook_deliveries_api_v1_notifications_webhook_deliveries_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/webhook/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Global Webhook
+         * @description Send a test event to the saved Hub-wide webhook, even while it is off.
+         */
+        post: operations["test_global_webhook_api_v1_notifications_webhook_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/schedules": {
         parameters: {
             query?: never;
@@ -1248,6 +1337,71 @@ export interface paths {
          *     Users can only trigger their own schedules.
          */
         post: operations["trigger_schedule_api_v1_schedules__schedule_id__trigger_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/schedules/{schedule_id}/webhook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Schedule Webhook
+         * @description This schedule's own webhook for its failed runs.
+         */
+        get: operations["get_schedule_webhook_api_v1_schedules__schedule_id__webhook_get"];
+        /** Update Schedule Webhook */
+        put: operations["update_schedule_webhook_api_v1_schedules__schedule_id__webhook_put"];
+        post?: never;
+        /**
+         * Delete Schedule Webhook
+         * @description Remove the schedule's webhook (its owner, or an admin or owner of the Hub).
+         */
+        delete: operations["delete_schedule_webhook_api_v1_schedules__schedule_id__webhook_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/schedules/{schedule_id}/webhook/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Schedule Webhook Deliveries
+         * @description Recent deliveries of this schedule's webhook, newest first.
+         */
+        get: operations["list_schedule_webhook_deliveries_api_v1_schedules__schedule_id__webhook_deliveries_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/schedules/{schedule_id}/webhook/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Schedule Webhook
+         * @description Send a test event to the schedule's saved webhook, even while it is off.
+         */
+        post: operations["test_schedule_webhook_api_v1_schedules__schedule_id__webhook_test_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1779,6 +1933,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workflows/{workflow_id}/structured-diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Structured Diff Workflow Revisions
+         * @description Compare two revisions of a workflow tool by tool.
+         *
+         *     Lists tools added, removed and modified (with each changed setting),
+         *     connections added and removed, container changes and edited metadata.
+         *
+         *     Access: Owner of the workflow OR auditor role or higher.
+         */
+        get: operations["structured_diff_workflow_revisions_api_v1_workflows__workflow_id__structured_diff_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2144,6 +2323,26 @@ export interface components {
          * @enum {string}
          */
         ConnectionType: "database" | "filesystem";
+        /** ContainerChange */
+        ContainerChange: {
+            /** Changes */
+            changes: components["schemas"]["FieldChange"][];
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /** Tools Added */
+            tools_added: string[];
+            /** Tools Removed */
+            tools_removed: string[];
+        };
+        /** ContainerRef */
+        ContainerRef: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+        };
         /** CreateApiTokenRequest */
         CreateApiTokenRequest: {
             /**
@@ -2287,6 +2486,71 @@ export interface components {
          * @enum {string}
          */
         DatabaseType: "postgresql" | "mysql" | "sqlite" | "mssql";
+        /** DiffSummary */
+        DiffSummary: {
+            /**
+             * Connections Added
+             * @default 0
+             */
+            connections_added: number;
+            /**
+             * Connections Removed
+             * @default 0
+             */
+            connections_removed: number;
+            /**
+             * Containers Changed
+             * @default 0
+             */
+            containers_changed: number;
+            /**
+             * Metadata Changed
+             * @default 0
+             */
+            metadata_changed: number;
+            /**
+             * Tools Added
+             * @default 0
+             */
+            tools_added: number;
+            /**
+             * Tools Modified
+             * @default 0
+             */
+            tools_modified: number;
+            /**
+             * Tools Moved Only
+             * @default 0
+             */
+            tools_moved_only: number;
+            /**
+             * Tools Removed
+             * @default 0
+             */
+            tools_removed: number;
+        };
+        /** ErrorComparison */
+        ErrorComparison: {
+            /** A */
+            a: string | null;
+            /** A Failed Tool Id */
+            a_failed_tool_id: string | null;
+            /** B */
+            b: string | null;
+            /** B Failed Tool Id */
+            b_failed_tool_id: string | null;
+            /** Same */
+            same: boolean;
+        };
+        /**
+         * ExecutionComparisonResponse
+         * @description Two runs side by side and how the second differs from the first.
+         */
+        ExecutionComparisonResponse: {
+            a: components["schemas"]["app__api__v1__routes__executions__ExecutionResponse"];
+            b: components["schemas"]["app__api__v1__routes__executions__ExecutionResponse"];
+            comparison: components["schemas"]["RunComparison"];
+        };
         /**
          * ExecutionListResponse
          * @description List of executions.
@@ -2296,6 +2560,62 @@ export interface components {
             executions: components["schemas"]["app__api__v1__routes__executions__ExecutionResponse"][];
             /** Total */
             total: number;
+        };
+        /**
+         * ExecutionLogEntryResponse
+         * @description One step of a run as the Hub recorded it.
+         */
+        ExecutionLogEntryResponse: {
+            /** Details */
+            details: {
+                [key: string]: unknown;
+            };
+            /**
+             * Id
+             * @description Order of the entry within the run
+             */
+            id: number;
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "info" | "warning" | "error";
+            /** Message */
+            message: string;
+            /**
+             * Step
+             * @description Step name, e.g. queued, sent, completed, failed
+             */
+            step: string;
+            /**
+             * Timestamp
+             * Format: date-time
+             */
+            timestamp: string;
+            /**
+             * Tool Id
+             * @description Tool the step is about, if any
+             */
+            tool_id?: string | null;
+        };
+        /**
+         * ExecutionLogsResponse
+         * @description An execution's step log.
+         */
+        ExecutionLogsResponse: {
+            /**
+             * Failed Tool Id
+             * @description The tool the Server blamed for a failure, if it named one
+             */
+            failed_tool_id?: string | null;
+            /** Logs */
+            logs: components["schemas"]["ExecutionLogEntryResponse"][];
+            /**
+             * Source
+             * @description hub: steps the Hub recorded; record: an older execution record
+             * @enum {string}
+             */
+            source: "hub" | "record";
         };
         /**
          * ExecutionRecordResponse
@@ -2352,6 +2672,23 @@ export interface components {
              * Format: uuid
              */
             workflow_id: string;
+        };
+        /**
+         * FieldChange
+         * @description One changed value: a tool setting (dotted path) or a named field.
+         */
+        FieldChange: {
+            /** After */
+            after: unknown;
+            /** Before */
+            before: unknown;
+            /**
+             * Change
+             * @enum {string}
+             */
+            change: "added" | "removed" | "changed";
+            /** Path */
+            path: string;
         };
         /**
          * FilesystemConfigResponse
@@ -2715,6 +3052,20 @@ export interface components {
             label: string;
         };
         /**
+         * OutputRows
+         * @description Rows one output produced in each run.
+         */
+        OutputRows: {
+            /** A */
+            a: number | null;
+            /** B */
+            b: number | null;
+            /** Delta */
+            delta: number | null;
+            /** Output */
+            output: string;
+        };
+        /**
          * PathType
          * @description Supported filesystem path types.
          * @enum {string}
@@ -2751,6 +3102,30 @@ export interface components {
             session_mode: "bearer" | "cookie";
             /** Username */
             username: string;
+        };
+        /** RunComparison */
+        RunComparison: {
+            /**
+             * A Warnings
+             * @default 0
+             */
+            a_warnings: number;
+            /**
+             * B Warnings
+             * @default 0
+             */
+            b_warnings: number;
+            /** Duration Delta Seconds */
+            duration_delta_seconds: number | null;
+            errors: components["schemas"]["ErrorComparison"];
+            /** Rows */
+            rows: components["schemas"]["OutputRows"][];
+            /** Same Workflow */
+            same_workflow: boolean;
+            /** Status Changed */
+            status_changed: boolean;
+            /** Steps */
+            steps: components["schemas"]["StepComparison"][];
         };
         /**
          * ScheduleCreate
@@ -2995,6 +3370,56 @@ export interface components {
             user_agent: string | null;
         };
         /**
+         * StepComparison
+         * @description One step of the run log, lined up across both runs.
+         */
+        StepComparison: {
+            /** A Level */
+            a_level: string | null;
+            /** A Message */
+            a_message: string | null;
+            /** B Level */
+            b_level: string | null;
+            /** B Message */
+            b_message: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "same" | "different" | "only_a" | "only_b";
+            /** Step */
+            step: string;
+            /** Tool Id */
+            tool_id: string | null;
+        };
+        /** StructuralDiff */
+        StructuralDiff: {
+            /** Connections Added */
+            connections_added: components["schemas"]["WireRef"][];
+            /** Connections Removed */
+            connections_removed: components["schemas"]["WireRef"][];
+            /** Containers Added */
+            containers_added: components["schemas"]["ContainerRef"][];
+            /** Containers Modified */
+            containers_modified: components["schemas"]["ContainerChange"][];
+            /** Containers Removed */
+            containers_removed: components["schemas"]["ContainerRef"][];
+            /** Metadata Changes */
+            metadata_changes: components["schemas"]["FieldChange"][];
+            /**
+             * Skipped
+             * @default 0
+             */
+            skipped: number;
+            summary: components["schemas"]["DiffSummary"];
+            /** Tools Added */
+            tools_added: components["schemas"]["ToolRef"][];
+            /** Tools Modified */
+            tools_modified: components["schemas"]["ToolChange"][];
+            /** Tools Removed */
+            tools_removed: components["schemas"]["ToolRef"][];
+        };
+        /**
          * TestConnectionInput
          * @description Input for testing a connection before creation.
          */
@@ -3052,6 +3477,44 @@ export interface components {
              * @description Opaque server token for authorization
              */
             token: string;
+        };
+        /** ToolChange */
+        ToolChange: {
+            /** Changes */
+            changes: components["schemas"]["FieldChange"][];
+            /**
+             * Comment
+             * @default
+             */
+            comment: string;
+            /** Config Changes */
+            config_changes: components["schemas"]["FieldChange"][];
+            /** Id */
+            id: string;
+            /**
+             * More Config Changes
+             * @default 0
+             */
+            more_config_changes: number;
+            /**
+             * Moved
+             * @default false
+             */
+            moved: boolean;
+            /** Type */
+            type: string;
+        };
+        /** ToolRef */
+        ToolRef: {
+            /**
+             * Comment
+             * @default
+             */
+            comment: string;
+            /** Id */
+            id: string;
+            /** Type */
+            type: string;
         };
         /**
          * UpdateDatabaseConnectionInput
@@ -3215,6 +3678,105 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /** WebhookDeliveriesResponse */
+        WebhookDeliveriesResponse: {
+            /** Deliveries */
+            deliveries: components["schemas"]["WebhookDeliveryResponse"][];
+        };
+        /** WebhookDeliveryResponse */
+        WebhookDeliveryResponse: {
+            /**
+             * Attempts
+             * @default 0
+             */
+            attempts: number;
+            /** Created At */
+            created_at: string;
+            /** Duration Ms */
+            duration_ms: number | null;
+            /** Error */
+            error: string | null;
+            /** Event */
+            event: string;
+            /** Execution Id */
+            execution_id: string | null;
+            /** Http Status */
+            http_status: number | null;
+            /** Id */
+            id: number;
+            /** Schedule Id */
+            schedule_id: string | null;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "global" | "schedule";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "delivered" | "failed" | "blocked";
+            /** Target */
+            target: string;
+        };
+        /** WebhookSettingsResponse */
+        WebhookSettingsResponse: {
+            /**
+             * Can Manage
+             * @default false
+             */
+            can_manage: boolean;
+            /**
+             * Enabled
+             * @default false
+             */
+            enabled: boolean;
+            /**
+             * Has Secret
+             * @default false
+             */
+            has_secret: boolean;
+            /** Updated At */
+            updated_at: string | null;
+            /** Updated By */
+            updated_by: string | null;
+            /**
+             * Url
+             * @description The full URL for those who manage the webhook; otherwise without query.
+             */
+            url: string | null;
+        };
+        /** WebhookSettingsUpdate */
+        WebhookSettingsUpdate: {
+            /**
+             * Clear Secret
+             * @default false
+             */
+            clear_secret: boolean;
+            /**
+             * Enabled
+             * @default false
+             */
+            enabled: boolean;
+            /**
+             * Secret
+             * @description A new signing secret. Leave out to keep the current one.
+             */
+            secret?: string | null;
+            /** Url */
+            url?: string | null;
+        };
+        /** WireRef */
+        WireRef: {
+            /** From Socket */
+            from_socket: string;
+            /** From Tool */
+            from_tool: string;
+            /** To Socket */
+            to_socket: string;
+            /** To Tool */
+            to_tool: string;
+        };
         /**
          * WorkflowContentResponse
          * @description Full workflow content response.
@@ -3323,6 +3885,15 @@ export interface components {
         WorkflowRollbackRequest: {
             /** Message */
             message?: string | null;
+        };
+        /**
+         * WorkflowStructuredDiffResponse
+         * @description What changed between two revisions, in workflow terms.
+         */
+        WorkflowStructuredDiffResponse: {
+            diff: components["schemas"]["StructuralDiff"];
+            from_revision: components["schemas"]["WorkflowRevisionResponse"];
+            to_revision: components["schemas"]["WorkflowRevisionResponse"];
         };
         /**
          * WorkflowUpdateMetadataRequest
@@ -4337,6 +4908,40 @@ export interface operations {
             };
         };
     };
+    compare_executions_api_v1_executions_compare_get: {
+        parameters: {
+            query: {
+                /** @description The run to compare from */
+                a: string;
+                /** @description The run to compare with */
+                b: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExecutionComparisonResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     stream_executions_api_v1_executions_stream_get: {
         parameters: {
             query?: never;
@@ -4565,9 +5170,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ExecutionLogsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -5311,6 +5914,110 @@ export interface operations {
             };
         };
     };
+    get_global_webhook_api_v1_notifications_webhook_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookSettingsResponse"];
+                };
+            };
+        };
+    };
+    update_global_webhook_api_v1_notifications_webhook_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebhookSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookSettingsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_webhook_deliveries_api_v1_notifications_webhook_deliveries_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookDeliveriesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_global_webhook_api_v1_notifications_webhook_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookDeliveryResponse"];
+                };
+            };
+        };
+    };
     list_schedules_api_v1_schedules_get: {
         parameters: {
             query?: {
@@ -5525,6 +6232,165 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["app__api__v1__routes__schedules__ExecutionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_schedule_webhook_api_v1_schedules__schedule_id__webhook_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                schedule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookSettingsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_schedule_webhook_api_v1_schedules__schedule_id__webhook_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                schedule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebhookSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookSettingsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_schedule_webhook_api_v1_schedules__schedule_id__webhook_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                schedule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_schedule_webhook_deliveries_api_v1_schedules__schedule_id__webhook_deliveries_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                schedule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookDeliveriesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_schedule_webhook_api_v1_schedules__schedule_id__webhook_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                schedule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookDeliveryResponse"];
                 };
             };
             /** @description Validation Error */
@@ -6525,6 +7391,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkflowMetadata"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    structured_diff_workflow_revisions_api_v1_workflows__workflow_id__structured_diff_get: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path: {
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowStructuredDiffResponse"];
                 };
             };
             /** @description Validation Error */

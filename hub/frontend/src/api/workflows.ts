@@ -13,6 +13,12 @@ export type WorkflowRevision = Schemas["WorkflowRevisionResponse"];
 
 export type WorkflowRevisionListResponse = Schemas["WorkflowRevisionListResponse"];
 
+export type WorkflowStructuredDiff = Schemas["WorkflowStructuredDiffResponse"];
+
+export type StructuralDiff = Schemas["StructuralDiff"];
+
+export type FieldChange = Schemas["FieldChange"];
+
 /** List workflows (auto-filtered by ownership for regular users). */
 export function listWorkflows(params?: {
   folder?: string;
@@ -97,6 +103,17 @@ export function getWorkflowDiff(
   toRevisionId: string
 ): Promise<string> {
   return requestText(`/workflows/${id}/diff`, {
+    query: { from: fromRevisionId, to: toRevisionId },
+  });
+}
+
+/** What changed between two revisions, tool by tool. */
+export function getWorkflowStructuredDiff(
+  id: string,
+  fromRevisionId: string,
+  toRevisionId: string
+): Promise<WorkflowStructuredDiff> {
+  return request(`/workflows/${id}/structured-diff`, {
     query: { from: fromRevisionId, to: toRevisionId },
   });
 }

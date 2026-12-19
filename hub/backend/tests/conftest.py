@@ -166,6 +166,10 @@ async def _create_tables(_ensure_test_db):
 # Get all table names for TRUNCATE (order matters due to FK constraints)
 # These must match the actual table names from Base.metadata
 _TABLE_NAMES = [
+    "webhook_deliveries",
+    "schedule_webhooks",
+    "notification_settings",
+    "execution_log_entries",
     "execution_artifacts",
     "execution_records",
     "executions",
@@ -217,6 +221,12 @@ async def setup_database(_create_tables, temp_storage):
         await conn.execute(text(f"TRUNCATE TABLE {tables} RESTART IDENTITY CASCADE"))
 
     yield
+
+    # Failed runs start failure-webhook tasks in the background; let them
+    # finish so they never touch the next test's rows.
+    from app.domain.notifications.dispatch import drain
+
+    await drain()
 
 
 @pytest.fixture

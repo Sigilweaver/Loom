@@ -921,6 +921,66 @@
         "title": "ConnectionType",
         "type": "string"
       },
+      "ContainerChange": {
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/FieldChange"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "tools_added": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tools Added",
+            "type": "array"
+          },
+          "tools_removed": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tools Removed",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "changes",
+          "tools_added",
+          "tools_removed"
+        ],
+        "title": "ContainerChange",
+        "type": "object"
+      },
+      "ContainerRef": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "ContainerRef",
+        "type": "object"
+      },
       "CreateApiTokenRequest": {
         "properties": {
           "expires_in_days": {
@@ -1200,6 +1260,144 @@
         "title": "DatabaseType",
         "type": "string"
       },
+      "DiffSummary": {
+        "properties": {
+          "connections_added": {
+            "default": 0,
+            "title": "Connections Added",
+            "type": "integer"
+          },
+          "connections_removed": {
+            "default": 0,
+            "title": "Connections Removed",
+            "type": "integer"
+          },
+          "containers_changed": {
+            "default": 0,
+            "title": "Containers Changed",
+            "type": "integer"
+          },
+          "metadata_changed": {
+            "default": 0,
+            "title": "Metadata Changed",
+            "type": "integer"
+          },
+          "tools_added": {
+            "default": 0,
+            "title": "Tools Added",
+            "type": "integer"
+          },
+          "tools_modified": {
+            "default": 0,
+            "title": "Tools Modified",
+            "type": "integer"
+          },
+          "tools_moved_only": {
+            "default": 0,
+            "title": "Tools Moved Only",
+            "type": "integer"
+          },
+          "tools_removed": {
+            "default": 0,
+            "title": "Tools Removed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tools_added",
+          "tools_removed",
+          "tools_modified",
+          "tools_moved_only",
+          "connections_added",
+          "connections_removed",
+          "containers_changed",
+          "metadata_changed"
+        ],
+        "title": "DiffSummary",
+        "type": "object"
+      },
+      "ErrorComparison": {
+        "properties": {
+          "a": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "A"
+          },
+          "a_failed_tool_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "A Failed Tool Id"
+          },
+          "b": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "B"
+          },
+          "b_failed_tool_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "B Failed Tool Id"
+          },
+          "same": {
+            "title": "Same",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "a",
+          "b",
+          "a_failed_tool_id",
+          "b_failed_tool_id",
+          "same"
+        ],
+        "title": "ErrorComparison",
+        "type": "object"
+      },
+      "ExecutionComparisonResponse": {
+        "description": "Two runs side by side and how the second differs from the first.",
+        "properties": {
+          "a": {
+            "$ref": "#/components/schemas/app__api__v1__routes__executions__ExecutionResponse"
+          },
+          "b": {
+            "$ref": "#/components/schemas/app__api__v1__routes__executions__ExecutionResponse"
+          },
+          "comparison": {
+            "$ref": "#/components/schemas/RunComparison"
+          }
+        },
+        "required": [
+          "a",
+          "b",
+          "comparison"
+        ],
+        "title": "ExecutionComparisonResponse",
+        "type": "object"
+      },
       "ExecutionListResponse": {
         "description": "List of executions.",
         "properties": {
@@ -1220,6 +1418,105 @@
           "total"
         ],
         "title": "ExecutionListResponse",
+        "type": "object"
+      },
+      "ExecutionLogEntryResponse": {
+        "description": "One step of a run as the Hub recorded it.",
+        "properties": {
+          "details": {
+            "additionalProperties": true,
+            "title": "Details",
+            "type": "object"
+          },
+          "id": {
+            "description": "Order of the entry within the run",
+            "title": "Id",
+            "type": "integer"
+          },
+          "level": {
+            "enum": [
+              "info",
+              "warning",
+              "error"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "step": {
+            "description": "Step name, e.g. queued, sent, completed, failed",
+            "title": "Step",
+            "type": "string"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "title": "Timestamp",
+            "type": "string"
+          },
+          "tool_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Tool the step is about, if any",
+            "title": "Tool Id"
+          }
+        },
+        "required": [
+          "id",
+          "timestamp",
+          "level",
+          "step",
+          "message",
+          "details"
+        ],
+        "title": "ExecutionLogEntryResponse",
+        "type": "object"
+      },
+      "ExecutionLogsResponse": {
+        "description": "An execution's step log.",
+        "properties": {
+          "failed_tool_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The tool the Server blamed for a failure, if it named one",
+            "title": "Failed Tool Id"
+          },
+          "logs": {
+            "items": {
+              "$ref": "#/components/schemas/ExecutionLogEntryResponse"
+            },
+            "title": "Logs",
+            "type": "array"
+          },
+          "source": {
+            "description": "hub: steps the Hub recorded; record: an older execution record",
+            "enum": [
+              "hub",
+              "record"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "logs",
+          "source"
+        ],
+        "title": "ExecutionLogsResponse",
         "type": "object"
       },
       "ExecutionRecordResponse": {
@@ -1371,6 +1668,38 @@
           "workflow_id"
         ],
         "title": "ExecutionTrigger",
+        "type": "object"
+      },
+      "FieldChange": {
+        "description": "One changed value: a tool setting (dotted path) or a named field.",
+        "properties": {
+          "after": {
+            "title": "After"
+          },
+          "before": {
+            "title": "Before"
+          },
+          "change": {
+            "enum": [
+              "added",
+              "removed",
+              "changed"
+            ],
+            "title": "Change",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "change",
+          "before",
+          "after"
+        ],
+        "title": "FieldChange",
         "type": "object"
       },
       "FilesystemConfigResponse": {
@@ -2088,6 +2417,56 @@
         "title": "OidcConfigResponse",
         "type": "object"
       },
+      "OutputRows": {
+        "description": "Rows one output produced in each run.",
+        "properties": {
+          "a": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "A"
+          },
+          "b": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "B"
+          },
+          "delta": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delta"
+          },
+          "output": {
+            "title": "Output",
+            "type": "string"
+          }
+        },
+        "required": [
+          "output",
+          "a",
+          "b",
+          "delta"
+        ],
+        "title": "OutputRows",
+        "type": "object"
+      },
       "PathType": {
         "description": "Supported filesystem path types.",
         "enum": [
@@ -2168,6 +2547,68 @@
           "password"
         ],
         "title": "RegisterRequest",
+        "type": "object"
+      },
+      "RunComparison": {
+        "properties": {
+          "a_warnings": {
+            "default": 0,
+            "title": "A Warnings",
+            "type": "integer"
+          },
+          "b_warnings": {
+            "default": 0,
+            "title": "B Warnings",
+            "type": "integer"
+          },
+          "duration_delta_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Delta Seconds"
+          },
+          "errors": {
+            "$ref": "#/components/schemas/ErrorComparison"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/OutputRows"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "same_workflow": {
+            "title": "Same Workflow",
+            "type": "boolean"
+          },
+          "status_changed": {
+            "title": "Status Changed",
+            "type": "boolean"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/StepComparison"
+            },
+            "title": "Steps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "same_workflow",
+          "status_changed",
+          "duration_delta_seconds",
+          "rows",
+          "steps",
+          "errors",
+          "a_warnings",
+          "b_warnings"
+        ],
+        "title": "RunComparison",
         "type": "object"
       },
       "ScheduleCreate": {
@@ -2842,6 +3283,181 @@
         "title": "SessionResponse",
         "type": "object"
       },
+      "StepComparison": {
+        "description": "One step of the run log, lined up across both runs.",
+        "properties": {
+          "a_level": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "A Level"
+          },
+          "a_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "A Message"
+          },
+          "b_level": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "B Level"
+          },
+          "b_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "B Message"
+          },
+          "status": {
+            "enum": [
+              "same",
+              "different",
+              "only_a",
+              "only_b"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "step": {
+            "title": "Step",
+            "type": "string"
+          },
+          "tool_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tool Id"
+          }
+        },
+        "required": [
+          "step",
+          "tool_id",
+          "a_level",
+          "a_message",
+          "b_level",
+          "b_message",
+          "status"
+        ],
+        "title": "StepComparison",
+        "type": "object"
+      },
+      "StructuralDiff": {
+        "properties": {
+          "connections_added": {
+            "items": {
+              "$ref": "#/components/schemas/WireRef"
+            },
+            "title": "Connections Added",
+            "type": "array"
+          },
+          "connections_removed": {
+            "items": {
+              "$ref": "#/components/schemas/WireRef"
+            },
+            "title": "Connections Removed",
+            "type": "array"
+          },
+          "containers_added": {
+            "items": {
+              "$ref": "#/components/schemas/ContainerRef"
+            },
+            "title": "Containers Added",
+            "type": "array"
+          },
+          "containers_modified": {
+            "items": {
+              "$ref": "#/components/schemas/ContainerChange"
+            },
+            "title": "Containers Modified",
+            "type": "array"
+          },
+          "containers_removed": {
+            "items": {
+              "$ref": "#/components/schemas/ContainerRef"
+            },
+            "title": "Containers Removed",
+            "type": "array"
+          },
+          "metadata_changes": {
+            "items": {
+              "$ref": "#/components/schemas/FieldChange"
+            },
+            "title": "Metadata Changes",
+            "type": "array"
+          },
+          "skipped": {
+            "default": 0,
+            "title": "Skipped",
+            "type": "integer"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/DiffSummary"
+          },
+          "tools_added": {
+            "items": {
+              "$ref": "#/components/schemas/ToolRef"
+            },
+            "title": "Tools Added",
+            "type": "array"
+          },
+          "tools_modified": {
+            "items": {
+              "$ref": "#/components/schemas/ToolChange"
+            },
+            "title": "Tools Modified",
+            "type": "array"
+          },
+          "tools_removed": {
+            "items": {
+              "$ref": "#/components/schemas/ToolRef"
+            },
+            "title": "Tools Removed",
+            "type": "array"
+          }
+        },
+        "required": [
+          "tools_added",
+          "tools_removed",
+          "tools_modified",
+          "connections_added",
+          "connections_removed",
+          "containers_added",
+          "containers_removed",
+          "containers_modified",
+          "metadata_changes",
+          "skipped",
+          "summary"
+        ],
+        "title": "StructuralDiff",
+        "type": "object"
+      },
       "TestConnectionInput": {
         "description": "Input for testing a connection before creation.",
         "properties": {
@@ -2944,6 +3560,82 @@
           "expires_in"
         ],
         "title": "TokenResponse",
+        "type": "object"
+      },
+      "ToolChange": {
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/FieldChange"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "comment": {
+            "default": "",
+            "title": "Comment",
+            "type": "string"
+          },
+          "config_changes": {
+            "items": {
+              "$ref": "#/components/schemas/FieldChange"
+            },
+            "title": "Config Changes",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "more_config_changes": {
+            "default": 0,
+            "title": "More Config Changes",
+            "type": "integer"
+          },
+          "moved": {
+            "default": false,
+            "title": "Moved",
+            "type": "boolean"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "comment",
+          "changes",
+          "config_changes",
+          "more_config_changes",
+          "moved"
+        ],
+        "title": "ToolChange",
+        "type": "object"
+      },
+      "ToolRef": {
+        "properties": {
+          "comment": {
+            "default": "",
+            "title": "Comment",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "comment"
+        ],
+        "title": "ToolRef",
         "type": "object"
       },
       "UpdateDatabaseConnectionInput": {
@@ -3416,6 +4108,267 @@
         "title": "ValidationError",
         "type": "object"
       },
+      "WebhookDeliveriesResponse": {
+        "properties": {
+          "deliveries": {
+            "items": {
+              "$ref": "#/components/schemas/WebhookDeliveryResponse"
+            },
+            "title": "Deliveries",
+            "type": "array"
+          }
+        },
+        "required": [
+          "deliveries"
+        ],
+        "title": "WebhookDeliveriesResponse",
+        "type": "object"
+      },
+      "WebhookDeliveryResponse": {
+        "properties": {
+          "attempts": {
+            "default": 0,
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "event": {
+            "title": "Event",
+            "type": "string"
+          },
+          "execution_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution Id"
+          },
+          "http_status": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Http Status"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "schedule_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schedule Id"
+          },
+          "scope": {
+            "enum": [
+              "global",
+              "schedule"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "delivered",
+              "failed",
+              "blocked"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "scope",
+          "schedule_id",
+          "execution_id",
+          "event",
+          "target",
+          "status",
+          "http_status",
+          "error",
+          "attempts",
+          "duration_ms",
+          "created_at"
+        ],
+        "title": "WebhookDeliveryResponse",
+        "type": "object"
+      },
+      "WebhookSettingsResponse": {
+        "properties": {
+          "can_manage": {
+            "default": false,
+            "title": "Can Manage",
+            "type": "boolean"
+          },
+          "enabled": {
+            "default": false,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "has_secret": {
+            "default": false,
+            "title": "Has Secret",
+            "type": "boolean"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "updated_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated By"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The full URL for those who manage the webhook; otherwise without query.",
+            "title": "Url"
+          }
+        },
+        "required": [
+          "enabled",
+          "url",
+          "has_secret",
+          "can_manage",
+          "updated_by",
+          "updated_at"
+        ],
+        "title": "WebhookSettingsResponse",
+        "type": "object"
+      },
+      "WebhookSettingsUpdate": {
+        "properties": {
+          "clear_secret": {
+            "default": false,
+            "title": "Clear Secret",
+            "type": "boolean"
+          },
+          "enabled": {
+            "default": false,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "secret": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A new signing secret. Leave out to keep the current one.",
+            "title": "Secret"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "title": "WebhookSettingsUpdate",
+        "type": "object"
+      },
+      "WireRef": {
+        "properties": {
+          "from_socket": {
+            "title": "From Socket",
+            "type": "string"
+          },
+          "from_tool": {
+            "title": "From Tool",
+            "type": "string"
+          },
+          "to_socket": {
+            "title": "To Socket",
+            "type": "string"
+          },
+          "to_tool": {
+            "title": "To Tool",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from_tool",
+          "from_socket",
+          "to_tool",
+          "to_socket"
+        ],
+        "title": "WireRef",
+        "type": "object"
+      },
       "WorkflowContentResponse": {
         "description": "Full workflow content response.",
         "properties": {
@@ -3646,6 +4599,27 @@
           }
         },
         "title": "WorkflowRollbackRequest",
+        "type": "object"
+      },
+      "WorkflowStructuredDiffResponse": {
+        "description": "What changed between two revisions, in workflow terms.",
+        "properties": {
+          "diff": {
+            "$ref": "#/components/schemas/StructuralDiff"
+          },
+          "from_revision": {
+            "$ref": "#/components/schemas/WorkflowRevisionResponse"
+          },
+          "to_revision": {
+            "$ref": "#/components/schemas/WorkflowRevisionResponse"
+          }
+        },
+        "required": [
+          "from_revision",
+          "to_revision",
+          "diff"
+        ],
+        "title": "WorkflowStructuredDiffResponse",
         "type": "object"
       },
       "WorkflowUpdateMetadataRequest": {
@@ -5422,6 +6396,65 @@
         ]
       }
     },
+    "/api/v1/executions/compare": {
+      "get": {
+        "description": "Compare two runs: status, duration, rows per output, steps and errors.\n\nAccessible when the caller may read both runs (auditor+, or the user\nwho triggered each one).",
+        "operationId": "compare_executions_api_v1_executions_compare_get",
+        "parameters": [
+          {
+            "description": "The run to compare from",
+            "in": "query",
+            "name": "a",
+            "required": true,
+            "schema": {
+              "description": "The run to compare from",
+              "format": "uuid",
+              "title": "A",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The run to compare with",
+            "in": "query",
+            "name": "b",
+            "required": true,
+            "schema": {
+              "description": "The run to compare with",
+              "format": "uuid",
+              "title": "B",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionComparisonResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Compare Executions",
+        "tags": [
+          "executions",
+          "executions"
+        ]
+      }
+    },
     "/api/v1/executions/stream": {
       "get": {
         "description": "Stream live execution status updates as Server-Sent Events.\n\nPowers the dashboard's live view without polling on a single-node Hub.\nRegular users only receive events for their own executions; auditor+ see\nall. Each ``update`` event carries the same shape as the REST execution\nresponse. The stream stays open indefinitely, emitting heartbeat comments\nwhile idle, and ends when the client disconnects.",
@@ -5727,7 +6760,7 @@
     },
     "/api/v1/executions/{execution_id}/logs": {
       "get": {
-        "description": "Get logs for an execution.\n\nAccessible to auditor+ or the user who triggered the execution.",
+        "description": "Get the step log for an execution, oldest entry first.\n\nThe Hub records each step of a run (queued, picked up, sent to the\nServer, finished or failed, outputs stored). Executions from before step\nlogging fall back to an older execution record's log, if one exists; with\nneither, the answer is 404.\n\nAccessible to auditor+ or the user who triggered the execution.",
         "operationId": "get_execution_logs_api_v1_executions__execution_id__logs_get",
         "parameters": [
           {
@@ -5746,9 +6779,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Get Execution Logs Api V1 Executions  Execution Id  Logs Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ExecutionLogsResponse"
                 }
               }
             },
@@ -6807,6 +7838,139 @@
         ]
       }
     },
+    "/api/v1/notifications/webhook": {
+      "get": {
+        "description": "The Hub-wide webhook sent for every failed run.",
+        "operationId": "get_global_webhook_api_v1_notifications_webhook_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookSettingsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Global Webhook",
+        "tags": [
+          "notifications",
+          "notifications"
+        ]
+      },
+      "put": {
+        "operationId": "update_global_webhook_api_v1_notifications_webhook_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookSettingsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookSettingsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Global Webhook",
+        "tags": [
+          "notifications",
+          "notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/webhook/deliveries": {
+      "get": {
+        "description": "Recent deliveries of every webhook, Hub-wide and per schedule, newest first.",
+        "operationId": "list_webhook_deliveries_api_v1_notifications_webhook_deliveries_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookDeliveriesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Webhook Deliveries",
+        "tags": [
+          "notifications",
+          "notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/webhook/test": {
+      "post": {
+        "description": "Send a test event to the saved Hub-wide webhook, even while it is off.",
+        "operationId": "test_global_webhook_api_v1_notifications_webhook_test_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookDeliveryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Test Global Webhook",
+        "tags": [
+          "notifications",
+          "notifications"
+        ]
+      }
+    },
     "/api/v1/schedules": {
       "get": {
         "description": "List schedules with filtering.\n\nFor regular users: Returns only their own schedules.\nFor auditor+: Returns all schedules (can filter by created_by).\n\nQuery parameters:\n- workflow_id: Filter by workflow\n- enabled: Filter by enabled status\n- created_by: Filter by creator username (auditor+ only)\n- limit: Maximum results (default 50)\n- offset: Skip results for pagination",
@@ -7182,6 +8346,241 @@
           }
         },
         "summary": "Trigger Schedule",
+        "tags": [
+          "schedules",
+          "schedules"
+        ]
+      }
+    },
+    "/api/v1/schedules/{schedule_id}/webhook": {
+      "delete": {
+        "description": "Remove the schedule's webhook (its owner, or an admin or owner of the Hub).",
+        "operationId": "delete_schedule_webhook_api_v1_schedules__schedule_id__webhook_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "schedule_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Schedule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Schedule Webhook",
+        "tags": [
+          "schedules",
+          "schedules"
+        ]
+      },
+      "get": {
+        "description": "This schedule's own webhook for its failed runs.",
+        "operationId": "get_schedule_webhook_api_v1_schedules__schedule_id__webhook_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "schedule_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Schedule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookSettingsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Schedule Webhook",
+        "tags": [
+          "schedules",
+          "schedules"
+        ]
+      },
+      "put": {
+        "operationId": "update_schedule_webhook_api_v1_schedules__schedule_id__webhook_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "schedule_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Schedule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookSettingsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookSettingsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Schedule Webhook",
+        "tags": [
+          "schedules",
+          "schedules"
+        ]
+      }
+    },
+    "/api/v1/schedules/{schedule_id}/webhook/deliveries": {
+      "get": {
+        "description": "Recent deliveries of this schedule's webhook, newest first.",
+        "operationId": "list_schedule_webhook_deliveries_api_v1_schedules__schedule_id__webhook_deliveries_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "schedule_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Schedule Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookDeliveriesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Schedule Webhook Deliveries",
+        "tags": [
+          "schedules",
+          "schedules"
+        ]
+      }
+    },
+    "/api/v1/schedules/{schedule_id}/webhook/test": {
+      "post": {
+        "description": "Send a test event to the schedule's saved webhook, even while it is off.",
+        "operationId": "test_schedule_webhook_api_v1_schedules__schedule_id__webhook_test_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "schedule_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Schedule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookDeliveryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Test Schedule Webhook",
         "tags": [
           "schedules",
           "schedules"
@@ -8676,6 +10075,70 @@
           }
         },
         "summary": "Rollback Workflow Revision",
+        "tags": [
+          "workflows"
+        ]
+      }
+    },
+    "/api/v1/workflows/{workflow_id}/structured-diff": {
+      "get": {
+        "description": "Compare two revisions of a workflow tool by tool.\n\nLists tools added, removed and modified (with each changed setting),\nconnections added and removed, container changes and edited metadata.\n\nAccess: Owner of the workflow OR auditor role or higher.",
+        "operationId": "structured_diff_workflow_revisions_api_v1_workflows__workflow_id__structured_diff_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workflow_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workflow Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "From",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "To",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowStructuredDiffResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Structured Diff Workflow Revisions",
         "tags": [
           "workflows"
         ]

@@ -236,6 +236,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await scheduler.stop()
     await dispatcher.stop()
 
+    # Give failure webhooks still being sent a moment to finish.
+    from app.domain.notifications.dispatch import shutdown as stop_webhooks
+
+    await stop_webhooks(settings.webhook_timeout_seconds)
+
     # Stop session cleanup
     session_cleanup_task.cancel()
     try:

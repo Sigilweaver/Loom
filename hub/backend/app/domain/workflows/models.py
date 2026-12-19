@@ -19,6 +19,8 @@ class WorkflowMeta(BaseModel):
     author: str = ""
     workflow_id: str = Field(alias="workflowId")
     created: str = ""
+    # Studio's visual groups of tools; shown in the Hub's read-only diagram.
+    containers: list[dict[str, Any]] = Field(default_factory=list)
 
     model_config = {"populate_by_name": True}
 
