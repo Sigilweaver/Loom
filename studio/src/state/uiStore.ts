@@ -56,6 +56,8 @@ interface UIState {
   collapsedCategories: string[]; // Array of category IDs that are collapsed
   bottomPaneOpen: boolean;
   shortcutsHelpOpen: boolean;
+  /** True while "Restore unsaved work?" waits for an answer at start. */
+  sessionRecoveryOpen: boolean;
   bottomPaneHeight: number;
   activeBottomTab: BottomPaneTab;
   previewState: PreviewState | null;
@@ -79,6 +81,7 @@ interface UIState {
   isCategoryCollapsed: (categoryId: string) => boolean;
   setBottomPaneOpen: (open: boolean) => void;
   setShortcutsHelpOpen: (open: boolean) => void;
+  setSessionRecoveryOpen: (open: boolean) => void;
   toggleBottomPane: () => void;
   setBottomPaneHeight: (height: number) => void;
   setActiveBottomTab: (tab: BottomPaneTab) => void;
@@ -204,10 +207,12 @@ export const useUIStore = create<UIState>()((set, get) => ({
 
   bottomPaneOpen: false,
   shortcutsHelpOpen: false,
+  sessionRecoveryOpen: false,
   bottomPaneHeight: 300,
   activeBottomTab: "preview",
   setBottomPaneOpen: (open) => set({ bottomPaneOpen: open }),
   setShortcutsHelpOpen: (open) => set({ shortcutsHelpOpen: open }),
+  setSessionRecoveryOpen: (open) => set({ sessionRecoveryOpen: open }),
   toggleBottomPane: () => set((s) => ({ bottomPaneOpen: !s.bottomPaneOpen })),
   setBottomPaneHeight: (height) =>
     set({ bottomPaneHeight: Math.max(100, Math.min(height, window.innerHeight * 0.6)) }),

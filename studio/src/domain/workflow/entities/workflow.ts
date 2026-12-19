@@ -100,6 +100,13 @@ export interface Wire {
 export interface ToolDefinition {
   type: string;
   name: string;
+  /** One plain sentence on what the tool does, shown in the palette and search. */
+  description: string;
+  /**
+   * Other words people use for what this tool does (spreadsheet, SQL and
+   * other ETL terms), so a search for "group by" or "dedupe" finds it.
+   */
+  keywords: readonly string[];
   icon: LucideIcon;
   category: "connect" | "compute" | "reshape" | "combine";
   defaultConfig: ToolConfig;

@@ -8,14 +8,27 @@
 import { create } from 'zustand';
 import { platform } from '@platform';
 import type { AppSettings } from '../types/settings';
-import { DEFAULT_SETTINGS } from '../types/settings';
+import { DEFAULT_SETTINGS, initialExecutionMode } from '../types/settings';
 import type { CustomThemeDefinition } from '../types/theme';
 import { MAX_CUSTOM_THEMES, sanitizeCustomThemeList } from '../themes/customTheme';
 import { isBuiltInThemeId } from '../themes';
 
 interface SettingsState extends AppSettings {
   loaded: boolean;
+  /**
+   * Whether this shell has a bundled Server (Full desktop build), as the
+   * shell reported it; null until it has. Not saved.
+   */
+  bundledServer: boolean | null;
+  /**
+   * True while executionMode is External only because this shell has no
+   * bundled Server and the user never chose a mode. The saved mode then stays
+   * the default. Not saved.
+   */
+  executionModeDefaulted: boolean;
   loadSettings: () => Promise<void>;
+  /** Record whether the shell has a bundled Server, and pick the mode to start in. */
+  setBundledServer: (hasBundledServer: boolean) => void;
   updateAuthor: (author: string) => Promise<void>;
   updateExecutionMode: (mode: AppSettings['executionMode']) => Promise<void>;
   updateBackendUrl: (url: string) => Promise<void>;
@@ -70,7 +83,7 @@ async function saveToStorage(settings: AppSettings): Promise<void> {
 function buildSettings(state: SettingsState): AppSettings {
   return {
     author: state.author,
-    executionMode: state.executionMode,
+    executionMode: state.executionModeDefaulted ? DEFAULT_SETTINGS.executionMode : state.executionMode,
     backend: state.backend,
     hub: state.hub,
     theme: state.theme,
@@ -82,17 +95,42 @@ function buildSettings(state: SettingsState): AppSettings {
   };
 }
 
+/**
+ * The execution mode fields for a stored mode, once the shell has said
+ * whether it has a bundled Server (unknown: keep the stored mode for now).
+ */
+function startingMode(
+  stored: AppSettings['executionMode'],
+  bundledServer: boolean | null,
+): Pick<SettingsState, 'executionMode' | 'executionModeDefaulted'> {
+  if (bundledServer === null) return { executionMode: stored, executionModeDefaulted: false };
+  const executionMode = initialExecutionMode(stored, bundledServer);
+  return { executionMode, executionModeDefaulted: executionMode !== stored };
+}
+
 export const useSettingsStore = create<SettingsState>()((set, get) => ({
   ...DEFAULT_SETTINGS,
   loaded: false,
+  bundledServer: null,
+  executionModeDefaulted: false,
 
   loadSettings: async () => {
     const settings = await loadFromStorage();
     set({
       ...settings,
+      ...startingMode(settings.executionMode, get().bundledServer),
       customThemes: sanitizeCustomThemeList(settings.customThemes),
       loaded: true,
     });
+  },
+
+  setBundledServer: (bundledServer) => {
+    const state = get();
+    // The shell is asked often while its Server starts: only a change matters.
+    if (state.bundledServer === bundledServer) return;
+    // Settings not loaded yet: loadSettings applies it.
+    const stored = state.executionModeDefaulted ? DEFAULT_SETTINGS.executionMode : state.executionMode;
+    set({ bundledServer, ...(state.loaded ? startingMode(stored, bundledServer) : {}) });
   },
 
   updateAuthor: async (author) => {
@@ -101,14 +139,16 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   },
 
   updateExecutionMode: async (executionMode) => {
-    set({ executionMode });
+    set({ executionMode, executionModeDefaulted: false });
     await saveToStorage(buildSettings(get()));
   },
 
   updateBackendUrl: async (url) => {
     const state = get();
     const newBackend = { ...state.backend, url };
-    set({ backend: newBackend });
+    // An address typed while External is only the default is a choice of
+    // External, so it is saved and wins over a build-time address.
+    set({ backend: newBackend, executionModeDefaulted: false });
     await saveToStorage(buildSettings(get()));
   },
 
@@ -313,7 +353,11 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   },
 
   resetToDefaults: async () => {
-    set({ ...DEFAULT_SETTINGS, loaded: true });
+    set({
+      ...DEFAULT_SETTINGS,
+      ...startingMode(DEFAULT_SETTINGS.executionMode, get().bundledServer),
+      loaded: true,
+    });
     await saveToStorage(DEFAULT_SETTINGS);
   },
 }));

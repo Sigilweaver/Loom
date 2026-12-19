@@ -15,8 +15,13 @@ export function bodyHasConnectionRef(init?: RequestInit): boolean {
   return typeof init?.body === 'string' && init.body.includes(CONNECTION_REF_PREFIX);
 }
 
+/** Whether backendFetch sends this request through the desktop shell. */
+export function usesCredentialProxy(init?: RequestInit): boolean {
+  return platform.capabilities.credentialProxy && bodyHasConnectionRef(init);
+}
+
 export async function backendFetch(url: string, init?: RequestInit): Promise<Response> {
-  if (platform.capabilities.credentialProxy && bodyHasConnectionRef(init)) {
+  if (usesCredentialProxy(init)) {
     return platform.credentials.fetch(url, init);
   }
   return fetch(url, init);

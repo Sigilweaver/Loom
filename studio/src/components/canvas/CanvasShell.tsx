@@ -14,7 +14,8 @@ import AutoConnectPreviewEdge from "./AutoConnectPreviewEdge";
 import { CanvasControls } from "./CanvasControls";
 import { CanvasArrangeMenu } from "./CanvasArrangeMenu";
 import { CanvasCommandPalette } from "./CanvasCommandPalette";
-import { TOOL_DEFINITIONS } from "@data/tools";
+import { TOOL_DEFINITIONS, getToolDefinition } from "@data/tools";
+import { applyPaletteInsert, insertAfterTarget, planPaletteInsert } from "./wiredInsert";
 import { generateUniqueId } from "@utils/id";
 import { useRevealTool } from "@hooks/useRevealTool";
 import CanvasContainers from "./CanvasContainers";
@@ -400,19 +401,35 @@ export const CanvasShell = forwardRef<CanvasRef>((_props, ref) => {
     },
     [fitBounds]
   );
-  const insertToolAtCenter = useCallback(
+  // With exactly one tool selected, an inserted tool goes to its right and is
+  // wired from its main output, so a flow can be built from the keyboard.
+  const insertAfterTool = useMemo(() => insertAfterTarget(selectedIds, tools), [selectedIds, tools]);
+  const insertTool = useCallback(
     (type: string) => {
-      const rect = keyScopeRef.current?.getBoundingClientRect();
-      const center = rect
-        ? screenToFlowPosition({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 })
-        : { x: 0, y: 0 };
-      // Center the 60px node on the view, then snap like a dropped tool.
-      const pos = snap(center.x - 30, center.y - 30);
-      const id = generateUniqueId(new Set(useWorkflowStore.getState().tools.map((t) => t.id)));
-      handleAddTool(type, pos.x, pos.y, id);
-      requestAnimationFrame(() => revealTool(id));
+      const { tools: existing, workflowMeta } = useWorkflowStore.getState();
+      const plan = planPaletteInsert({
+        type,
+        definition: getToolDefinition(type),
+        newToolId: generateUniqueId(new Set(existing.map((t) => t.id))),
+        selectedIds,
+        tools: existing,
+        containers: workflowMeta.containers ?? [],
+        center: () => {
+          const rect = keyScopeRef.current?.getBoundingClientRect();
+          const center = rect
+            ? screenToFlowPosition({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 })
+            : { x: 0, y: 0 };
+          // Center the 60px node on the view, then snap like a dropped tool.
+          return snap(center.x - 30, center.y - 30);
+        },
+      });
+      applyPaletteInsert(plan, {
+        batchAdd: handleBatchAdd,
+        addTool: handleAddTool,
+        select: (id) => requestAnimationFrame(() => revealTool(id)),
+      });
     },
-    [keyScopeRef, screenToFlowPosition, snap, handleAddTool, revealTool]
+    [selectedIds, keyScopeRef, screenToFlowPosition, snap, handleAddTool, handleBatchAdd, revealTool]
   );
 
   return (
@@ -534,7 +551,8 @@ export const CanvasShell = forwardRef<CanvasRef>((_props, ref) => {
           definitions={TOOL_DEFINITIONS}
           onJumpToTool={revealTool}
           onJumpToContainer={jumpToContainer}
-          onInsertTool={insertToolAtCenter}
+          onInsertTool={insertTool}
+          insertAfterName={insertAfterTool ? getToolDefinition(insertAfterTool.type)?.name ?? insertAfterTool.type : undefined}
         />
         <CanvasArrangeMenu
           open={!!arrangeCoords}

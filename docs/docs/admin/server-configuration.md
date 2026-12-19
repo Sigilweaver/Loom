@@ -5,7 +5,7 @@ title: Server Configuration
 
 # Server Configuration
 
-Reference for the Server's environment variables. Names are case-insensitive. Set them in the environment or in a `.env` file in the Server's working directory. List values (such as `CORS_ORIGINS`) must be JSON arrays.
+Reference for the Server's environment variables. Names are case-insensitive. Set them in the environment or in a `.env` file in the Server's working directory. With `docker/docker-compose.yml`, put them in `docker/server.env` (see [Deployment](./deployment.md#hub-and-server-settings)). List values (such as `CORS_ORIGINS`) must be JSON arrays.
 
 The defaults below are what the code ships with. The desktop app and the Docker images override some of them. Where that happens, the section says so.
 
@@ -24,7 +24,7 @@ The defaults below are what the code ships with. The desktop app and the Docker 
 | Variable              | Default                     | Meaning                                                                 |
 | --------------------- | --------------------------- | ----------------------------------------------------------------------- |
 | `SERVER_NAME`         | `server-<port>`             | Name shown in Hub                                                       |
-| `PUBLIC_ENDPOINT_URL` | `http://localhost:<port>`   | Address that Hub and Studio use to reach this Server. Set it whenever the Server is not on the same host as its clients. |
+| `PUBLIC_ENDPOINT_URL` | `http://localhost:<port>`   | Address that Hub and Studio use to reach this Server. Set it whenever the Server is not on the same host as its clients. `docker/docker-compose.yml` defaults it to `http://server:25811`, which only Hub can reach. |
 
 ## CORS
 
@@ -49,7 +49,7 @@ CORS_ORIGINS=["https://studio.example.com"]
 | `MAX_PROFILE_ROWS`           | `100000` | Positive cap on rows collected for column statistics; cannot be disabled. |
 | `MAX_MEMORY_MB`              | `4096`  | Defined but not enforced by the current code                         |
 
-The time limit is checked between steps. A single long Polars operation cannot be interrupted, so a run can overshoot the budget by the length of that operation.
+Heavy Polars work runs off the Server's event loop, so the time limit ends a run while that work is going on, and health checks and other requests keep answering during long runs. Queries are interrupted. Work that Polars cannot interrupt (an eager read such as Excel or a database query, a cache file or Write tool file being streamed out) keeps using CPU and memory in the background until it finishes, and its result is discarded. A stopped database query also keeps running on the database until it ends there.
 
 Column profiling applies the same request budget to upstream execution, collection and statistics. It collects at most `MAX_PROFILE_ROWS` plus one row to detect truncation. `row_count` reports the rows profiled; `sampled` identifies truncated data. Studio labels sampled profiles, and pivot cardinality remains a lower bound rather than a guarantee of safety. A timed-out profiling request returns without waiting for the worker, but an already running Polars operation may finish in the background. The row cap bounds the collected profile, not every intermediate operation in a workflow or total process memory.
 
@@ -61,6 +61,12 @@ Column profiling applies the same request budget to upstream execution, collecti
 | `MAX_PARALLEL_TOOLS` | `4`        | Concurrent tools in `parallel` mode. `0` means unlimited.       |
 
 Lower `MAX_PARALLEL_TOOLS`, or use `sequential`, on hosts with little memory.
+
+| Variable                  | Default | Meaning                                                        |
+| ------------------------- | ------- | -------------------------------------------------------------- |
+| `BLOCKING_WORKER_THREADS` | `16`    | Worker threads for blocking calls: Excel, ODS and JSON reads, database queries and connection tests. At least `1`. |
+
+A blocking call whose run was stopped, or that timed out, keeps its worker until it ends. If enough of them pile up, new reads wait for a free worker. The Server logs a warning when such calls hold half the workers. Raise `BLOCKING_WORKER_THREADS` if that happens often, for example with slow databases or connection tests to unreachable hosts. On shutdown the Server does not wait for these calls, but the process exits only once the ones still running have ended or it is killed.
 
 ## Authentication
 
@@ -95,6 +101,8 @@ Used when `AUTH_MODE=hub`.
 | `HUB_URL`                 | empty   | Hub's base URL. Required in `hub` mode.                                 |
 | `HUB_SERVER_TOKEN`        | empty   | Identifies this Server to Hub. Choose a long random string.             |
 | `HUB_REGISTRATION_SECRET` | empty   | Must equal Hub's `SERVER_REGISTRATION_SECRET`                           |
+
+In the Docker image, `HUB_SERVER_TOKEN_FILE` and `HUB_REGISTRATION_SECRET_FILE` can name files that hold the values instead, such as Docker secrets. `docker/docker-compose.yml` uses the `server_token` and `server_registration_secret` files.
 
 The Server registers itself and repeats the registration every 30 seconds, but only when `HUB_URL` and `HUB_SERVER_TOKEN` are both set. See [Server Management](./servers.md).
 

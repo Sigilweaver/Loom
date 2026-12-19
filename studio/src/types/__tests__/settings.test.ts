@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mergeWithDefaults, DEFAULT_SETTINGS } from "../settings";
+import { mergeWithDefaults, DEFAULT_SETTINGS, initialExecutionMode } from "../settings";
 
 describe("mergeWithDefaults", () => {
   it("returns DEFAULT_SETTINGS when stored object is empty", () => {
@@ -96,5 +96,22 @@ describe("mergeWithDefaults", () => {
     expect(mergeWithDefaults({ comments: { visible: true } }).ui.showToolSummaries).toBe(true);
     // DEFAULT_SETTINGS itself is untouched.
     expect(DEFAULT_SETTINGS.ui.showToolSummaries).toBe(true);
+  });
+});
+
+describe("initialExecutionMode", () => {
+  it("starts a shell without a bundled Server in External mode", () => {
+    expect(initialExecutionMode("bundled", false)).toBe("external");
+  });
+
+  it("keeps Bundled where the shell has a bundled Server", () => {
+    expect(initialExecutionMode("bundled", true)).toBe("bundled");
+  });
+
+  it("never overrides a chosen External or Hub mode", () => {
+    for (const hasBundledServer of [true, false]) {
+      expect(initialExecutionMode("external", hasBundledServer)).toBe("external");
+      expect(initialExecutionMode("hub", hasBundledServer)).toBe("hub");
+    }
   });
 });

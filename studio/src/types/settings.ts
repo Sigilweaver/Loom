@@ -107,7 +107,9 @@ export interface AppSettings {
 
 export const DEFAULT_SETTINGS: AppSettings = {
   author: 'User', // Will be replaced by system username in the desktop app, or user can change it
-  executionMode: 'bundled', // Default to bundled for desktop
+  // The Full desktop build runs its own Server. Shells without one (Client
+  // build, browser) start in External mode instead: see initialExecutionMode.
+  executionMode: 'bundled',
   backend: {
     url: 'http://localhost:25811',
     autoStart: true,
@@ -190,4 +192,21 @@ export function mergeWithDefaults(stored: Record<string, unknown>): AppSettings 
     merged.ui = { ...(merged.ui as AppSettings['ui']), showToolSummaries: false };
   }
   return merged as unknown as AppSettings;
+}
+
+/**
+ * The execution mode to start in, given the stored one and whether this shell
+ * runs a bundled Server.
+ *
+ * 'bundled' is the default mode, so a stored 'bundled' in a shell that has no
+ * bundled Server (Client build, browser) means the user never chose a mode
+ * there: such a shell cannot offer Bundled at all. Use External, which talks
+ * to the Server URL from Settings. 'external' and 'hub' are always kept.
+ */
+export function initialExecutionMode(
+  stored: ExecutionMode,
+  hasBundledServer: boolean,
+): ExecutionMode {
+  if (stored === 'bundled' && !hasBundledServer) return 'external';
+  return stored;
 }

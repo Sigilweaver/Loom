@@ -72,7 +72,7 @@ describe('rankPaletteItems', () => {
 
   it('requires every word to match and searches comments', () => {
     const ranked = rankPaletteItems(items, 'customer match');
-    expect(ranked.every((i) => i.search.toLowerCase().includes('customer'))).toBe(true);
+    expect(ranked.every((i) => i.kind !== 'insert' && i.search.toLowerCase().includes('customer'))).toBe(true);
     expect(ranked.some((i) => i.kind === 'comment')).toBe(true);
     expect(rankPaletteItems(items, 'join zzzz')).toHaveLength(0);
   });
@@ -99,5 +99,26 @@ describe('buildPaletteItems with older generated comments', () => {
     expect(items.some((i) => i.kind === 'comment')).toBe(false);
     const item = items.find((i) => i.kind === 'tool')!;
     expect(item.detail).toBe('Region ↑');
+  });
+});
+
+describe('inserting tools by keyword', () => {
+  const items = buildPaletteItems([], [], TOOL_DEFINITIONS);
+  const firstInsert = (query: string) => {
+    const hit = rankPaletteItems(items, query).find((i) => i.kind === 'insert');
+    return hit?.kind === 'insert' ? hit.toolType : undefined;
+  };
+
+  it('finds tools by other names for the same job', () => {
+    expect(firstInsert('group by')).toBe('Summarize');
+    expect(firstInsert('dedupe')).toBe('Unique');
+    expect(firstInsert('vlookup')).toBe('Join');
+    expect(firstInsert('append')).toBe('Union');
+    expect(firstInsert('insert filter')).toBe('Filter');
+  });
+
+  it('shows the category and description of each tool to insert', () => {
+    const aggregate = items.find((i) => i.kind === 'insert' && i.toolType === 'Summarize')!;
+    expect(aggregate.detail).toBe(`Reshape · ${TOOL_DEFINITIONS.find((d) => d.type === 'Summarize')!.description}`);
   });
 });

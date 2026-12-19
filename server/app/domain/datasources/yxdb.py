@@ -6,9 +6,11 @@ reader/writer for the .yxdb format.
 
 from typing import Any
 
+import polars as pl
 import sigilyx
 
 from app.domain.datasources.base import DataSource
+from app.domain.execution.cancellation import run_blocking
 from app.domain.models.common import ColumnSchema, DataPreview, DataSchema, PolarsDataType
 from app.utils.errors import DataSourceError
 from app.utils.security import validate_file_path
@@ -85,25 +87,24 @@ class YxdbDataSource(DataSource):
     ) -> DataPreview:
         """
         Read preview rows from YXDB file.
+
+        Reads only the rows the preview needs (and only the requested
+        columns) through SigilYX's lazy scan, on a worker thread. The total
+        comes from the file header.
         """
         file_path = validate_file_path(source)
 
-        try:
-            # YXDB is row-based with LZF compression - partial reads require
-            # sequential decompression, so the full file is read and sliced.
-            df = sigilyx.read_yxdb(str(file_path))
-
-            # Apply column filter if specified
+        def read_rows() -> tuple[pl.DataFrame, int]:
+            lf = sigilyx.scan_yxdb(str(file_path))
             if columns:
-                df = df.select(columns)
+                lf = lf.select(columns)
+            # head() pushes the row limit down to the reader, which stops
+            # decompressing once it has enough rows.
+            df = lf.head(offset + max_rows).collect().slice(offset, max_rows)
+            return df, sigilyx.record_count(str(file_path))
 
-            total_rows = df.height
-
-            # Apply offset and limit
-            if offset > 0:
-                df = df.slice(offset, max_rows)
-            else:
-                df = df.head(max_rows)
+        try:
+            df, total_rows = await run_blocking(read_rows)
 
             return DataPreview(
                 data_schema=schema_from_polars(df.lazy()),

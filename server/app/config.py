@@ -109,6 +109,11 @@ class Settings(BaseSettings):
     execution_mode: str = "parallel"
     # Maximum concurrent tool executions (0 = unlimited)
     max_parallel_tools: int = 4
+    # Worker threads for blocking calls that run outside the event loop
+    # (Excel, ODS and JSON reads, database queries, connection tests). A call
+    # whose run was stopped keeps its thread until it ends, so raise this if
+    # stopped runs leave new reads waiting.
+    blocking_worker_threads: int = Field(default=16, ge=1)
 
     # Safety Limits
     # These prevent tools from creating outputs that could crash the application

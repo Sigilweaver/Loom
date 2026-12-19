@@ -179,7 +179,8 @@ const tauriBackendOps: BackendOperations = {
     try {
       return await tauriInvoke<BackendStatus>('backend_status');
     } catch (error) {
-      // An older shell without the command, or no shell at all.
+      // An older shell without the command, or no shell at all. Whether it
+      // has a bundled Server is unknown, so `bundled` is left out.
       console.warn('[Platform/Tauri] backend_status failed:', error);
       return { state: 'external' };
     }

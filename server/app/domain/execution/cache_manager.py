@@ -15,6 +15,7 @@ import polars as pl
 
 from app.config import settings
 from app.domain.execution.cache import BlockingToolCache
+from app.domain.execution.cancellation import RunCancelledError
 from app.domain.execution.planner import ExecutionPlan
 from app.domain.models.workflow import Tool
 from app.domain.tools.registry import ToolRegistry
@@ -182,7 +183,7 @@ class CacheManager:
 
         return cached_outputs
 
-    def store_in_cache(
+    async def store_in_cache(
         self,
         tool: Tool,
         lineage_hash: str,
@@ -192,7 +193,9 @@ class CacheManager:
         Store tool outputs in cache.
 
         After storing, returns LazyFrames that scan from cache files
-        (more efficient for downstream operations).
+        (more efficient for downstream operations). Writing runs off the
+        event loop; a stop or the time limit ends it (RunCancelledError or
+        asyncio cancellation propagate).
 
         Args:
             tool: Tool whose outputs to cache
@@ -208,12 +211,14 @@ class CacheManager:
         try:
             result = {}
             for socket_id, lf in outputs.items():
-                self._cache.put(tool.id, socket_id, lineage_hash, lf)
+                await self._cache.put(tool.id, socket_id, lineage_hash, lf)
                 # Re-read from cache to get a scannable LazyFrame
                 cached_lf = self._cache.get(tool.id, socket_id, lineage_hash)
                 result[socket_id] = cached_lf if cached_lf is not None else lf
             logger.debug(f"Cached outputs for tool {tool.id}")
             return result
+        except RunCancelledError:
+            raise
         except Exception as e:
             # Cache write failed, but we have the computed result
             logger.warning(f"Failed to cache outputs for tool {tool.id}: {e}")
