@@ -173,6 +173,9 @@ test_compose_syntax() {
     
     cd "$DOCKER_DIR"
     
+    # The compose file requires VERSION (normally set in .env)
+    export VERSION="${VERSION:-test}"
+
     # Validate main compose file
     if docker compose -f docker-compose.yml config --quiet 2>/dev/null; then
         log_success "docker-compose.yml: syntax valid"
@@ -181,15 +184,15 @@ test_compose_syntax() {
         docker compose -f docker-compose.yml config 2>&1 | head -20
     fi
     
-    # Validate override file
-    if [ -f docker-compose.override.yml ]; then
-        if docker compose -f docker-compose.yml -f docker-compose.override.yml config --quiet 2>/dev/null; then
-            log_success "docker-compose.override.yml: syntax valid"
+    # Validate the development overlay
+    if [ -f docker-compose.dev.yml ]; then
+        if docker compose -f docker-compose.yml -f docker-compose.dev.yml config --quiet 2>/dev/null; then
+            log_success "docker-compose.dev.yml: syntax valid"
         else
-            log_fail "docker-compose.override.yml: syntax invalid"
+            log_fail "docker-compose.dev.yml: syntax invalid"
         fi
     else
-        log_skip "docker-compose.override.yml not found"
+        log_skip "docker-compose.dev.yml not found"
     fi
     
     # Check for required services
@@ -566,25 +569,40 @@ test_env_files() {
     
     if [ -f "$env_example" ]; then
         log_success ".env.example exists"
-        
-        # Check for required variables
-        local required_vars=(
-            "SESSION_SECRET"
-            "CONNECTION_ENCRYPTION_KEY"
-            "SERVER_REGISTRATION_SECRET"
-            "POSTGRES_PASSWORD"
-        )
-        
-        for var in "${required_vars[@]}"; do
-            if grep -q "^$var=" "$env_example" || grep -q "^# $var=" "$env_example"; then
-                log_success ".env.example: documents $var"
-            else
-                log_fail ".env.example: missing $var"
-            fi
-        done
+        if grep -q "^VERSION=" "$env_example"; then
+            log_success ".env.example: has a VERSION line"
+        else
+            log_fail ".env.example: has no VERSION line"
+        fi
     else
         log_fail ".env.example not found"
     fi
+    
+    # Every secret the compose file mounts is created by init-secrets.sh
+    local secret declared created
+    declared=$(cd "$DOCKER_DIR" && VERSION="${VERSION:-test}" docker compose -f docker-compose.yml \
+        config --format json 2>/dev/null \
+        | python3 -c 'import json, sys; print("\n".join(json.load(sys.stdin).get("secrets", {})))' \
+        2>/dev/null) || declared=""
+    created=$(bash "$DOCKER_DIR/init-secrets.sh" --list)
+    if [ -z "$declared" ]; then
+        log_skip "Secret list (needs docker compose and python3)"
+    fi
+    for secret in $declared; do
+        if grep -qx "$secret" <<<"$created"; then
+            log_success "init-secrets.sh: creates $secret"
+        else
+            log_fail "init-secrets.sh: does not create $secret"
+        fi
+    done
+    
+    # Optional per-service settings files hold secrets too
+    local optional
+    for optional in hub.env server.env; do
+        if [ -f "$DOCKER_DIR/$optional" ] && ! git check-ignore "$DOCKER_DIR/$optional" >/dev/null 2>&1; then
+            log_fail "$optional exists and is NOT gitignored"
+        fi
+    done
     
     # Check no actual secrets in repo (verify they're gitignored if they exist)
     if [ -f "$DOCKER_DIR/.env" ]; then
