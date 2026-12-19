@@ -129,7 +129,7 @@ def _update(body: WebhookSettingsUpdate) -> WebhookUpdate:
 
 
 def _audit_details(view: WebhookView, body: WebhookSettingsUpdate) -> dict[str, object]:
-    # The target without query string or credentials; never the secret.
+    # The target as scheme, host and port only (see display_target); never the secret.
     return {
         "enabled": view.enabled,
         "target": webhooks.target_for_display(view.url),

@@ -192,10 +192,10 @@ class TestScheduleWebhook:
         ).status_code == 403
         assert (await _call("POST", f"{path}/test", second_user_headers)).status_code == 403
 
-        # An auditor can look, without the query string, but not change it.
+        # An auditor can look, without the path or query string, but not change it.
         seen = await _call("GET", path, auditor_headers)
         assert seen.status_code == 200
-        assert seen.json()["url"] == "https://hooks.example.com/s"
+        assert seen.json()["url"] == "https://hooks.example.com/\u2026 [path 8e295f31]"
         assert seen.json()["can_manage"] is False
         assert (
             await _call("PUT", path, auditor_headers, json={"enabled": False, "url": "x"})

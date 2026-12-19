@@ -924,7 +924,7 @@ class WebhookDelivery(Base):
         UUID(as_uuid=True), ForeignKey("executions.id", ondelete="SET NULL"), nullable=True
     )
     event: Mapped[str] = mapped_column(String(50), nullable=False)
-    # The target without its query string or credentials.
+    # The target as scheme, host and port, with the path replaced by a short hash.
     target: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False)  # delivered|failed|blocked
     http_status: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
