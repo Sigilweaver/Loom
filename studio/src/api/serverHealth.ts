@@ -8,7 +8,8 @@
 
 import { getSessionToken } from './backend';
 import { errorDetailMessage } from './errorDetail';
-import { DEFAULT_SERVER_URL, getServerUrl, unreachableServerMessage } from './serverUrl';
+import { DEFAULT_SERVER_URL, getServerUrl, getShellServerUrl, unreachableServerMessage } from './serverUrl';
+import { useSettingsStore } from '@state/settingsStore';
 
 /** How long a check waits for the Server before calling it unreachable. */
 export const HEALTH_CHECK_TIMEOUT_MS = 5000;
@@ -24,10 +25,22 @@ export type ServerHealth =
 
 interface HealthCheckOptions {
   timeoutMs?: number;
+  /** Abort the check (the address changed, or the asker went away). */
+  signal?: AbortSignal;
 }
 
 function normalize(url: string): string {
   return url.trim().replace(/\/+$/, '').replace(/\/api$/, '') || DEFAULT_SERVER_URL;
+}
+
+/**
+ * Whether the session token may go to `server`: only to a Server Studio
+ * already sends it to (the one it uses now, the one the desktop shell
+ * started, or the saved address), never to an address still being typed.
+ */
+function mayCarryToken(server: string): boolean {
+  const trusted = [getServerUrl(), getShellServerUrl(), useSettingsStore.getState().backend.url];
+  return trusted.some((url) => url && normalize(url) === server);
 }
 
 /**
@@ -36,7 +49,7 @@ function normalize(url: string): string {
  */
 export async function checkServerHealth(
   url: string = getServerUrl(),
-  { timeoutMs = HEALTH_CHECK_TIMEOUT_MS }: HealthCheckOptions = {},
+  { timeoutMs = HEALTH_CHECK_TIMEOUT_MS, signal }: HealthCheckOptions = {},
 ): Promise<ServerHealth> {
   const server = normalize(url);
 
@@ -53,10 +66,13 @@ export async function checkServerHealth(
 
   const headers: Record<string, string> = {};
   const token = getSessionToken();
-  if (token) headers['Authorization'] = `Bearer ${token}`;
+  if (token && mayCarryToken(server)) headers['Authorization'] = `Bearer ${token}`;
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const forwardAbort = () => controller.abort();
+  if (signal?.aborted) controller.abort();
+  signal?.addEventListener('abort', forwardAbort);
   try {
     const response = await fetch(endpoint, { headers, signal: controller.signal });
     if (!response.ok) {
@@ -86,5 +102,6 @@ export async function checkServerHealth(
     return { state: 'unreachable', url: server, message: unreachableServerMessage(server) };
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener('abort', forwardAbort);
   }
 }

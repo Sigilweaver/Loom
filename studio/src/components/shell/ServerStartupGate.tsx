@@ -43,7 +43,9 @@ export function ServerStartupGate({ children }: ServerStartupGateProps) {
       const next = await platform.backend.status();
       if (cancelled) return;
       setShellServerUrl(next.state === 'ready' ? next.url : null);
-      useSettingsStore.getState().setBundledServer(hasBundledServer(next));
+      // Unknown (an older shell, or the status call failed): keep the stored mode.
+      const bundled = hasBundledServer(next);
+      if (bundled !== null) useSettingsStore.getState().setBundledServer(bundled);
       setStatus(next);
       if (next.state === 'starting') {
         timer = setTimeout(poll, STATUS_POLL_MS);

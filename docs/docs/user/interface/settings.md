@@ -30,7 +30,7 @@ Choose where workflows run. See [Execution modes](../concepts.md#execution-modes
 
 ### Connecting to a Server
 
-When Studio starts in External mode and nothing answers at the Server URL, it asks for the address of your Server. Type it, click **Test** to check it, then **Save**. **Not now** closes the prompt; previews then fail until a Server answers, and their errors name the address Studio tried. Fix the address here in **Settings > Execution**, or switch to Hub.
+When Studio starts in External mode and nothing answers at the Server URL, it asks for the address of your Server. The Full app asks too when it is in Bundled mode with **Auto-start bundled server** off and nothing answers; turn auto-start back on and restart Studio to use the bundled Server again. Type it, click **Test** to check it, then **Save**. **Not now** closes the prompt; previews then fail until a Server answers, and their errors name the address Studio tried. Fix the address here in **Settings > Execution**, or switch to Hub. In Hub mode, Hub chooses the Server: if it can't be reached, ask your Hub administrator.
 
 ## Connections
 

@@ -1,14 +1,17 @@
 /**
  * Server connection UI: the live health of the Server Studio uses, shown in
  * Settings > Execution, and the "Connect to a Server" prompt shown at start
- * when Studio is in External mode and nothing answers at the Server URL.
+ * when nothing answers at the Server URL in External mode (or in Bundled mode
+ * when the bundled Server is switched off).
  */
 
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { CheckCircle2, Loader2, PlugZap, XCircle, AlertTriangle } from 'lucide-react';
 import { checkServerHealth, type ServerHealth } from '@api/serverHealth';
-import { DEFAULT_SERVER_URL, getServerUrl } from '@api/serverUrl';
+import { whenAuthInitialized } from '@api/backend';
+import { DEFAULT_SERVER_URL, getServerUrl, getShellServerUrl } from '@api/serverUrl';
 import { useSettingsStore } from '@state/settingsStore';
+import { useUIStore } from '@state/uiStore';
 import { Button, Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui';
 
 /**
@@ -18,25 +21,31 @@ import { Button, Dialog, DialogContent, DialogDescription, DialogTitle } from '.
  */
 export function useServerHealth() {
   const [health, setHealth] = useState<ServerHealth | null>(null);
-  const latest = useRef(0);
-  const mounted = useRef(true);
+  const inFlight = useRef<AbortController | null>(null);
 
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  // Leaving drops any check still waiting for an answer.
+  useEffect(() => () => inFlight.current?.abort(), []);
 
-  const check = useCallback(async (url: string = getServerUrl()): Promise<ServerHealth> => {
-    const id = ++latest.current;
+  /** Check `url`; resolves to null when a newer check or leaving dropped it. */
+  const check = useCallback(async (url: string = getServerUrl()): Promise<ServerHealth | null> => {
+    inFlight.current?.abort();
+    const controller = new AbortController();
+    inFlight.current = controller;
     setHealth({ state: 'checking', url });
-    const result = await checkServerHealth(url);
-    if (mounted.current && id === latest.current) setHealth(result);
+    const result = await checkServerHealth(url, { signal: controller.signal });
+    if (controller.signal.aborted) return null;
+    inFlight.current = null;
+    setHealth(result);
     return result;
   }, []);
 
-  return { health, check };
+  /** Drop the check still waiting for an answer, if any. */
+  const cancel = useCallback(() => {
+    inFlight.current?.abort();
+    inFlight.current = null;
+  }, []);
+
+  return { health, check, cancel };
 }
 
 /** One line (and a reason when it failed) saying where the Server stands. */
@@ -71,45 +80,61 @@ export function ServerHealthLine({ health }: { health: ServerHealth | null }) {
     );
   }
   return (
-    <div role="status" aria-live="polite" aria-label="Server status" className="text-xs">
+    <div role="status" aria-label="Server status" className="text-xs">
       {body}
     </div>
   );
 }
 
 /**
- * Asks for a Server address when Studio starts in External mode and nothing
- * answers at the configured one, instead of letting the first preview fail.
- * Checks once per start; Bundled and Hub modes never see it.
+ * Asks for a Server address when Studio starts and nothing answers at the
+ * one it would use, instead of letting the first preview fail: in External
+ * mode, and in Bundled mode when this shell's bundled Server is switched off
+ * (auto-start off). Checks once per start, after the session token has
+ * loaded, and waits for the "Restore unsaved work?" question if that is open.
+ * Hub mode never sees it.
  */
 export function ConnectServerPrompt() {
   const loaded = useSettingsStore((s) => s.loaded);
-  const bundledServer = useSettingsStore((s) => s.bundledServer);
-  const executionMode = useSettingsStore((s) => s.executionMode);
-  const savedUrl = useSettingsStore((s) => s.backend.url);
   const updateBackendUrl = useSettingsStore((s) => s.updateBackendUrl);
   const updateExecutionMode = useSettingsStore((s) => s.updateExecutionMode);
+  const recoveryOpen = useUIStore((s) => s.sessionRecoveryOpen);
 
   const [open, setOpen] = useState(false);
+  const [bundledOff, setBundledOff] = useState(false);
   const [url, setUrl] = useState('');
   const [saving, setSaving] = useState(false);
   const startupChecked = useRef(false);
+  const mounted = useRef(true);
   const { health, check } = useServerHealth();
   const urlId = useId();
 
-  const ready = loaded && bundledServer !== null;
   useEffect(() => {
-    if (!ready || startupChecked.current) return;
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  // Mounted once the shell has reported, so whether it has a bundled Server
+  // is already known (or will stay unknown): only the settings must be in.
+  useEffect(() => {
+    if (!loaded || startupChecked.current) return;
     startupChecked.current = true;
-    if (executionMode !== 'external') return;
-    const current = getServerUrl();
-    void check(current).then((result) => {
-      if (result.state === 'unreachable') {
-        setUrl(savedUrl.trim() || current);
+    const { executionMode, bundledServer } = useSettingsStore.getState();
+    const switchedOff = executionMode === 'bundled' && bundledServer === true && !getShellServerUrl();
+    if (executionMode !== 'external' && !switchedOff) return;
+    void whenAuthInitialized().then(async () => {
+      if (!mounted.current) return;
+      const current = getServerUrl();
+      const result = await check(current);
+      if (mounted.current && result?.state === 'unreachable') {
+        setUrl(current);
+        setBundledOff(switchedOff);
         setOpen(true);
       }
     });
-  }, [ready, executionMode, savedUrl, check]);
+  }, [loaded, check]);
 
   const target = url.trim() || DEFAULT_SERVER_URL;
 
@@ -120,15 +145,16 @@ export function ConnectServerPrompt() {
       await updateBackendUrl(target);
       // Saving an address is choosing External mode, so it sticks.
       await updateExecutionMode('external');
+      setBundledOff(false);
       const result = await check(getServerUrl());
-      if (result.state === 'connected') setOpen(false);
+      if (result?.state === 'connected') setOpen(false);
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !saving && setOpen(next)}>
+    <Dialog open={open && !recoveryOpen} onOpenChange={(next) => !saving && setOpen(next)}>
       <DialogContent className="max-w-md">
         <div className="flex items-center gap-2 px-4 py-3 pr-10 border-b border-theme-border-primary">
           <PlugZap className="w-5 h-5 text-theme-interactive-accent" aria-hidden />
@@ -136,9 +162,11 @@ export function ConnectServerPrompt() {
         </div>
         <form onSubmit={save} className="p-4 space-y-4">
           <DialogDescription className="text-xs">
-            Studio builds workflows; a Loom Server runs them and shows previews. Enter the
-            address of your Server. You can change it later in Settings &gt; Execution, or
-            switch to Hub there.
+            Studio builds workflows; a Loom Server runs them and shows previews.
+            {bundledOff
+              ? ' The bundled Server is switched off (auto-start is off in Settings > Execution), and nothing answers at the address below. Turn auto-start back on and restart Studio, or enter the address of a Server that is running.'
+              : ' Enter the address of your Server.'}{' '}
+            You can change it later in Settings &gt; Execution, or switch to Hub there.
           </DialogDescription>
           <div>
             <label htmlFor={urlId} className="block text-xs font-medium mb-1.5 text-theme-text-primary">
@@ -169,7 +197,7 @@ export function ConnectServerPrompt() {
             <Button
               type="button"
               onClick={() => void check(target)}
-              disabled={saving}
+              disabled={saving || health?.state === 'checking'}
               aria-label="Test the Server URL"
             >
               Test
@@ -194,18 +222,21 @@ export const URL_CHECK_DELAY_MS = 500;
  */
 export function ServerStatusPanel() {
   const executionMode = useSettingsStore((s) => s.executionMode);
-  // Subscribed so the address below follows the setting as it is edited.
-  useSettingsStore((s) => s.backend.url);
-  const { health, check } = useServerHealth();
-  const url = getServerUrl();
+  // Follows the settings as the address is edited.
+  const url = useSettingsStore(getServerUrl);
+  const { health, check, cancel } = useServerHealth();
   const firstCheck = useRef(true);
 
   useEffect(() => {
     const delay = firstCheck.current ? 0 : URL_CHECK_DELAY_MS;
     firstCheck.current = false;
     const timer = setTimeout(() => void check(url), delay);
-    return () => clearTimeout(timer);
-  }, [url, check]);
+    return () => {
+      clearTimeout(timer);
+      // An answer for the old address would only be stale.
+      cancel();
+    };
+  }, [url, check, cancel]);
 
   return (
     <div className="p-3 border rounded bg-theme-bg-secondary border-theme-border-primary">

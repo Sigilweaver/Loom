@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { checkServerHealth } from '../serverHealth';
 import { setShellServerUrl } from '../serverUrl';
 import { setSessionToken } from '../backend';
+import { useSettingsStore } from '@state/settingsStore';
+import { DEFAULT_SETTINGS } from '../../types/settings';
 
 const fetchMock = vi.fn();
 
@@ -17,7 +19,17 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock);
   setShellServerUrl(null);
   setSessionToken(null);
+  useSettingsStore.setState({
+    executionMode: 'bundled',
+    executionModeDefaulted: false,
+    backend: { ...DEFAULT_SETTINGS.backend },
+  });
 });
+
+function authHeader(): string | undefined {
+  const init = fetchMock.mock.calls[0]![1] as RequestInit;
+  return (init.headers as Record<string, string>)['Authorization'];
+}
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -106,5 +118,43 @@ describe('checkServerHealth', () => {
     fetchMock.mockResolvedValue(jsonResponse(200, {}));
     const health = await checkServerHealth();
     expect(health.url).toBe('http://localhost:31337');
+  });
+
+  it('keeps the session token from an address that is only being typed', async () => {
+    setSessionToken('secret-token');
+    fetchMock.mockResolvedValue(jsonResponse(200, {}));
+    await checkServerHealth('http://somewhere-else:25811');
+    expect(authHeader()).toBeUndefined();
+  });
+
+  it('sends the session token to the saved address and to the Server the shell started', async () => {
+    setSessionToken('secret-token');
+    fetchMock.mockResolvedValue(jsonResponse(200, {}));
+    useSettingsStore.setState({
+      executionMode: 'external',
+      backend: { ...DEFAULT_SETTINGS.backend, url: 'http://saved:25811/' },
+    });
+    await checkServerHealth('http://saved:25811');
+    expect(authHeader()).toBe('Bearer secret-token');
+
+    fetchMock.mockClear();
+    setShellServerUrl('http://localhost:31337');
+    await checkServerHealth('http://localhost:31337');
+    expect(authHeader()).toBe('Bearer secret-token');
+  });
+
+  it('stops when the caller aborts', async () => {
+    fetchMock.mockImplementation(
+      (_url: string, init: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () =>
+            reject(new DOMException('aborted', 'AbortError'))
+          );
+        })
+    );
+    const controller = new AbortController();
+    const pending = checkServerHealth('http://slow:25811', { signal: controller.signal });
+    controller.abort();
+    expect((await pending).state).toBe('unreachable');
   });
 });

@@ -144,4 +144,14 @@ describe('ServerStartupGate', () => {
     await screen.findByText('the app');
     expect(useSettingsStore.getState().bundledServer).toBe(true);
   });
+
+  it('keeps the stored mode when the shell does not say whether it has a bundled Server', async () => {
+    // What the desktop adapter returns when the status call itself fails.
+    useSettingsStore.setState({ loaded: true, executionMode: 'bundled', bundledServer: null });
+    mockPlatformBackend.status.mockResolvedValue({ state: 'external' });
+    renderGate();
+    await screen.findByText('the app');
+    expect(useSettingsStore.getState().bundledServer).toBeNull();
+    expect(useSettingsStore.getState().executionMode).toBe('bundled');
+  });
 });

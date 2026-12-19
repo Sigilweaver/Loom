@@ -125,6 +125,8 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
 
   setBundledServer: (bundledServer) => {
     const state = get();
+    // The shell is asked often while its Server starts: only a change matters.
+    if (state.bundledServer === bundledServer) return;
     // Settings not loaded yet: loadSettings applies it.
     const stored = state.executionModeDefaulted ? DEFAULT_SETTINGS.executionMode : state.executionMode;
     set({ bundledServer, ...(state.loaded ? startingMode(stored, bundledServer) : {}) });
@@ -143,7 +145,9 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   updateBackendUrl: async (url) => {
     const state = get();
     const newBackend = { ...state.backend, url };
-    set({ backend: newBackend });
+    // An address typed while External is only the default is a choice of
+    // External, so it is saved and wins over a build-time address.
+    set({ backend: newBackend, executionModeDefaulted: false });
     await saveToStorage(buildSettings(get()));
   },
 

@@ -7,7 +7,7 @@
 
 import type { WorkflowJSON } from '../domain/workflow/services/WorkflowSerializer';
 import { platform } from '@platform';
-import { backendFetch } from './backendFetch';
+import { backendFetch, usesCredentialProxy } from './backendFetch';
 import { getRuntimeLogActions, type RequestContext } from '../state/runtimeLogStore';
 import { createLogger } from '../utils/logger';
 import { getServerUrl, unreachableServerMessage } from './serverUrl';
@@ -25,14 +25,31 @@ const logger = createLogger('API');
  */
 let sessionToken: string | null = null;
 
+let markAuthInitialized: () => void = () => {};
+const authInitialized = new Promise<void>((resolve) => {
+  markAuthInitialized = resolve;
+});
+
+/**
+ * Resolves once initializeAuth has finished (whether or not it found a
+ * token), so start-up requests don't go out before the token is loaded.
+ */
+export function whenAuthInitialized(): Promise<void> {
+  return authInitialized;
+}
+
 /**
  * Initialize authentication token.
  * Called once on app startup to retrieve the session token from the platform.
  */
 export async function initializeAuth(): Promise<void> {
-  sessionToken = await platform.auth.getSessionToken();
-  if (sessionToken) {
-    logger.info(`Session token retrieved from ${platform.name}`);
+  try {
+    sessionToken = await platform.auth.getSessionToken();
+    if (sessionToken) {
+      logger.info(`Session token retrieved from ${platform.name}`);
+    }
+  } finally {
+    markAuthInitialized();
   }
 }
 
@@ -164,50 +181,78 @@ async function apiRequest<T>(
     headers['Authorization'] = `Bearer ${sessionToken}`;
   }
 
+  let response: Response;
   try {
-    const response = await backendFetch(url, {
+    response = await backendFetch(url, {
       ...options,
       headers: {
         ...headers,
         ...options.headers,
       },
     });
-
-    if (!response.ok) {
-      let errorMessage = `HTTP ${response.status}: ${response.statusText}`;
-      let errorType: string | undefined;
-      let toolId: string | undefined;
-
-      try {
-        const errorData = await response.json() as ErrorResponse;
-        errorMessage = errorDetailMessage(errorData.detail, errorMessage);
-        errorType = errorData.error_type;
-        toolId = errorData.tool_id;
-      } catch {
-        // If error response isn't JSON, use status text
-      }
-
-      const duration = performance.now() - startTime;
-      logError(requestId, errorMessage, duration, response.status);
-      throw new BackendError(errorMessage, response.status, errorType, toolId);
-    }
-
-    const result = await response.json() as T;
-    const duration = performance.now() - startTime;
-    logResponse(requestId, response.status, duration);
-    return result;
   } catch (error) {
-    if (error instanceof BackendError) {
-      throw error;
-    }
-
-    // Network or other errors: the Server did not answer at all.
     const duration = performance.now() - startTime;
-    const errorMessage = unreachableServerMessage(serverUrl);
-    const detail = error instanceof Error ? error.message : String(error);
-    logError(requestId, `${errorMessage} (${detail})`, duration);
+    const errorMessage = requestFailedMessage(serverUrl, error, options);
+    const detail = errorText(error);
+    logError(
+      requestId,
+      errorMessage.includes(detail) ? errorMessage : `${errorMessage} (${detail})`,
+      duration,
+    );
     throw new BackendError(errorMessage, 0);
   }
+
+  if (!response.ok) {
+    let errorMessage = `HTTP ${response.status}: ${response.statusText}`;
+    let errorType: string | undefined;
+    let toolId: string | undefined;
+
+    try {
+      const errorData = await response.json() as ErrorResponse;
+      errorMessage = errorDetailMessage(errorData.detail, errorMessage);
+      errorType = errorData.error_type;
+      toolId = errorData.tool_id;
+    } catch {
+      // If error response isn't JSON, use status text
+    }
+
+    const duration = performance.now() - startTime;
+    logError(requestId, errorMessage, duration, response.status);
+    throw new BackendError(errorMessage, response.status, errorType, toolId);
+  }
+
+  let result: T;
+  try {
+    result = await response.json() as T;
+  } catch (error) {
+    // The Server answered, but not with something Studio can read.
+    const duration = performance.now() - startTime;
+    const errorMessage = `Request to the Server failed: ${errorText(error)}`;
+    logError(requestId, errorMessage, duration, response.status);
+    throw new BackendError(errorMessage, response.status);
+  }
+  const duration = performance.now() - startTime;
+  logResponse(requestId, response.status, duration);
+  return result;
+}
+
+function errorText(error: unknown): string {
+  // A DOMException (AbortError) is not always an Error, but has a message.
+  const message = (error as { message?: unknown } | null)?.message;
+  return typeof message === 'string' ? message : String(error);
+}
+
+/**
+ * What to tell the user when a request to the Server threw before any answer
+ * came back. Only a TypeError from fetch itself means nothing answered at the
+ * address; anything else (an abort, the desktop shell's credential proxy
+ * turning the request down) keeps its own detail.
+ */
+function requestFailedMessage(serverUrl: string, error: unknown, init?: RequestInit): string {
+  if (error instanceof TypeError && !usesCredentialProxy(init)) {
+    return unreachableServerMessage(serverUrl);
+  }
+  return `Request to the Server failed: ${errorText(error)}`;
 }
 
 /**
@@ -795,37 +840,38 @@ async function serverRequest<T>(
     headers['Authorization'] = `Bearer ${browseToken}`;
   }
 
+  let response: Response;
   try {
-    const response = await backendFetch(url, {
+    response = await backendFetch(url, {
       ...options,
       headers: {
         ...headers,
         ...options.headers,
       },
     });
+  } catch (error) {
+    throw new BackendError(requestFailedMessage(serverUrl, error, options), 0);
+  }
 
-    if (!response.ok) {
-      let errorMessage = `HTTP ${response.status}: ${response.statusText}`;
-      let errorType: string | undefined;
+  if (!response.ok) {
+    let errorMessage = `HTTP ${response.status}: ${response.statusText}`;
+    let errorType: string | undefined;
 
-      try {
-        const errorData = await response.json() as ErrorResponse;
-        errorMessage = errorDetailMessage(errorData.detail, errorMessage);
-        errorType = errorData.error_type;
-      } catch {
-        // If error response isn't JSON, use status text
-      }
-
-      throw new BackendError(errorMessage, response.status, errorType);
+    try {
+      const errorData = await response.json() as ErrorResponse;
+      errorMessage = errorDetailMessage(errorData.detail, errorMessage);
+      errorType = errorData.error_type;
+    } catch {
+      // If error response isn't JSON, use status text
     }
 
+    throw new BackendError(errorMessage, response.status, errorType);
+  }
+
+  try {
     return await response.json() as T;
   } catch (error) {
-    if (error instanceof BackendError) {
-      throw error;
-    }
-
-    throw new BackendError(unreachableServerMessage(serverUrl), 0);
+    throw new BackendError(`Request to the Server failed: ${errorText(error)}`, response.status);
   }
 }
 

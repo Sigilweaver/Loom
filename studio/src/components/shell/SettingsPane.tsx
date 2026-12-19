@@ -245,7 +245,7 @@ const SettingsPane: React.FC = () => {
                 Execution Mode
               </span>
               <div
-                role="radiogroup"
+                role="group"
                 aria-labelledby="execution-mode-label"
                 className="flex overflow-hidden border rounded border-theme-border-primary"
               >
@@ -260,8 +260,7 @@ const SettingsPane: React.FC = () => {
                     <button
                       key={id}
                       type="button"
-                      role="radio"
-                      aria-checked={executionMode === id}
+                      aria-pressed={executionMode === id}
                       disabled={unavailable}
                       title={unavailable ? 'This version of Studio has no bundled server' : undefined}
                       onClick={() => updateExecutionMode(id as ExecutionMode)}

@@ -497,4 +497,24 @@ describe("SettingsStore starting execution mode", () => {
     expect(useSettingsStore.getState().executionMode).toBe("external");
     expect(storedSettings().executionMode).toBe("bundled");
   });
+
+  it("ignores a repeat report of the same answer", async () => {
+    await useSettingsStore.getState().loadSettings();
+    useSettingsStore.getState().setBundledServer(false);
+    const listener = vi.fn();
+    const unsubscribe = useSettingsStore.subscribe(listener);
+    useSettingsStore.getState().setBundledServer(false);
+    unsubscribe();
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("counts typing a Server URL as choosing External", async () => {
+    useSettingsStore.getState().setBundledServer(false);
+    await useSettingsStore.getState().loadSettings();
+    expect(useSettingsStore.getState().executionModeDefaulted).toBe(true);
+
+    await useSettingsStore.getState().updateBackendUrl("http://team-server:25811");
+    expect(useSettingsStore.getState().executionModeDefaulted).toBe(false);
+    expect(storedSettings().executionMode).toBe("external");
+  });
 });

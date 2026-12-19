@@ -1,5 +1,14 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { getToolSchema, previewTool, executeWorkflow, previewCode, healthCheck, BackendError } from '../backend';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import {
+  getToolSchema,
+  previewTool,
+  executeWorkflow,
+  previewCode,
+  healthCheck,
+  listFileRoots,
+  BackendError,
+} from '../backend';
+import { mockPlatformCapabilities, mockPlatformCredentials } from '../../test-setup';
 import type { WorkflowJSON } from '../../domain/workflow/services/WorkflowSerializer';
 
 // Mock fetch globally
@@ -125,27 +134,100 @@ describe('Backend API Client', () => {
       }
     });
 
-    it('should throw BackendError on network error', async () => {
+    it("says Can't reach when nothing answers at the address", async () => {
       (global.fetch as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
-        new Error('Network error')
+        new TypeError('Failed to fetch')
       );
 
-      await expect(getToolSchema('input1', mockWorkflow, 'output')).rejects.toThrow(
-        BackendError
+      const error = await getToolSchema('input1', mockWorkflow, 'output').catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(BackendError);
+      expect((error as BackendError).message).toBe(
+        "Can't reach the Loom Server at http://localhost:25811. Check that it is running " +
+          'and that the address is right in Settings > Execution.'
+      );
+      expect((error as BackendError).statusCode).toBe(0);
+    });
+
+    it('keeps the real reason when the Server answers with something unreadable', async () => {
+      (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
+        new Response('<html>proxy page</html>', { status: 200 })
       );
 
-      try {
-        await getToolSchema('input1', mockWorkflow, 'output');
-      } catch (error) {
-        expect(error).toBeInstanceOf(BackendError);
-        if (error instanceof BackendError) {
-          expect(error.message).toBe(
-            "Can't reach the Loom Server at http://localhost:25811. Check that it is running " +
-              'and that the address is right in Settings > Execution.'
-          );
-          expect(error.statusCode).toBe(0);
-        }
-      }
+      const error = await getToolSchema('input1', mockWorkflow, 'output').catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(BackendError);
+      expect((error as BackendError).message).toMatch(/^Request to the Server failed: /);
+      expect((error as BackendError).message).not.toContain("Can't reach");
+      expect((error as BackendError).statusCode).toBe(200);
+    });
+
+    it('keeps the real reason when a request is aborted', async () => {
+      (global.fetch as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+        new DOMException('The operation was aborted.', 'AbortError')
+      );
+
+      const error = await getToolSchema('input1', mockWorkflow, 'output').catch((e: unknown) => e);
+      expect((error as BackendError).message).toBe(
+        'Request to the Server failed: The operation was aborted.'
+      );
+    });
+  });
+
+  describe('requests through the credential proxy', () => {
+    afterEach(() => {
+      mockPlatformCapabilities.credentialProxy = false;
+    });
+
+    const workflowWithRef: WorkflowJSON = {
+      ...mockWorkflow,
+      tools: [
+        {
+          ...mockWorkflow.tools[0]!,
+          config: { category: 'database', source: 'loom-connection://conn-1' },
+        },
+      ],
+    };
+
+    it("passes on the shell's own reason instead of calling the Server unreachable", async () => {
+      mockPlatformCapabilities.credentialProxy = true;
+      mockPlatformCredentials.fetch.mockRejectedValueOnce('Credential substitution failed');
+
+      const error = await getToolSchema('input1', workflowWithRef, 'output').catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(BackendError);
+      expect((error as BackendError).message).toBe(
+        'Request to the Server failed: Credential substitution failed'
+      );
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it('does not take a TypeError from the shell for an unreachable Server', async () => {
+      mockPlatformCapabilities.credentialProxy = true;
+      mockPlatformCredentials.fetch.mockRejectedValueOnce(new TypeError('Request body is too large'));
+
+      const error = await getToolSchema('input1', workflowWithRef, 'output').catch((e: unknown) => e);
+      expect((error as BackendError).message).toBe(
+        'Request to the Server failed: Request body is too large'
+      );
+    });
+  });
+
+  describe('remote file browsing', () => {
+    it("says Can't reach for the Server it was sent to", async () => {
+      (global.fetch as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+        new TypeError('Failed to fetch')
+      );
+      const error = await listFileRoots('http://files:25811', 'tok').catch((e: unknown) => e);
+      expect((error as BackendError).message).toContain(
+        "Can't reach the Loom Server at http://files:25811"
+      );
+    });
+
+    it('keeps the real reason when the answer is unreadable', async () => {
+      (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
+        new Response('not json', { status: 200 })
+      );
+      const error = await listFileRoots('http://files:25811', 'tok').catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(BackendError);
+      expect((error as BackendError).message).toMatch(/^Request to the Server failed: /);
     });
   });
 

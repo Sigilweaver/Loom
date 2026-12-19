@@ -1,9 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useSettingsStore } from '@state/settingsStore';
 import { DEFAULT_SETTINGS } from '../../../types/settings';
+import { useUIStore } from '@state/uiStore';
 import { setShellServerUrl } from '../../../api/serverUrl';
+import { initializeAuth } from '../../../api/backend';
 import { ConnectServerPrompt, ServerStatusPanel } from '../ServerConnection';
 
 const fetchMock = vi.fn();
@@ -23,7 +25,13 @@ function settings(executionMode: 'bundled' | 'external' | 'hub', url = DEFAULT_S
   });
 }
 
+beforeAll(async () => {
+  // Studio loads the session token before it checks the Server at start.
+  await initializeAuth();
+});
+
 beforeEach(() => {
+  useUIStore.setState({ sessionRecoveryOpen: false });
   fetchMock.mockReset();
   vi.stubGlobal('fetch', fetchMock);
   setShellServerUrl(null);
@@ -74,6 +82,31 @@ describe('ServerStatusPanel', () => {
     expect(await screen.findByText(/Connected/)).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+
+  it('drops a check still waiting for an answer when it goes away', async () => {
+    settings('external', 'http://slow:25811');
+    fetchMock.mockImplementation(() => new Promise<Response>(() => {}));
+    const { unmount } = render(<ServerStatusPanel />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const init = fetchMock.mock.calls[0]![1] as RequestInit;
+    expect(init.signal?.aborted).toBe(false);
+    unmount();
+    expect(init.signal?.aborted).toBe(true);
+  });
+
+  it('drops the check for the old address when the address changes', async () => {
+    settings('external', 'http://first:25811');
+    fetchMock.mockImplementation(() => new Promise<Response>(() => {}));
+    render(<ServerStatusPanel />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const init = fetchMock.mock.calls[0]![1] as RequestInit;
+
+    act(() => {
+      useSettingsStore.setState({ backend: { ...DEFAULT_SETTINGS.backend, url: 'http://second:25811' } });
+    });
+    expect(init.signal?.aborted).toBe(true);
+    expect(screen.getByText('http://second:25811')).toBeInTheDocument();
+  });
 });
 
 describe('ConnectServerPrompt', () => {
@@ -97,14 +130,59 @@ describe('ConnectServerPrompt', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('never checks in Bundled or Hub mode', async () => {
-    for (const mode of ['bundled', 'hub'] as const) {
-      settings(mode);
-      const { unmount } = render(<ConnectServerPrompt />);
-      await new Promise((r) => setTimeout(r, 0));
-      unmount();
-    }
+  it('never checks in Hub mode, or in Bundled mode while the bundled Server runs', async () => {
+    settings('hub');
+    let view = render(<ConnectServerPrompt />);
+    await new Promise((r) => setTimeout(r, 0));
+    view.unmount();
+
+    settings('bundled');
+    useSettingsStore.setState({ bundledServer: true });
+    setShellServerUrl('http://localhost:25811');
+    view = render(<ConnectServerPrompt />);
+    await new Promise((r) => setTimeout(r, 0));
+    view.unmount();
+
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('asks in Bundled mode when the bundled Server is switched off and nothing answers', async () => {
+    settings('bundled');
+    useSettingsStore.setState({ bundledServer: true });
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+
+    render(<ConnectServerPrompt />);
+
+    const dialog = await screen.findByRole('dialog', { name: 'Connect to a Loom Server' });
+    expect(dialog).toHaveTextContent('The bundled Server is switched off');
+    expect(dialog).toHaveTextContent('auto-start');
+  });
+
+  it('waits for the "Restore unsaved work?" question before it opens', async () => {
+    settings('external');
+    useUIStore.setState({ sessionRecoveryOpen: true });
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+
+    render(<ConnectServerPrompt />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    act(() => useUIStore.setState({ sessionRecoveryOpen: false }));
+    expect(await screen.findByRole('dialog', { name: 'Connect to a Loom Server' })).toBeInTheDocument();
+  });
+
+  it('turns Test off while a check runs', async () => {
+    const user = userEvent.setup();
+    settings('external');
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+    render(<ConnectServerPrompt />);
+    await screen.findByRole('dialog');
+    fetchMock.mockImplementation(() => new Promise<Response>(() => {}));
+    await user.click(screen.getByRole('button', { name: 'Test the Server URL' }));
+
+    expect(screen.getByRole('button', { name: 'Test the Server URL' })).toBeDisabled();
   });
 
   it('tests an address, then saves it as an explicit External choice and closes', async () => {
