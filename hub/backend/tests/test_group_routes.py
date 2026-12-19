@@ -3,7 +3,7 @@
 import pytest
 from httpx import AsyncClient
 
-from tests.conftest import new_client
+from tests.conftest import SETUP_TOKEN, new_client
 
 
 @pytest.fixture
@@ -16,7 +16,7 @@ async def create_owner(client: AsyncClient) -> tuple[str, dict]:
     """Helper: Create owner user and return (token, user_data)"""
     response = await client.post(
         "/api/v1/auth/register",
-        json={"username": "owner", "password": "password123"},
+        json={"setup_token": SETUP_TOKEN, "username": "owner", "password": "password123"},
     )
     data = response.json()
     return data["access_token"], data["user"]

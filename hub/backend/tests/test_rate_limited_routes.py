@@ -15,7 +15,7 @@ from limits import parse
 from app.api.v1.routes import auth, capabilities, internal, oidc
 from app.middleware.rate_limit import limiter
 from tests import db_helpers
-from tests.conftest import create_user_direct, new_client
+from tests.conftest import SETUP_TOKEN, create_user_direct, new_client
 
 SERVER_SECRET = "rate-limited-server-secret"
 
@@ -71,7 +71,7 @@ class TestRegister:
         async with new_client() as client:
             response = await client.post(
                 "/api/v1/auth/register",
-                json={"username": "first", "password": "password123"},
+                json={"setup_token": SETUP_TOKEN, "username": "first", "password": "password123"},
             )
         assert response.status_code == 201, response.text
         assert response.json()["user"]["role"] == "owner"
@@ -79,7 +79,7 @@ class TestRegister:
 
     async def test_refused_past_the_limit(self, setup_database, rate_limited, monkeypatch):
         lower_limit(monkeypatch, auth.register, "2/minute")
-        body = {"username": "first", "password": "password123"}
+        body = {"setup_token": SETUP_TOKEN, "username": "first", "password": "password123"}
         async with new_client() as client:
             statuses = [
                 (await client.post("/api/v1/auth/register", json=body)).status_code

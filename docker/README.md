@@ -12,7 +12,11 @@ cd docker
 cp .env.example .env       # set VERSION and PUBLIC_ENDPOINT_URL
 ./init-secrets.sh          # create any missing secret files in .secrets/
 docker compose up -d
+docker compose logs hub | grep "Setup token"   # for creating the Owner account
 ```
+
+Administration commands (`db-status`, `create-owner`, `reset-password`,
+`unlock`, ...) run in the Hub image: `docker compose run --rm hub help`.
 
 The guide covers versions, addresses, HTTPS, backups, upgrades and
 troubleshooting. This file describes what is in the directory.
@@ -119,5 +123,6 @@ SCAN=1 ./docker/build.sh          # build and scan for vulnerabilities
 - [ ] `CORS_ORIGINS` set to the address people use to open Hub
 - [ ] HTTPS in front of Hub (`docker-compose.tls.yml` or your own proxy)
 - [ ] `ALLOW_INSECURE_DEFAULTS` not set
+- [ ] Owner account created with the setup token before Hub's address was shared
 - [ ] Backups scheduled with `./backup.sh` and a restore tried
 - [ ] Monitoring on Hub's `/api/v1/health/ready`

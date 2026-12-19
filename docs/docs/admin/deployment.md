@@ -125,11 +125,31 @@ Hub is ready when `curl -f http://localhost:25802/api/v1/health/ready` succeeds.
 Hub has two checks, both public:
 
 - `GET /api/v1/health` answers while the process runs. Use it to decide whether to restart Hub.
-- `GET /api/v1/health/ready` also checks that PostgreSQL answers and that its schema is at the newest migration this Hub ships. It answers `503` with `checks.database` (`ok` or `unavailable`) and `checks.migrations` (`ok`, `pending`, `ahead`, `missing` or `unknown`) when Hub cannot serve requests. `ahead` means a newer Hub migrated the database, as after a rollback. Use it to decide whether to send Hub traffic. The Docker image's health check and both compose files use it, so the Server waits until Hub is ready.
+- `GET /api/v1/health/ready` also checks that PostgreSQL answers and that its schema is at the newest migration this Hub ships. It answers `503` with `checks.database` (`ok` or `unavailable`) and `checks.migrations` (`ok`, `pending`, `ahead`, `missing` or `unknown`) when Hub cannot serve requests. `ahead` means a newer Hub migrated the database, as after a rollback; the Docker image does not start against such a database at all (see [Go back to an older version](#go-back-to-an-older-version)). Use it to decide whether to send Hub traffic. The Docker image's health check and both compose files use it, so the Server waits until Hub is ready.
 
-### 6. Claim the Owner account
+### 6. Create the Owner account
 
-Open Hub in a browser and register. **The first account registered becomes the Owner.** Do this immediately, before you publish Hub's address to anyone else. After that, only an Owner or Admin can create accounts.
+The first account on a new Hub is the Owner. Creating it needs the Hub's **setup token**, so whoever reaches the address first cannot claim the Hub. Hub prints the token in its log while it has no users:
+
+```bash
+docker compose logs hub | grep "Setup token"
+```
+
+Open Hub in a browser, enter the setup token, and choose the Owner's username and password. After that, the token is not needed or accepted any more, and only an Owner or Admin can create accounts.
+
+You can also create the Owner from the command line, without the browser:
+
+```bash
+docker compose run --rm hub create-owner
+```
+
+In a script, or without a terminal, give the username and pass the password on standard input. `-T` stops Compose from attaching a terminal, so the file reaches the command:
+
+```bash
+docker compose run --rm -T hub create-owner --username ada --password-stdin < owner-password.txt
+```
+
+`docker compose run --rm hub setup-token` prints the token again if the log has moved on. It prints only the token, so `TOKEN=$(docker compose run --rm -T hub setup-token)` captures it. The token stays the same across restarts because Hub derives it from `session_secret`. That holds only while `session_secret` is set: with `ALLOW_INSECURE_DEFAULTS`, Hub makes up a new secret, and so a new token, on every start and in every worker, and `setup-token` refuses to guess one. To choose the token yourself, set `SETUP_TOKEN` (or `SETUP_TOKEN_FILE`) in `hub.env`, at least 16 characters long; see [Hub Configuration](./hub-configuration.md#first-run-setup-token).
 
 The bundled Server registers itself within a minute of Hub becoming ready and shows as Online in **Admin > Servers**.
 
@@ -208,7 +228,7 @@ Pass `-f` for each compose file if you start the stack with more than `docker-co
 
 It checks the files against the manifest, stops Hub and the Servers, empties the database and restores the dump, replaces the workflows and artifacts, starts Hub and the Servers again and waits until `/api/v1/health/ready` answers. Without `--yes` it only says what it would replace.
 
-Hub runs newer migrations when it starts, so a backup from an older Hub restores into a newer one. A backup from a newer Hub does not restore into an older one: Hub then reports `migrations: ahead` and the script says so. Restore with the same `connection_encryption_key` the backup was made with. The dump is made by the `postgres` container, so restore into the same PostgreSQL major version (the compose file pins 16); a dump from a newer PostgreSQL may not restore into an older one.
+Hub runs newer migrations when it starts, so a backup from an older Hub restores into a newer one. A backup from a newer Hub does not restore into an older one: Hub stops at startup with "This database was created or upgraded by a newer Hub", the script times out waiting for it and points you to `docker compose logs hub`. Restore with the same `connection_encryption_key` the backup was made with. The dump is made by the `postgres` container, so restore into the same PostgreSQL major version (the compose file pins 16); a dump from a newer PostgreSQL may not restore into an older one.
 
 Try a restore on a spare machine now and then. A backup you have never restored is a guess.
 
@@ -278,11 +298,43 @@ If your `.env` still holds secrets from an older guide, such as `HUB_SERVER_TOKE
 
 Hub applies database migrations when it starts. Run `./backup.sh` before you upgrade a beta deployment, so you can go back with `./restore.sh` and the older image.
 
+### Go back to an older version
+
+Migrations only move forward. Once a newer Hub has migrated the database, an older image cannot run against it: it stops at startup with "This database was created or upgraded by a newer Hub" instead of starting, and Docker restarts it with the same message. To go back, set `VERSION` to the older release and restore the backup you made before the upgrade with `./restore.sh`. Or set `VERSION` back to the newer release.
+
+`docker compose run --rm hub db-status` shows the database's migration next to the newest one the image ships.
+
+## Administration commands
+
+The Hub image has commands for the jobs the web app cannot do. Run them with `docker compose run --rm hub <command>` from `docker/`. Each starts a short-lived container with the same secrets and database settings as Hub, so the database password never has to be typed. (`docker compose exec hub alembic ...` does not work: only the entrypoint builds the database address from the secret files.)
+
+| Command | What it does |
+| ------- | ------------ |
+| `db-status` | Shows the database's migration and the newest one this image ships, the number of accounts and who the Owner is. Exits non-zero unless the schema is current. |
+| `migrate` | Applies migrations and exits, as Hub does on start. |
+| `setup-token` | Prints the [setup token](#6-create-the-owner-account) while Hub has no users, and nothing else on standard output. It refuses when `SETUP_TOKEN` is not set and `session_secret` is empty or the placeholder, since Hub would not accept a token derived from that. |
+| `create-owner` | Creates the Owner account of a Hub that has none. In a terminal it asks for the username and password; leave the password empty to have one generated. Without a terminal, pass `--username` and either `--password-stdin` or nothing, and the generated password is printed. A Hub has only one Owner, so this refuses when an Owner exists. |
+| `reset-password <username>` | Sets a new password for any account, the Owner's included, and prints it once. `--password-stdin` reads the password instead. It also ends the account's sessions and any lock, as a reset by an Admin does; API tokens are kept. |
+| `unlock <username>` | Ends a lock after too many wrong passwords. |
+| `help` | Lists the commands, even before any secret is set. Add `--help` after a command for its options. |
+
+`create-owner`, `reset-password` and `unlock` need a database that Hub has migrated to the image's newest migration. On a new or partly migrated database they stop and ask you to run `migrate` or start Hub first; on a database a newer Hub migrated they stop with the same message as Hub. The containers' progress messages go to standard error, so standard output holds only what the command prints.
+
+For example, if the sole Owner forgets their password:
+
+```bash
+docker compose run --rm hub reset-password ada
+```
+
+Changes made with these commands appear in the audit log with the actor `system` and the identity `hub-cli`.
+
 ## Troubleshooting
 
-**Hub exits at startup.** Read `docker compose logs hub`. The usual cause is a missing or empty secret: run `./init-secrets.sh`. Hub also stops if `connection_encryption_key` is not a valid Fernet key, if `CORS_ORIGINS` is not valid JSON, or if the database is unreachable after 30 attempts. If a migration fails, Hub does not start and the log names the migration. Migration `011_not_null_drift` stops without changing anything if `audit_events.details` or `execution_records.execution_id` contain NULLs; the message gives the row counts to fix before you start Hub again.
+**Hub exits at startup.** Read `docker compose logs hub`. The usual cause is a missing or empty secret: run `./init-secrets.sh`. Hub also stops if `connection_encryption_key` is not a valid Fernet key, if `CORS_ORIGINS` is not valid JSON, if the database is unreachable after 30 attempts, or if a newer Hub migrated the database (see [Go back to an older version](#go-back-to-an-older-version)). If a migration fails, Hub does not start and the log names the migration. Migration `011_not_null_drift` stops without changing anything if `audit_events.details` or `execution_records.execution_id` contain NULLs; the message gives the row counts to fix before you start Hub again.
 
 **Hub logs "Could not connect to database".** Hub and PostgreSQL read the same `postgres_password` file. If you changed that file after PostgreSQL first started, the database still has the old password: PostgreSQL sets it only when it creates the `sigilweaver_loom_postgres_data` volume. Put the old password back, or change it inside PostgreSQL.
+
+**Nobody can sign in to Hub.** If the only Owner or Admin forgot their password or is locked out, use [`reset-password` or `unlock`](#administration-commands).
 
 **Sign-in fails over plain HTTP.** Set `SESSION_COOKIE_SECURE=false` in `hub.env`, or serve Hub over HTTPS. See [Hub and Server settings](#hub-and-server-settings).
 

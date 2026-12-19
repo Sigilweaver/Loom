@@ -30,13 +30,23 @@ The Docker image also rejects the literal value `CHANGE_ME_IN_PRODUCTION` for th
 
 In Docker, every secret can come from a file. Set `<NAME>_FILE` to a path and the entrypoint reads the value from it:
 
-`SESSION_SECRET_FILE`, `CONNECTION_ENCRYPTION_KEY_FILE`, `SERVER_REGISTRATION_SECRET_FILE`.
+`SESSION_SECRET_FILE`, `CONNECTION_ENCRYPTION_KEY_FILE`, `SERVER_REGISTRATION_SECRET_FILE`, `SETUP_TOKEN_FILE`.
 
 For the database password, set `DATABASE_URL_TEMPLATE` to a URL that contains `__PASSWORD__`, and `DATABASE_PASSWORD_FILE` to the file that holds the password. The entrypoint URL-encodes the password and builds `DATABASE_URL`. This keeps the password out of `docker inspect`.
 
 ### Development shortcut
 
 `ALLOW_INSECURE_DEFAULTS=true` makes Hub generate random values for any missing secret at startup and log a warning. Sessions and tokens do not survive a restart. Never use it in production.
+
+## First-run setup token
+
+While Hub has no users, creating the first account (the Owner) needs a setup token, in the web app's setup page or the API's `setup_token` field. Whoever reaches a new Hub first cannot claim it without the token. Once the Owner exists, the token is neither needed nor accepted.
+
+| Variable      | Default | Meaning |
+| ------------- | ------- | ------- |
+| `SETUP_TOKEN` | empty   | The token to ask for, at least 16 characters; Hub refuses to start with a shorter one. When empty, Hub derives one from `SESSION_SECRET`, so it stays the same across restarts and in every Hub process that shares the secret. That needs `SESSION_SECRET` to be set: with `ALLOW_INSECURE_DEFAULTS`, each start and each worker makes up its own secret, so the derived token changes too. |
+
+Hub logs the token at startup while it has no users, in a line that ends `Setup token: <token>`. In Docker, `docker compose run --rm hub setup-token` prints it, and `docker compose run --rm hub create-owner` creates the Owner without it. See [Deployment](./deployment.md#6-create-the-owner-account).
 
 ## Core
 
@@ -58,7 +68,7 @@ For the database password, set `DATABASE_URL_TEMPLATE` to a URL that contains `_
 | -------------- | ----------------------------------------------------------------------------------------- | --------------------------- |
 | `DATABASE_URL` | `postgresql+asyncpg://sigilweaver_loom:sigilweaver_loom@localhost:25801/sigilweaver_loom_hub` | PostgreSQL connection URL. Must use the `postgresql+asyncpg` driver. |
 
-The Docker image applies database migrations each time it starts.
+The Docker image applies database migrations each time it starts. It refuses to start against a database that a newer Hub has migrated; see [Go back to an older version](./deployment.md#go-back-to-an-older-version). The image's [administration commands](./deployment.md#administration-commands) show the database's migration and manage accounts from the command line.
 
 ## Sessions and tokens
 
@@ -168,7 +178,7 @@ How accounts are matched:
 
 - Hub links a provider account by its issuer and subject (`sub`), which the provider never reuses. A renamed provider user still reaches the same Hub account.
 - Hub never links a provider account to an existing Hub account by name. If the username from `OIDC_USERNAME_CLAIM` is already taken, the sign-in is refused, because anyone who can choose their name at the provider could otherwise take over that account.
-- The Owner is made on the setup page with a password. Single sign-on cannot make the first account, and a role claim never changes the Owner's role.
+- The Owner is made on the setup page with a password and the [setup token](#first-run-setup-token). Single sign-on cannot make the first account, and a role claim never changes the Owner's role.
 - Accounts made by single sign-on have no Hub password. An Owner or Admin can set one in **Admin > Users** if the person should also be able to sign in without the provider.
 - With `OIDC_ROLE_CLAIM` set, the provider decides each person's role at every sign-in, and a role set in **Admin > Users** lasts only until their next sign-in. Without it, new accounts start as Users and roles are managed in Hub.
 

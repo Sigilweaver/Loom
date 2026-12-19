@@ -79,6 +79,7 @@ export function LoginPage() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [setupToken, setSetupToken] = useState("");
   const [error, setError] = useState<string | null>(ssoError ? ssoErrorMessage(ssoError) : null);
   const [sso, setSso] = useState<OidcConfig | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -143,18 +144,24 @@ export function LoginPage() {
 
     setSubmitting(true);
     try {
-      finish(isSetup ? await register({ username, password }) : await login({ username, password }));
+      finish(
+        isSetup
+          ? await register({ username, password, setup_token: setupToken.trim() })
+          : await login({ username, password })
+      );
     } catch (err) {
       const next: Record<string, string> = {};
-      for (const key of ["username", "password"]) {
+      for (const key of ["username", "password", "setup_token"]) {
         const message = fieldError(err, key);
         if (message) next[key] = message;
       }
       setFieldErrors(next);
       if (Object.keys(next).length === 0) {
-        // A 401 here means bad credentials, not an expired session.
+        // A 401 here means bad credentials, not an expired session, and a 403
+        // during setup means a missing or wrong setup token: the Hub's own
+        // message says where to find it.
         setError(
-          err instanceof ApiError && err.isUnauthorized
+          err instanceof ApiError && (err.isUnauthorized || (isSetup && err.isForbidden))
             ? err.message
             : errorMessage(err, isSetup ? "Setup failed" : "Login failed")
         );
@@ -202,6 +209,30 @@ export function LoginPage() {
           {error && <Alert className="mb-4">{error}</Alert>}
 
           <form onSubmit={handleSubmit} className="space-y-4">
+            {isSetup && (
+              <Field
+                label="Setup token"
+                error={fieldErrors.setup_token}
+                hint={
+                  <>
+                    Hub prints it in its log when it starts. With Docker Compose, run{" "}
+                    <code>docker compose logs hub</code>.
+                  </>
+                }
+              >
+                <Input
+                  value={setupToken}
+                  onChange={(e) => setSetupToken(e.target.value)}
+                  required
+                  autoComplete="off"
+                  spellCheck={false}
+                  autoFocus
+                  placeholder="Paste the setup token"
+                  className="font-mono"
+                />
+              </Field>
+            )}
+
             <Field label="Username" error={fieldErrors.username}>
               <Input
                 value={username}
@@ -209,7 +240,7 @@ export function LoginPage() {
                 required
                 minLength={3}
                 autoComplete="username"
-                autoFocus
+                autoFocus={!isSetup}
                 placeholder="Enter username"
               />
             </Field>
