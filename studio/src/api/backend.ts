@@ -10,7 +10,7 @@ import { platform } from '@platform';
 import { backendFetch } from './backendFetch';
 import { getRuntimeLogActions, type RequestContext } from '../state/runtimeLogStore';
 import { createLogger } from '../utils/logger';
-import { getApiBase } from './serverUrl';
+import { getServerUrl, unreachableServerMessage } from './serverUrl';
 import { errorDetailMessage } from './errorDetail';
 
 // Re-export RequestContext for consumers
@@ -147,7 +147,8 @@ async function apiRequest<T>(
   options: RequestInit = {},
   context?: RequestContext
 ): Promise<T> {
-  const url = `${getApiBase()}${endpoint}`;
+  const serverUrl = getServerUrl();
+  const url = `${serverUrl}/api${endpoint}`;
   const method = options.method || 'GET';
   const { logRequest, logResponse, logError } = getRuntimeLogActions();
 
@@ -200,10 +201,11 @@ async function apiRequest<T>(
       throw error;
     }
 
-    // Network or other errors
+    // Network or other errors: the Server did not answer at all.
     const duration = performance.now() - startTime;
-    const errorMessage = `Failed to connect to backend: ${error instanceof Error ? error.message : String(error)}`;
-    logError(requestId, errorMessage, duration);
+    const errorMessage = unreachableServerMessage(serverUrl);
+    const detail = error instanceof Error ? error.message : String(error);
+    logError(requestId, `${errorMessage} (${detail})`, duration);
     throw new BackendError(errorMessage, 0);
   }
 }
@@ -823,8 +825,7 @@ async function serverRequest<T>(
       throw error;
     }
 
-    const message = error instanceof Error ? error.message : String(error);
-    throw new BackendError(`Failed to connect to server: ${message}`, 0);
+    throw new BackendError(unreachableServerMessage(serverUrl), 0);
   }
 }
 

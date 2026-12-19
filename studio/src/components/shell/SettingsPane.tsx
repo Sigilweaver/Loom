@@ -20,6 +20,8 @@ import { triggerHubConnectionsRefresh } from '../../hooks/useAllConnections';
 import AISettingsPanel from '../ai/AISettingsPanel';
 import { useUIStore } from '@state/uiStore';
 import { confirmAction } from '@state/confirmStore';
+import { getShellServerUrl } from '@api/serverUrl';
+import { ServerStatusPanel } from './ServerConnection';
 
 interface SectionProps {
   id: string;
@@ -75,6 +77,7 @@ const SettingsPane: React.FC = () => {
   const {
     author,
     executionMode,
+    bundledServer,
     backend,
     hub,
     ui,
@@ -238,42 +241,61 @@ const SettingsPane: React.FC = () => {
           <div className="space-y-4">
             {/* Execution Mode Selector */}
             <div>
-              <label className="block text-xs font-medium mb-1.5 text-theme-text-primary">
+              <span id="execution-mode-label" className="block text-xs font-medium mb-1.5 text-theme-text-primary">
                 Execution Mode
-              </label>
-              <div className="flex overflow-hidden border rounded border-theme-border-primary">
+              </span>
+              <div
+                role="radiogroup"
+                aria-labelledby="execution-mode-label"
+                className="flex overflow-hidden border rounded border-theme-border-primary"
+              >
                 {([
                   { id: 'bundled', label: 'Bundled' },
                   { id: 'external', label: 'External' },
                   { id: 'hub', label: 'Hub' },
-                ] as const).map(({ id, label }) => (
-                  <button
-                    key={id}
-                    onClick={() => updateExecutionMode(id as ExecutionMode)}
-                    className={`flex-1 px-3 py-2 text-xs font-medium transition-colors ${executionMode === id
-                        ? 'bg-theme-interactive-accent text-theme-text-on-accent'
-                        : 'bg-theme-bg-secondary text-theme-text-secondary hover:bg-theme-bg-tertiary'
-                      }`}
-                  >
-                    {label}
-                  </button>
-                ))}
+                ] as const).map(({ id, label }) => {
+                  // A shell without a bundled Server (Client build, browser) can't offer Bundled.
+                  const unavailable = id === 'bundled' && bundledServer === false && executionMode !== 'bundled';
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      role="radio"
+                      aria-checked={executionMode === id}
+                      disabled={unavailable}
+                      title={unavailable ? 'This version of Studio has no bundled server' : undefined}
+                      onClick={() => updateExecutionMode(id as ExecutionMode)}
+                      className={`flex-1 px-3 py-2 text-xs font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${executionMode === id
+                          ? 'bg-theme-interactive-accent text-theme-text-on-accent'
+                          : 'bg-theme-bg-secondary text-theme-text-secondary hover:bg-theme-bg-tertiary'
+                        }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
               </div>
               <p className="mt-1 text-xs text-theme-text-tertiary">
-                {executionMode === 'bundled' && 'Use bundled server (desktop mode)'}
-                {executionMode === 'external' && 'Connect to external server directly'}
+                {executionMode === 'bundled' && 'Use the server that comes with Studio'}
+                {executionMode === 'external' && 'Connect to a Loom Server at the address below'}
                 {executionMode === 'hub' && 'Authenticate via Hub for managed credentials'}
               </p>
+              {bundledServer === false && executionMode !== 'hub' && (
+                <p className="mt-1 text-xs text-theme-text-tertiary">
+                  This version of Studio has no bundled server.
+                </p>
+              )}
             </div>
 
             {/* Hub-specific settings */}
             {executionMode === 'hub' && (
               <>
                 <div>
-                  <label className="block text-xs font-medium mb-1.5 text-theme-text-primary">
+                  <label htmlFor="settings-hub-url" className="block text-xs font-medium mb-1.5 text-theme-text-primary">
                     Hub URL
                   </label>
                   <input
+                    id="settings-hub-url"
                     type="text"
                     value={hub.url}
                     onChange={(e) => updateHubUrl(e.target.value)}
@@ -326,21 +348,32 @@ const SettingsPane: React.FC = () => {
             {/* Bundled/External specific settings */}
             {(executionMode === 'bundled' || executionMode === 'external') && (
               <>
-                <div>
-                  <label className="block text-xs font-medium mb-1.5 text-theme-text-primary">
-                    Server URL
-                  </label>
-                  <input
-                    type="text"
-                    value={backend.url}
-                    onChange={(e) => updateBackendUrl(e.target.value)}
-                    className="w-full px-3 py-2 text-sm border rounded focus:outline-none focus:ring-1 focus:ring-theme-border-focus bg-theme-bg-input border-theme-border-primary text-theme-text-primary"
-                    placeholder="http://localhost:25811"
-                  />
-                  <p className="mt-1 text-xs text-theme-text-tertiary">
-                    Restart required after change
+                {executionMode === 'bundled' && getShellServerUrl() ? (
+                  <p className="text-xs text-theme-text-tertiary">
+                    Studio started its own Server and uses it. To use another Server, choose External.
                   </p>
-                </div>
+                ) : (
+                  <div>
+                    <label htmlFor="settings-server-url" className="block text-xs font-medium mb-1.5 text-theme-text-primary">
+                      Server URL
+                    </label>
+                    <input
+                      id="settings-server-url"
+                      type="text"
+                      inputMode="url"
+                      spellCheck={false}
+                      value={backend.url}
+                      onChange={(e) => updateBackendUrl(e.target.value)}
+                      className="w-full px-3 py-2 text-sm border rounded focus:outline-none focus:ring-1 focus:ring-theme-border-focus bg-theme-bg-input border-theme-border-primary text-theme-text-primary"
+                      placeholder="http://localhost:25811"
+                    />
+                    <p className="mt-1 text-xs text-theme-text-tertiary">
+                      {executionMode === 'bundled'
+                        ? 'The bundled server is not running (auto-start is off), so Studio uses this address. Changes apply at once.'
+                        : 'Changes apply at once.'}
+                    </p>
+                  </div>
+                )}
 
                 {executionMode === 'bundled' && (
                   <Checkbox
@@ -352,10 +385,11 @@ const SettingsPane: React.FC = () => {
                 )}
 
                 <div>
-                  <label className="block text-xs font-medium mb-1.5 text-theme-text-primary">
+                  <label htmlFor="settings-preview-rows" className="block text-xs font-medium mb-1.5 text-theme-text-primary">
                     Preview Rows
                   </label>
                   <input
+                    id="settings-preview-rows"
                     type="number"
                     value={backend.previewRows}
                     onChange={(e) => {
@@ -370,12 +404,7 @@ const SettingsPane: React.FC = () => {
                   />
                 </div>
 
-                <div className="p-3 border rounded bg-theme-bg-secondary border-theme-border-primary">
-                  <div className="space-y-1 text-xs text-theme-text-primary">
-                    <div><strong>Status:</strong> <span className="text-theme-status-success-text">Connected</span></div>
-                    <div><strong>Mode:</strong> {executionMode === 'bundled' ? 'Bundled server' : 'External server'}</div>
-                  </div>
-                </div>
+                <ServerStatusPanel />
               </>
             )}
           </div>

@@ -428,3 +428,73 @@ describe("SettingsStore custom themes", () => {
     expect(useSettingsStore.getState().customThemes.map((t) => t.id)).toEqual(["custom-ok"]);
   });
 });
+
+describe("SettingsStore starting execution mode", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorageMock.clear();
+    useSettingsStore.setState({
+      ...DEFAULT_SETTINGS,
+      loaded: false,
+      bundledServer: null,
+      executionModeDefaulted: false,
+    });
+  });
+
+  function storedSettings(): Record<string, unknown> {
+    const calls = localStorageMock.setItem.mock.calls;
+    return JSON.parse(calls[calls.length - 1]![1] as string) as Record<string, unknown>;
+  }
+
+  it("starts in External mode when the shell has no bundled Server (reported before load)", async () => {
+    useSettingsStore.getState().setBundledServer(false);
+    await useSettingsStore.getState().loadSettings();
+    expect(useSettingsStore.getState().executionMode).toBe("external");
+    expect(useSettingsStore.getState().executionModeDefaulted).toBe(true);
+  });
+
+  it("starts in External mode when the shell reports after load", async () => {
+    await useSettingsStore.getState().loadSettings();
+    expect(useSettingsStore.getState().executionMode).toBe("bundled");
+    useSettingsStore.getState().setBundledServer(false);
+    expect(useSettingsStore.getState().executionMode).toBe("external");
+  });
+
+  it("keeps Bundled in a shell with a bundled Server", async () => {
+    useSettingsStore.getState().setBundledServer(true);
+    await useSettingsStore.getState().loadSettings();
+    expect(useSettingsStore.getState().executionMode).toBe("bundled");
+    expect(useSettingsStore.getState().executionModeDefaulted).toBe(false);
+  });
+
+  it("keeps a saved Hub or External choice", async () => {
+    localStorageMock.setItem(
+      "application-settings",
+      JSON.stringify({ ...DEFAULT_SETTINGS, executionMode: "hub" })
+    );
+    useSettingsStore.getState().setBundledServer(false);
+    await useSettingsStore.getState().loadSettings();
+    expect(useSettingsStore.getState().executionMode).toBe("hub");
+    expect(useSettingsStore.getState().executionModeDefaulted).toBe(false);
+  });
+
+  it("saves the default mode, not the stand-in, until the user chooses", async () => {
+    useSettingsStore.getState().setBundledServer(false);
+    await useSettingsStore.getState().loadSettings();
+    await useSettingsStore.getState().updateAuthor("Ada");
+    expect(storedSettings().executionMode).toBe("bundled");
+
+    await useSettingsStore.getState().updateExecutionMode("external");
+    expect(useSettingsStore.getState().executionModeDefaulted).toBe(false);
+    expect(storedSettings().executionMode).toBe("external");
+  });
+
+  it("applies the starting mode again after a reset", async () => {
+    useSettingsStore.getState().setBundledServer(false);
+    await useSettingsStore.getState().loadSettings();
+    await useSettingsStore.getState().updateExecutionMode("hub");
+    await useSettingsStore.getState().resetToDefaults();
+    expect(useSettingsStore.getState().executionMode).toBe("external");
+    expect(storedSettings().executionMode).toBe("bundled");
+  });
+});

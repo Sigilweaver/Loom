@@ -19,13 +19,18 @@ Choose where workflows run. See [Execution modes](../concepts.md#execution-modes
 
 | Setting                       | Modes             | Meaning                                                           |
 | ----------------------------- | ----------------- | ----------------------------------------------------------------- |
-| **Execution Mode**            | All               | Bundled, External or Hub.                                         |
-| **Server URL**                | Bundled, External | Where Studio finds the Server. Default `http://localhost:25811`. Restart Studio after changing it. |
-| **Auto-start bundled server** | Bundled           | Start the bundled Server when the app launches. Desktop Full builds only. |
+| **Execution Mode**            | All               | Bundled, External or Hub. The Full desktop app starts in Bundled. The Client app and the web build have no bundled Server, so they start in External and do not offer Bundled. |
+| **Server URL**                | External          | Where Studio finds the Server. Default `http://localhost:25811`. Changes apply at once; no restart. In Bundled mode Studio uses the Server it started and does not show this field, unless **Auto-start bundled server** is off. |
+| **Auto-start bundled server** | Bundled           | Start the bundled Server when the app launches. Desktop Full builds only. Takes effect the next time Studio starts. |
 | **Preview Rows**              | Bundled, External | Rows shown in data previews. Default 100.                         |
+| **Status**, **Test**          | Bundled, External | Whether the Server answers: **Connected**, **Can't reach** (nothing answered at the address) or **Can't use** (something answered but refused, for example because the Server needs a session token). Studio checks when you open the section and after you change the URL. **Test** checks again. |
 | **Hub URL**                   | Hub               | Your Hub's address, for example `https://hub.example.com`.        |
 | **Remember login**            | Hub               | Keep your Hub session between launches.                           |
 | **Login to Hub** / **Logout** | Hub               | Sign in with your Hub username and password.                      |
+
+### Connecting to a Server
+
+When Studio starts in External mode and nothing answers at the Server URL, it asks for the address of your Server. Type it, click **Test** to check it, then **Save**. **Not now** closes the prompt; previews then fail until a Server answers, and their errors name the address Studio tried. Fix the address here in **Settings > Execution**, or switch to Hub.
 
 ## Connections
 

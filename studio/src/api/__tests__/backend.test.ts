@@ -139,7 +139,10 @@ describe('Backend API Client', () => {
       } catch (error) {
         expect(error).toBeInstanceOf(BackendError);
         if (error instanceof BackendError) {
-          expect(error.message).toContain('Failed to connect to backend');
+          expect(error.message).toBe(
+            "Can't reach the Loom Server at http://localhost:25811. Check that it is running " +
+              'and that the address is right in Settings > Execution.'
+          );
           expect(error.statusCode).toBe(0);
         }
       }

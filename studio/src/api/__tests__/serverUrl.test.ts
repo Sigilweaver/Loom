@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useSettingsStore } from '@state/settingsStore';
 import { DEFAULT_SETTINGS } from '../../types/settings';
-import { getApiBase, getServerUrl, setShellServerUrl } from '../serverUrl';
+import { getApiBase, getServerUrl, setShellServerUrl, unreachableServerMessage } from '../serverUrl';
 
 function settings(executionMode: 'bundled' | 'external' | 'hub', url: string) {
   useSettingsStore.setState({ executionMode, backend: { ...DEFAULT_SETTINGS.backend, url } });
@@ -50,5 +50,22 @@ describe('getServerUrl', () => {
     vi.stubEnv('VITE_API_URL', 'http://localhost:8001/api');
     expect(getServerUrl()).toBe('http://localhost:8001');
     expect(getApiBase()).toBe('http://localhost:8001/api');
+  });
+});
+
+describe('unreachableServerMessage', () => {
+  it('names the address and where to change it', () => {
+    expect(unreachableServerMessage('http://my-server:25811/')).toBe(
+      "Can't reach the Loom Server at http://my-server:25811. Check that it is running " +
+        'and that the address is right in Settings > Execution.'
+    );
+  });
+
+  it('says the bundled Server may have stopped when that is the one', () => {
+    setShellServerUrl('http://localhost:31337');
+    const message = unreachableServerMessage('http://localhost:31337');
+    expect(message).toContain("Can't reach the Loom Server at http://localhost:31337");
+    expect(message).toContain('restart Studio');
+    expect(message).toContain('Settings > Execution');
   });
 });

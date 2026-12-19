@@ -54,3 +54,21 @@ export function getServerUrl(): string {
 export function getApiBase(): string {
   return `${getServerUrl()}/api`;
 }
+
+/**
+ * What to tell the user when the Server at `url` does not answer: where it
+ * was looked for, and where to fix it.
+ */
+export function unreachableServerMessage(url: string): string {
+  const server = trimUrl(url) || DEFAULT_SERVER_URL;
+  if (shellServerUrl && server === shellServerUrl) {
+    return (
+      `Can't reach the Loom Server at ${server}. The Server Studio started may have stopped: ` +
+      'restart Studio, or choose another Server in Settings > Execution.'
+    );
+  }
+  return (
+    `Can't reach the Loom Server at ${server}. Check that it is running and that the address ` +
+    'is right in Settings > Execution.'
+  );
+}

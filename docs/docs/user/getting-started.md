@@ -21,7 +21,7 @@ Downloads are on the [downloads page](https://sigilweaver.app/loom/downloads). E
 In a browser, Studio cannot see full file paths. You must type or paste the complete path to each file, and the Server has to be able to read that path. Use a desktop app when you can.
 :::
 
-Install the Full app like any other desktop app and start it. The bundled Server starts automatically. If the app cannot reach its Server, open **Settings > Execution** and check the mode and the Server URL (see [Execution modes](./concepts.md#execution-modes)).
+Install the Full app like any other desktop app and start it. The bundled Server starts automatically. The Client app and the web build start in External mode: if no Server answers at the default address, Studio asks for your Server's address when it starts. You can check or change the connection at any time in **Settings > Execution**, which shows whether the Server answers (see [Execution modes](./concepts.md#execution-modes)).
 
 ## The workspace
 

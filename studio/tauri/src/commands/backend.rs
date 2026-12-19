@@ -115,8 +115,10 @@ pub enum BackendStatus {
         output: Vec<String>,
     },
     /// This shell runs no server (dev, Client build, or autoStart off): use
-    /// the configured Server.
-    External,
+    /// the configured Server. `bundled` is true when this build bundles a
+    /// server that is only switched off (autoStart off), so the renderer can
+    /// tell a Full build apart from one that has no server to offer.
+    External { bundled: bool },
 }
 
 /// Holds the spawned server so it can be terminated on app exit.
@@ -260,7 +262,7 @@ pub async fn start_backend(app: &AppHandle) -> Result<(), String> {
     // DEV: never auto-spawn; the developer starts the server manually.
     if tauri::is_dev() {
         println!("[Backend] Dev mode - start the server manually (./scripts/dev.py --server)");
-        manager.set_status(BackendStatus::External);
+        manager.set_status(BackendStatus::External { bundled: false });
         return Ok(());
     }
 
@@ -268,14 +270,14 @@ pub async fn start_backend(app: &AppHandle) -> Result<(), String> {
     if !HAS_BUNDLED_SERVER {
         println!("[Backend] Client build - no bundled server");
         println!("[Backend] Connect to a remote server via Settings");
-        manager.set_status(BackendStatus::External);
+        manager.set_status(BackendStatus::External { bundled: false });
         return Ok(());
     }
 
     // FULL build: honor the autoStart setting.
     if !settings::backend_auto_start(app) {
         println!("[Backend] autoStart disabled in settings");
-        manager.set_status(BackendStatus::External);
+        manager.set_status(BackendStatus::External { bundled: true });
         return Ok(());
     }
 
@@ -1010,8 +1012,12 @@ mod tests {
             serde_json::json!({ "state": "failed", "message": "boom", "output": ["Traceback"] })
         );
         assert_eq!(
-            json(BackendStatus::External),
-            serde_json::json!({ "state": "external" })
+            json(BackendStatus::External { bundled: false }),
+            serde_json::json!({ "state": "external", "bundled": false })
+        );
+        assert_eq!(
+            json(BackendStatus::External { bundled: true }),
+            serde_json::json!({ "state": "external", "bundled": true })
         );
     }
 
