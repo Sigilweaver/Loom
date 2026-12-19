@@ -18,7 +18,6 @@ import { generateUniqueId } from '@utils/id';
 import { autoLayout } from '@domain/workflow/services/autoLayout';
 import { enrichToolConfig } from './tools/canvas';
 import { defaultOutputSocket, resolveToolType, unknownToolTypeError } from './tools/toolTypes';
-import { generateComment } from '@domain/workflow/services/commentGenerator';
 import type { Tool, Wire, WorkflowMeta, ToolConfig } from '@domain/workflow/entities/workflow';
 import { DEFAULT_ENGINE } from '@domain/workflow/entities/workflow';
 
@@ -110,8 +109,9 @@ export function compileSpec(spec: SimplifiedSpec, author?: string): CompileResul
       }
     }
 
-    // Resolve comment: use agent-provided, or auto-generate from config
-    const resolvedComment = step.comment || generateComment(def.type, config) || undefined;
+    // Keep only a comment the agent wrote: the canvas already shows a live
+    // summary of the settings, so a saved copy of it would go stale.
+    const resolvedComment = step.comment?.trim() || undefined;
 
     tools.push({
       id: toolId,

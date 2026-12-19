@@ -33,7 +33,7 @@ The copy holds what **Save** would write: tools, wires, settings and the workflo
 
 - **Pan**: scroll with the mouse wheel or drag two fingers on a trackpad.
 - **Zoom**: hold `Ctrl` while scrolling, or pinch on a trackpad.
-- **Controls**: the buttons in a corner of the canvas (bottom-right by default) hold zoom in, zoom out and fit view, plus toggles for the minimap and snap-to-grid and an Actions menu.
+- **Controls**: the buttons in a corner of the canvas (bottom-right by default) hold zoom in, zoom out and fit view, plus toggles for the minimap, snap-to-grid and [settings summaries](#settings-summaries) and an Actions menu.
 - **Minimap**: shows the whole workflow. Toggle it from the controls. Right-click the minimap button to move it to another corner.
 
 ## Adding tools
@@ -86,9 +86,30 @@ Press `Delete` or `Backspace` to remove the selected tools. Wires attached to a 
 | A wire         | Delete, and Change input or output to move the wire to another socket.    |
 | A socket       | Preview Data or Profile Data. See [Data Preview](./data-preview.md).      |
 
+## Settings summaries
+
+Under each tool's name the canvas shows a one-line summary of what the tool is set to do, so you can read a workflow without opening every tool. For example:
+
+| Tool      | Summary                          |
+| --------- | -------------------------------- |
+| Read      | `sales.csv`                      |
+| Filter    | `[Amount] > 100`                 |
+| Schema    | `6 of 12 columns, 2 renamed`     |
+| Sort      | `Region ↑, Amount ↓`             |
+| Join      | `Inner join on CustomerID`       |
+| Aggregate | `Group by Region · Sum(Amount)`  |
+| Calculate | `Total = [Qty] * [Price]`        |
+| Write     | `out.parquet`                    |
+
+A tool that is not set up yet shows **Not set up**. A long summary ends with an ellipsis; hover the tool to see it in full. Screen readers read the full text with the tool.
+
+Turn summaries on or off with the summaries button in the canvas controls, or with **Show settings summaries** in **Settings > Appearance**. They are on by default. Summaries are drawn below the tool, so they never change a tool's size, its sockets or its wires.
+
 ## Comments
 
-Every tool can carry a short comment that appears under it on the canvas. Loom generates a comment from the tool's configuration. You can replace it, clear it or reset it to the generated text. Edit the comment at the top of the configuration pane. Show, hide and size comments in **Settings > Comments**.
+Every tool can carry a short comment of your own that appears under its name, above the settings summary. Edit the comment at the top of the configuration pane. Until you write one, the pane shows the generated summary; you can replace it, clear it or reset it to the generated text. Clearing it hides both the comment and the summary for that tool. Show, hide and size comments in **Settings > Comments**.
+
+The AI assistant saves a comment only when it writes one; otherwise the tool shows its summary like any other. Workflows from earlier versions may hold generated text saved as a comment (such as `by Region ASC` or `First 100 rows`). Loom treats text that matches what it would have generated for the tool's settings as generated, so it is not shown twice; anything else is shown as your comment.
 
 ## Undo and redo
 

@@ -12,7 +12,7 @@ The left pane shows the settings for whatever you have selected. With a tool sel
 Select a tool on the canvas to configure it. The pane shows, from top to bottom:
 
 1. **Header.** The tool's icon and name, a warning triangle if it is a blocking tool, its tool ID, and a link to this documentation.
-2. **Comment.** A one-line note that also appears under the tool on the canvas. Loom generates it from the configuration. Click it to edit, and use the reset button to return to the generated text.
+2. **Comment.** A note of your own that also appears under the tool on the canvas, above its [settings summary](./canvas.md#settings-summaries). Until you write one it shows the generated summary. Click it to edit, and use the reset button to return to the generated text.
 3. **Options.** The settings for this tool. See the [Tools Reference](../tools/index.md).
 
 Changes apply immediately and there is no Save button in the pane. The tab shows an unsaved-changes dot until you save the workflow with `Ctrl+S`.

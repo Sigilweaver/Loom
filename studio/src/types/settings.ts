@@ -68,6 +68,8 @@ export interface AppSettings {
     edgeStyle: 'bezier' | 'straight' | 'step' | 'smoothstep';
     /** Show warning indicators on blocking/semi-blocking tools */
     showBlockingIndicators: boolean;
+    /** Show a one-line summary of each tool's settings under it on the canvas */
+    showToolSummaries: boolean;
   };
 
   /** Behavior preferences */
@@ -80,7 +82,7 @@ export interface AppSettings {
 
   /** Tool comment display preferences */
   comments: {
-    /** Whether comments are visible on the canvas */
+    /** Whether the user's own tool comments are visible on the canvas */
     visible: boolean;
     /** Text alignment within the comment label */
     alignment: 'left' | 'center' | 'right';
@@ -128,6 +130,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     minimapPosition: 'bottom-right',
     edgeStyle: 'bezier',
     showBlockingIndicators: true,
+    showToolSummaries: true,
   },
   behavior: {
     autoConnect: true,
@@ -172,6 +175,21 @@ export function mergeWithDefaults(stored: Record<string, unknown>): AppSettings 
     } else {
       merged[key] = storedVal;
     }
+  }
+  // Settings saved before tool summaries existed: hiding comments used to
+  // hide the generated text under each tool too, so start with summaries
+  // off for anyone who had comments hidden.
+  const storedUi = stored.ui;
+  const storedComments = stored.comments;
+  const hadSummarySetting =
+    storedUi !== null && typeof storedUi === 'object' && 'showToolSummaries' in storedUi;
+  if (
+    !hadSummarySetting &&
+    storedComments !== null &&
+    typeof storedComments === 'object' &&
+    (storedComments as Record<string, unknown>).visible === false
+  ) {
+    merged.ui = { ...(merged.ui as AppSettings['ui']), showToolSummaries: false };
   }
   return merged as unknown as AppSettings;
 }

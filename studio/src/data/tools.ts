@@ -26,10 +26,12 @@ import {
 import { SigilweaverIcon } from '../components/icons/SigilweaverIcon';
 import { CommonSockets, FilterSockets, FindReplaceSockets, JoinSockets, UnionSockets, UniqueSockets } from '../domain/workflow/constants/socketIds';
 import { TOOL_DEFAULT_CONFIGS } from '../domain/workflow/constants/toolDefaults';
+import type { ToolType } from '../domain/workflow/constants/toolTypes';
 
 const DOCS_BASE_URL = 'https://sigilweaver.app/loom/docs/user';
 
-export const TOOL_DEFINITIONS: ToolDefinition[] = [
+/** Each tool's type must be one of TOOL_TYPES. */
+export const TOOL_DEFINITIONS: Array<ToolDefinition & { type: ToolType }> = [
   // Connect Tools
   {
     type: 'Input',

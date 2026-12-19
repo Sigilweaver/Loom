@@ -255,7 +255,7 @@ describe("compileSpec", () => {
     expect(result.tools![1]!.comment).toBe("Keep adult customers");
   });
 
-  it("should auto-generate comments when agent does not provide them", () => {
+  it("leaves the comment unset when the agent does not provide one", () => {
     const spec: SimplifiedSpec = {
       steps: [
         { id: "load", type: "Input", config: { category: "file", type: "csv", source: "/data/test.csv" } },
@@ -265,7 +265,8 @@ describe("compileSpec", () => {
 
     const result = compileSpec(spec);
     expect(result.success).toBe(true);
-    // Should have an auto-generated comment from the comment generator
-    expect(result.tools![0]!.comment).toBeTruthy();
+    // The canvas shows a live settings summary instead of a saved copy of it.
+    expect(result.tools![0]!.comment).toBeUndefined();
+    expect("comment" in result.tools![0]!).toBe(false);
   });
 });

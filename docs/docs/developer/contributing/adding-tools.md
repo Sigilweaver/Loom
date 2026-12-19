@@ -240,7 +240,8 @@ Build the panel from the primitives in `studio/src/components/primitives` (`Conf
 | `studio/src/data/toolConfigSchemas.ts` | A `ToolConfigSchema` for the AI assistant and add it to `SCHEMAS`. Keys and enum values must exist in the Server config model. |
 | `studio/src/ai/prompts/toolReference.ts` | An entry in `TOOL_CONFIG_EXAMPLES` so the assistant's system prompt shows an example config |
 | `studio/src/domain/workflow/services/workflowValidation.ts` | A `CONFIG_RULES` entry for required settings (shown by Validate) |
-| `studio/src/domain/workflow/services/commentGenerator.ts` | A case that generates the tool's canvas comment from its config |
+| `studio/src/domain/workflow/constants/toolTypes.ts` | The tool's type in `TOOL_TYPES`; `tools.ts` only accepts types listed there |
+| `studio/src/domain/workflow/services/toolSummary.ts` | A summariser in `TOOL_SUMMARIZERS` for the one-line settings summary shown under the tool on the canvas. A type without one does not compile. |
 
 ### Simple Tools
 
@@ -433,9 +434,9 @@ Before submitting a PR for a new tool:
 - [ ] `to_python_code()`, and a safety check if the tool can multiply rows or columns
 - [ ] Frontend definition in `tools.ts`, icon in the `test-setup.ts` mock
 - [ ] Config panel and its `toolConfigComponents.tsx` entry
-- [ ] `toolConfigSchemas.ts`, `toolReference.ts`, `workflowValidation.ts`, `commentGenerator.ts`
+- [ ] `toolConfigSchemas.ts`, `toolReference.ts`, `workflowValidation.ts`, `toolTypes.ts`, `toolSummary.ts`
 - [ ] Server tests, cross-tool test entries and the regenerated contract snapshot
-- [ ] Studio tests for the panel, validation and comment
+- [ ] Studio tests for the panel, validation and settings summary
 - [ ] User docs page, sidebar and tool lists
 - [ ] `CHANGELOG.md` entry
 - [ ] Manual testing via UI
@@ -460,9 +461,10 @@ The files a typical one-in, one-out tool touches, as for Split Text (`SplitText`
 | Studio | `studio/src/data/toolConfigComponents.tsx` |
 | Studio | `studio/src/components/config/<folder>/<Tool>Configuration.tsx` (new) |
 | Studio | `studio/src/domain/workflow/services/workflowValidation.ts` |
-| Studio | `studio/src/domain/workflow/services/commentGenerator.ts` |
+| Studio | `studio/src/domain/workflow/constants/toolTypes.ts` |
+| Studio | `studio/src/domain/workflow/services/toolSummary.ts` |
 | Studio | `studio/src/ai/prompts/toolReference.ts` |
-| Studio tests | `studio/src/components/config/<folder>/__tests__/<Tool>Configuration.test.tsx` (new), `workflowValidation.test.ts`, `commentGenerator.test.ts` |
+| Studio tests | `studio/src/components/config/<folder>/__tests__/<Tool>Configuration.test.tsx` (new), `workflowValidation.test.ts`, `toolSummary.test.ts` |
 | Docs | `docs/docs/user/tools/<folder>/<tool>.md` (new) and `docs/sidebars.ts` |
 | Docs | Tool lists in `docs/docs/user/tools/index.md`, `user/concepts.md`, `user/interface/tool-palette.md`, `user/interface/wiring.md`, `user/interface/configuration-panel.md`, `user/interface/caching.md`, `developer/architecture/caching.md`, `developer/architecture/frontend.md`, `developer/reference/tool-registry.md` |
 | Docs | `docs/docs/admin/server-configuration.md` and `server/README.md` (only for a new size limit) |

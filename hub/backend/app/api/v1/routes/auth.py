@@ -189,9 +189,9 @@ async def _start_session(
 @router.post("/register", response_model=LoginResponse, status_code=status.HTTP_201_CREATED)
 @_rl.limit(_rl_settings.rate_limit_register)
 async def register(
-    request: RegisterRequest,
-    http_request: Request,
-    http_response: Response,
+    body: RegisterRequest,
+    request: Request,
+    response: Response,
     db: AsyncSession = Depends(get_db),
     current_user: SessionInfo | None = Depends(get_optional_user),
 ) -> LoginResponse:
@@ -221,7 +221,7 @@ async def register(
             )
 
     # Check if username already exists
-    existing_user = await _get_user_by_username(db, request.username)
+    existing_user = await _get_user_by_username(db, body.username)
     if existing_user:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -233,8 +233,8 @@ async def register(
 
     # Create user
     user = User(
-        username=request.username,
-        password_hash=hash_password(request.password),
+        username=body.username,
+        password_hash=hash_password(body.password),
         role=role,
     )
     db.add(user)
@@ -267,10 +267,10 @@ async def register(
     if current_user is None:
         # First run: the new owner registers themselves.
         await _log_user_event(
-            db, http_request, user, "auth.registered", auth_method="password", details=details
+            db, request, user, "auth.registered", auth_method="password", details=details
         )
     else:
-        await log_request_event(db, http_request, current_user, "auth.registered", details=details)
+        await log_request_event(db, request, current_user, "auth.registered", details=details)
 
     await db.commit()
     await db.refresh(user)
@@ -281,50 +281,50 @@ async def register(
         return LoginResponse(access_token=None, token_type="none", user=_user_to_response(user))
 
     # First run: sign the new owner in.
-    return await _start_session(db, user, request.session_mode, http_request, http_response)
+    return await _start_session(db, user, body.session_mode, request, response)
 
 
 @router.post("/login", response_model=LoginResponse)
 @_rl.limit(_rl_settings.rate_limit_login)
 async def login(
-    request: LoginRequest,
-    http_request: Request,
-    http_response: Response,
+    body: LoginRequest,
+    request: Request,
+    response: Response,
     db: AsyncSession = Depends(get_db),
 ) -> LoginResponse:
     """Authenticate user and return access token"""
     # Find user
-    user = await _get_user_by_username(db, request.username)
+    user = await _get_user_by_username(db, body.username)
     if user is None:
         # Take as long as a wrong password so timing does not reveal which
         # usernames exist.
-        burn_password_check(request.password)
-        await _reject_login(db, http_request, request.username)
+        burn_password_check(body.password)
+        await _reject_login(db, request, body.username)
 
     if not has_usable_password(user.password_hash):
         # An account made by single sign-on has no password until an admin
         # sets one. Answer as for an unknown user: same time, same reply, and
         # no wrong-password count, which would only lock out the SSO user.
-        burn_password_check(request.password)
-        await _reject_login(db, http_request, request.username)
+        burn_password_check(body.password)
+        await _reject_login(db, request, body.username)
 
     now = datetime.now(UTC)
-    password_ok = verify_password(request.password, user.password_hash)
+    password_ok = verify_password(body.password, user.password_hash)
 
     # A locked account is refused even with the right password, with the same
     # answer as a wrong one. Wrong passwords during a lock are not counted,
     # so a guesser cannot keep the account locked for longer than one lock.
     if user.locked_until is not None and user.locked_until > now:
-        await _reject_login(db, http_request, request.username, reason="account_locked")
+        await _reject_login(db, request, body.username, reason="account_locked")
 
     if not password_ok:
-        await _count_failed_password(db, http_request, user, now)
-        await _reject_login(db, http_request, request.username)
+        await _count_failed_password(db, request, user, now)
+        await _reject_login(db, request, body.username)
 
     # A disabled account gets the same answer as a wrong password, checked
     # only after the password so the answer reveals nothing to a guesser.
     if user.disabled_at is not None:
-        await _reject_login(db, http_request, request.username, reason="account_disabled")
+        await _reject_login(db, request, body.username, reason="account_disabled")
 
     # A good sign-in starts the count of wrong passwords again.
     user.failed_login_count = 0
@@ -332,9 +332,9 @@ async def login(
 
     # Update last login. The audit row commits with the new session below.
     user.last_login = now
-    await _log_user_event(db, http_request, user, "auth.login_succeeded", auth_method="password")
+    await _log_user_event(db, request, user, "auth.login_succeeded", auth_method="password")
 
-    return await _start_session(db, user, request.session_mode, http_request, http_response)
+    return await _start_session(db, user, body.session_mode, request, response)
 
 
 async def _count_failed_password(
