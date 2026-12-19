@@ -4,6 +4,7 @@ from typing import Any
 
 import polars as pl
 
+from app.domain.execution.cancellation import run_blocking
 from app.domain.tools.loaders.base import FileLoader
 from app.domain.tools.loaders.specs import LoaderSpec
 from app.utils.errors import ToolError
@@ -50,8 +51,10 @@ class GenericLoader(FileLoader):
             func = getattr(pl, self.spec.scan_func)
             lf: pl.LazyFrame = func(source, **kwargs)
         else:
+            # Eager reads (Excel, ODS, JSON, ...) load the whole file: keep
+            # them off the event loop so a stop or the time limit can act.
             func = getattr(pl, self.spec.read_func)
-            df: pl.DataFrame = func(source, **kwargs)
+            df: pl.DataFrame = await run_blocking(func, source, **kwargs)
             lf = df.lazy()
 
         # Apply post-load column selection if needed

@@ -1,5 +1,6 @@
 """Tests for cache API routes."""
 
+import asyncio
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
@@ -68,7 +69,7 @@ class TestCacheAPIRoutes:
             # Create some cache data
             cache = BlockingToolCache(temp_cache_dir, "test-workflow-123")
             lf = pl.LazyFrame({"a": [1, 2, 3]})
-            cache.put("tool-1", "output", "key123", lf)
+            asyncio.run(cache.put("tool-1", "output", "key123", lf))
             assert cache.exists("tool-1", "output", "key123")
 
             # Clear via API
@@ -101,7 +102,7 @@ class TestCacheAPIRoutes:
             mock_settings.cache_enabled = True
             mock_settings.cache_path = str(temp_cache_dir)
             cache = BlockingToolCache(temp_cache_dir, "legacy-path")
-            cache.put("tool-1", "output", "key", pl.LazyFrame({"a": [1]}))
+            asyncio.run(cache.put("tool-1", "output", "key", pl.LazyFrame({"a": [1]})))
 
             response = client.post("/api/workflow/cache/clear", json={"workflow_id": "legacy-path"})
 
@@ -129,7 +130,7 @@ class TestCacheAPIRoutes:
             # Create some cache data
             cache = BlockingToolCache(temp_cache_dir, "close-test-workflow")
             lf = pl.LazyFrame({"a": [1, 2, 3]})
-            cache.put("tool-1", "output", "key123", lf)
+            asyncio.run(cache.put("tool-1", "output", "key123", lf))
 
             # Close via API
             response = client.post("/api/cache/close", json={"workflow_id": "close-test-workflow"})
@@ -154,7 +155,7 @@ class TestCacheAPIRoutes:
             # Create some cache data
             cache = BlockingToolCache(temp_cache_dir, "keep-test-workflow")
             lf = pl.LazyFrame({"a": [1, 2, 3]})
-            cache.put("tool-1", "output", "key123", lf)
+            asyncio.run(cache.put("tool-1", "output", "key123", lf))
 
             # Close via API
             response = client.post("/api/cache/close", json={"workflow_id": "keep-test-workflow"})
@@ -182,7 +183,7 @@ class TestCacheAPIRoutes:
             for wf_id in workflows:
                 cache = BlockingToolCache(temp_cache_dir, wf_id)
                 lf = pl.LazyFrame({"a": [1, 2, 3]})
-                cache.put("tool-1", "output", "key123", lf)
+                asyncio.run(cache.put("tool-1", "output", "key123", lf))
                 caches.append(cache)
                 assert cache.cache_dir.exists()
 

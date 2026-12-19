@@ -31,6 +31,14 @@ export default function SessionRecovery() {
   const [snapshot, setSnapshot] = useState<RecoverySnapshot | null>(() => readRecovery());
   const [decided, setDecided] = useState(snapshot === null);
   const showNotification = useUIStore((s) => s.showNotification);
+  const setSessionRecoveryOpen = useUIStore((s) => s.setSessionRecoveryOpen);
+  const asking = snapshot !== null && !decided;
+
+  // Other start-up questions (the Connect to a Server prompt) wait for this one.
+  useEffect(() => {
+    setSessionRecoveryOpen(asking);
+    return () => setSessionRecoveryOpen(false);
+  }, [asking, setSessionRecoveryOpen]);
 
   // Copying only starts once the user has chosen, so the copy from the last
   // session is not overwritten while the question is open.

@@ -167,7 +167,7 @@ class SplitTextTool(BaseTool):
         self._check_name_clash(op, available)
 
         if op.mode == "rows":
-            raise_if_unsafe(check_split_rows_safety(lf, column, op.pieces_expr()))
+            raise_if_unsafe(await check_split_rows_safety(lf, column, op.pieces_expr()))
 
         return {CommonSockets.OUTPUT: op.execute(lf)}
 

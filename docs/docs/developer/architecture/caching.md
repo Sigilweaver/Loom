@@ -170,16 +170,16 @@ if cached_lf is not None:
     # Use cached LazyFrame (backed by Parquet on disk)
 ```
 
-#### `put(tool_id, socket_id, cache_key, lf: pl.LazyFrame) -> None`
+#### `async put(tool_id, socket_id, cache_key, lf: pl.LazyFrame) -> None`
 
-Write result to cache. **This collects the LazyFrame** and writes it to disk.
+Write result to cache. **This runs the LazyFrame** and streams it to disk with `sink_parquet`, off the event loop. Parts of the plan that cannot stream run in memory inside the sink. Only if Polars refuses to build the sink is the plan collected and written instead. An error raised while the plan runs is raised as is, without running the plan again.
 
 ```python
-cache.put("sort-1", "output", lineage_hash, result_lf)
+await cache.put("sort-1", "output", lineage_hash, result_lf)
 # Creates: ./cache/workflow-id/sort-1_output_7f8a9b3c2d1e4f5a.parquet
 ```
 
-Uses atomic writes (temp file + rename) to prevent corruption from concurrent processes.
+Uses atomic writes (temp file + rename) to prevent corruption from concurrent processes. A stop or the run's time limit ends the wait at once; the temp file is removed when the write ends.
 
 #### `invalidate_tool(tool_id) -> None`
 
@@ -393,19 +393,24 @@ def get(self, tool_id, socket_id, cache_key):
 Uses atomic write pattern to prevent corruption:
 
 ```python
-temp_path = final_path.with_suffix(".tmp")
-df.write_parquet(temp_path)
+# A unique temp name per write: two requests may cache the same output.
+temp_path = final_path.with_name(f"{final_path.stem}.{uuid.uuid4().hex[:12]}.tmp")
+await collect_cancellable(lf.sink_parquet(temp_path, lazy=True), on_abandon=discard)
 os.replace(temp_path, final_path)  # Atomic on POSIX and Windows
 ```
 
 ### 4. Orphaned Temp Files
 
-On initialization, the cache cleans up any `.tmp` files from interrupted writes:
+On initialization, the cache cleans up `.tmp` files from interrupted writes. Writes run in the background, so only files not written to for an hour (by mtime) are removed:
 
 ```python
+cutoff = time.time() - ORPHAN_TEMP_AGE_SECONDS
 for orphan in self.cache_dir.glob("*.tmp"):
-    orphan.unlink(missing_ok=True)
+    if orphan.stat().st_mtime < cutoff:
+        orphan.unlink(missing_ok=True)
 ```
+
+A write that goes an hour without writing anything can be swept. Its rename then fails, and the run continues without caching that output.
 
 ### 5. Hash Chain Dependency
 

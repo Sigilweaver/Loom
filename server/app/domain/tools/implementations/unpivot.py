@@ -128,7 +128,7 @@ class UnpivotTool(BaseTool):
         config = resolved_config
 
         # Safety check: prevent row explosion
-        raise_if_unsafe(check_unpivot_safety(lf, on))
+        raise_if_unsafe(await check_unpivot_safety(lf, on))
 
         op = self._build_operation(config)
         result = op.execute(lf)
