@@ -21,6 +21,8 @@ const sort: Tool = {
 const definition: ToolDefinition = {
   type: "Sort",
   name: "Sort",
+  description: "Order rows.",
+  keywords: [],
   icon: ArrowUpDown,
   category: "reshape",
   defaultConfig: {},

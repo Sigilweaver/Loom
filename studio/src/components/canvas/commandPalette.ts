@@ -4,12 +4,21 @@
  */
 import type { Tool, ToolContainer, ToolDefinition } from '@domain/workflow/entities/workflow';
 import { generateComment } from '@domain/workflow/services/commentGenerator';
+import { scoreToolWord, toolPhraseBonus, type SearchableTool } from '@data/toolSearch';
 
 export type PaletteItem =
   | { kind: 'tool'; key: string; id: string; label: string; detail: string; search: string }
   | { kind: 'container'; key: string; id: string; label: string; detail: string; search: string }
   | { kind: 'comment'; key: string; id: string; label: string; detail: string; search: string }
-  | { kind: 'insert'; key: string; toolType: string; label: string; detail: string; search: string };
+  | {
+      kind: 'insert';
+      key: string;
+      toolType: string;
+      label: string;
+      detail: string;
+      /** The tool's name, keywords and description, for ranking. */
+      tool: SearchableTool;
+    };
 
 export const PALETTE_GROUP_LABELS: Record<PaletteItem['kind'], string> = {
   tool: 'Tools on canvas',
@@ -86,8 +95,8 @@ export function buildPaletteItems(
       key: `insert:${def.type}`,
       toolType: def.type,
       label: def.name,
-      detail: CATEGORY_LABELS[def.category],
-      search: `${def.name} ${def.type} ${def.category} add insert new`,
+      detail: `${CATEGORY_LABELS[def.category]} · ${def.description}`,
+      tool: def,
     });
   }
   return items;
@@ -113,12 +122,29 @@ export function scoreMatch(text: string, query: string): number {
   return -1;
 }
 
+/** Words that ask for an insert ("insert filter") without naming a tool. */
+const INSERT_VERBS = ['add', 'insert', 'new', 'tool'];
+
+function itemWordScore(item: PaletteItem, word: string): number {
+  if (item.kind === 'insert') {
+    // Tools to insert match on name, type, keywords and description, but not
+    // by letters in order across the long description.
+    const s = scoreToolWord(item.tool, word);
+    if (s >= 0) return s;
+    return INSERT_VERBS.some((v) => v.startsWith(word)) ? 1 : -1;
+  }
+  const label = scoreMatch(item.label, word);
+  const rest = scoreMatch(item.search, word);
+  return Math.max(label >= 0 ? label * 2 : -1, rest);
+}
+
 const KIND_ORDER: Record<PaletteItem['kind'], number> = { tool: 0, container: 1, comment: 2, insert: 3 };
 
 /**
  * Filter and order items for a query. Every word of the query must match.
  * Labels count double, so "join" finds the Join tool before tools whose
- * comment mentions a join.
+ * comment mentions a join. Tools to insert also match their keywords and
+ * description, so "group by" offers Aggregate and "dedupe" offers Unique.
  */
 export function rankPaletteItems(items: readonly PaletteItem[], query: string): PaletteItem[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -131,12 +157,11 @@ export function rankPaletteItems(items: readonly PaletteItem[], query: string): 
   items.forEach((item, index) => {
     let total = 0;
     for (const w of words) {
-      const label = scoreMatch(item.label, w);
-      const rest = scoreMatch(item.search, w);
-      const best = Math.max(label >= 0 ? label * 2 : -1, rest);
+      const best = itemWordScore(item, w);
       if (best < 0) return;
       total += best;
     }
+    if (item.kind === 'insert') total += toolPhraseBonus(item.tool, query);
     scored.push({ item, score: total, index });
   });
   scored.sort((a, b) => b.score - a.score || KIND_ORDER[a.item.kind] - KIND_ORDER[b.item.kind] || a.index - b.index);
