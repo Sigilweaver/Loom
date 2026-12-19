@@ -22,6 +22,7 @@ import {
   type BinMethod,
   type BinOutput,
 } from "@domain/workflow/services/bin";
+import { getUpstreamState, savedSettings, UpstreamStatus } from "../UpstreamStatus";
 
 const METHOD_OPTIONS: { value: BinMethod; label: string; description: string }[] = [
   {
@@ -88,7 +89,7 @@ export function BinConfiguration({
   workflowMeta,
 }: BinConfigurationProps) {
   // Unified configuration hook - handles metadata and connections
-  const { columns, loading, hasInput } = useToolConfiguration({
+  const { columns, loading, hasInput, error, errorToolId, refreshMetadata } = useToolConfiguration({
     toolId,
     socketId: CommonSockets.INPUT,
     tools,
@@ -97,6 +98,17 @@ export function BinConfiguration({
     config,
     onChange,
   });
+
+  const upstream = {
+    toolId,
+    hasInput,
+    loading,
+    error,
+    errorToolId,
+    columnCount: columns.length,
+    onRetry: refreshMetadata,
+  };
+  const upstreamReady = getUpstreamState(upstream) === "ready";
 
   const inputColumns: ColumnSchema[] = columns;
 
@@ -190,19 +202,15 @@ export function BinConfiguration({
           </p>
         </div>
 
-        {!hasInput && (
-          <div className="p-3 text-sm rounded bg-theme-surface-elevated text-theme-text-tertiary">
-            Connect an input to see available columns.
-          </div>
-        )}
+        <UpstreamStatus
+          {...upstream}
+          saved={savedSettings(
+            { label: "Column to bin", values: [column] },
+            usesGroups && { label: "Group by", values: groupBy }
+          )}
+        />
 
-        {hasInput && loading && (
-          <div className="p-3 text-sm rounded bg-theme-surface-elevated text-theme-text-tertiary">
-            Loading columns...
-          </div>
-        )}
-
-        {hasInput && !loading && (
+        {upstreamReady && (
           <label className="block space-y-1 text-sm text-theme-text-primary">
             <span>Column to bin</span>
             <select
@@ -284,7 +292,7 @@ export function BinConfiguration({
         )}
 
         {/* Group by */}
-        {usesGroups && hasInput && !loading && (
+        {usesGroups && upstreamReady && (
           <section className="space-y-2" aria-labelledby={`${toolId}-bin-groups`}>
             <h4
               id={`${toolId}-bin-groups`}

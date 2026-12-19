@@ -28,6 +28,7 @@ function side(columns: ColumnSchema[], hasInput: boolean, loading = false) {
     columns,
     loading,
     error: null,
+    errorToolId: null,
     hasInput,
     connectionKey: hasInput ? 'up-output' : '',
     refreshMetadata: vi.fn(),

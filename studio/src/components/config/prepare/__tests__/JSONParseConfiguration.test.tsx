@@ -22,6 +22,7 @@ function mockInput(columns: ColumnSchema[] = COLUMNS, hasInput = true, loading =
     columns,
     loading,
     error: null,
+    errorToolId: null,
     hasInput,
     connectionKey: hasInput ? 'in-output' : '',
     updateField: vi.fn(),
@@ -85,7 +86,7 @@ describe('JSONParseConfiguration', () => {
   it('asks for an input when nothing is connected, but still shows the fields', () => {
     mockInput([], false);
     renderPanel({ fields: [field('a')] });
-    expect(screen.getByText('Connect an input to see available columns.')).toBeInTheDocument();
+    expect(screen.getByText("Connect a tool to this input.")).toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: /JSON column/ })).not.toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Path for field 1' })).toHaveValue('a');
   });

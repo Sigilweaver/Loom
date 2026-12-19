@@ -10,6 +10,7 @@ import {
 import { useMultiSocketConfiguration } from "@hooks/useToolConfiguration";
 import { ColumnSchema } from "@api/backend";
 import { FindReplaceSockets } from "@domain/workflow/constants/socketIds";
+import { UpstreamErrors } from "../UpstreamStatus";
 
 export type FindReplaceUnmatched = "keep" | "null";
 
@@ -217,6 +218,14 @@ export function FindReplaceConfiguration({
             Loading columns...
           </div>
         )}
+
+        <UpstreamErrors
+          toolId={toolId}
+          inputs={[
+            { name: "data (D) input", meta: sockets.data },
+            { name: "lookup table (L) input", meta: sockets.lookup },
+          ]}
+        />
 
         <ColumnSelect
           label="Column to change"

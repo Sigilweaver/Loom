@@ -26,6 +26,9 @@ import {
   type FilterItem,
   type Combinator,
 } from "./FilterExpressionBuilder";
+import { UpstreamStatus, type UpstreamState } from "../UpstreamStatus";
+
+const BUILDER_EXPLAINS_REST: readonly UpstreamState[] = ["error", "empty"];
 
 // Default values for Filter tool (must match TOOL_DEFINITIONS)
 const FILTER_DEFAULTS = {
@@ -136,7 +139,7 @@ export function FilterConfiguration({
   workflowMeta,
 }: FilterConfigurationProps) {
   // Unified configuration hook - handles metadata, connections, emissions
-  const { columns, hasInput, loading } = useToolConfiguration({
+  const { columns, hasInput, loading, error, errorToolId, refreshMetadata } = useToolConfiguration({
     toolId,
     socketId: CommonSockets.INPUT,
     tools,
@@ -145,6 +148,16 @@ export function FilterConfiguration({
     config,
     onChange,
   });
+
+  const upstream = {
+    toolId,
+    hasInput,
+    loading,
+    error,
+    errorToolId,
+    columnCount: columns.length,
+    onRetry: refreshMetadata,
+  };
 
   // Polars functions for autocomplete
   const { functions, fetchFunctions } = usePolarsFunctions();
@@ -299,6 +312,9 @@ export function FilterConfiguration({
               label="Advanced"
             />
           </div>
+
+          {/* The condition builder explains a missing input or loading itself. */}
+          <UpstreamStatus {...upstream} show={isAdvanced ? undefined : BUILDER_EXPLAINS_REST} />
 
           {/* Basic Mode: Condition Group Builder + Expression Preview */}
           {!isAdvanced && (
