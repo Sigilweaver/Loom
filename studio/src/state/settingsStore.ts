@@ -6,7 +6,8 @@
  */
 
 import { create } from 'zustand';
-import { platform } from '@platform';
+import { platform, capabilitiesReady } from '@platform';
+import { createLogger } from '../utils/logger';
 import type { AppSettings } from '../types/settings';
 import { DEFAULT_SETTINGS, initialExecutionMode } from '../types/settings';
 import type { CustomThemeDefinition } from '../types/theme';
@@ -26,6 +27,12 @@ interface SettingsState extends AppSettings {
    * the default. Not saved.
    */
   executionModeDefaulted: boolean;
+  /**
+   * Whether the Hub token is written to the settings file. Only while
+   * Remember login is on and the OS keychain cannot hold it (browser, or a
+   * desktop without a keychain). Not saved.
+   */
+  hubTokenInSettings: boolean;
   loadSettings: () => Promise<void>;
   /** Record whether the shell has a bundled Server, and pick the mode to start in. */
   setBundledServer: (hasBundledServer: boolean) => void;
@@ -35,7 +42,13 @@ interface SettingsState extends AppSettings {
   updateBackendAutoStart: (autoStart: boolean) => Promise<void>;
   updateBackendPreviewRows: (previewRows: number) => Promise<void>;
   updateHubUrl: (url: string) => Promise<void>;
+  /** Turn Remember login on or off. Off forgets the saved token but keeps this session signed in. */
   updateHubRememberLogin: (rememberLogin: boolean) => Promise<void>;
+  /**
+   * Set the Hub sign-in token for this session. It is kept after a restart
+   * only while Remember login is on: in the OS keychain where there is one,
+   * otherwise in the settings file.
+   */
   updateHubSessionToken: (token: string | null) => Promise<void>;
   updateTheme: (themeId: string) => Promise<void>;
   /** Add a custom theme, or replace the one with the same id */
@@ -84,7 +97,9 @@ function buildSettings(state: SettingsState): AppSettings {
     author: state.author,
     executionMode: state.executionModeDefaulted ? DEFAULT_SETTINGS.executionMode : state.executionMode,
     backend: state.backend,
-    hub: state.hub,
+    // The token goes into the settings file only when it is to be remembered
+    // and no keychain can hold it.
+    hub: { ...state.hub, sessionToken: state.hubTokenInSettings ? state.hub.sessionToken : null },
     theme: state.theme,
     customThemes: state.customThemes,
     ui: state.ui,
@@ -107,20 +122,90 @@ function startingMode(
   return { executionMode, executionModeDefaulted: executionMode !== stored };
 }
 
+const logger = createLogger('Settings');
+
+/** Whether the OS keychain can hold the Hub token (waits for the keychain probe). */
+async function keychainUsable(): Promise<boolean> {
+  try {
+    await capabilitiesReady();
+  } catch {
+    return false;
+  }
+  return platform.capabilities.secureStorage;
+}
+
+/**
+ * Keep the Hub token where it should be for a restart: in the keychain when
+ * remembered and one is usable, else nowhere (forgotten). Returns whether the
+ * settings file has to hold it instead.
+ */
+async function storeHubToken(token: string | null, remember: boolean): Promise<boolean> {
+  if (!(await keychainUsable())) return remember && token !== null;
+  try {
+    await platform.credentials.setHubToken(remember ? token : null);
+    return false;
+  } catch (error) {
+    // A keychain that answered the probe but refuses the write: remember the
+    // token the way Studio did before rather than lose the sign-in.
+    logger.warn('Could not keep the Hub token in the keychain; saving it with the settings', error);
+    return remember && token !== null;
+  }
+}
+
+let hubTokenRestore: Promise<void> = Promise.resolve();
+
+/** Resolves once a remembered Hub token has been read back after loadSettings. */
+export function whenHubTokenRestored(): Promise<void> {
+  return hubTokenRestore;
+}
+
 export const useSettingsStore = create<SettingsState>()((set, get) => ({
   ...DEFAULT_SETTINGS,
   loaded: false,
   bundledServer: null,
   executionModeDefaulted: false,
+  hubTokenInSettings: false,
 
   loadSettings: async () => {
     const settings = await loadFromStorage();
+    const remember = settings.hub.rememberLogin;
+    const savedToken = settings.hub.sessionToken;
     set({
       ...settings,
+      hub: { ...settings.hub, sessionToken: remember ? savedToken : null },
+      hubTokenInSettings: remember && savedToken !== null,
       ...startingMode(settings.executionMode, get().bundledServer),
       customThemes: sanitizeCustomThemeList(settings.customThemes),
       loaded: true,
     });
+
+    if (!remember && savedToken !== null) {
+      // An older Studio saved the token even with Remember login off.
+      await saveToStorage(buildSettings(get()));
+    }
+    if (!remember) return;
+
+    // The keychain probe can be slow, so the remembered token is read back
+    // (and a plaintext one moved into the keychain) without holding up start.
+    hubTokenRestore = (async () => {
+      if (!(await keychainUsable())) return;
+      try {
+        if (savedToken !== null) {
+          await platform.credentials.setHubToken(savedToken);
+          set({ hubTokenInSettings: false });
+          await saveToStorage(buildSettings(get()));
+          return;
+        }
+        const token = await platform.credentials.getHubToken();
+        const hub = get().hub;
+        // Only if nothing changed meanwhile (a sign-in, or Remember login off).
+        if (token && hub.rememberLogin && hub.sessionToken === null) {
+          set({ hub: { ...hub, sessionToken: token } });
+        }
+      } catch (error) {
+        logger.warn('Could not read the remembered Hub token from the keychain', error);
+      }
+    })();
   },
 
   setBundledServer: (bundledServer) => {
@@ -175,14 +260,19 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   updateHubRememberLogin: async (rememberLogin) => {
     const state = get();
     const newHub = { ...state.hub, rememberLogin };
-    set({ hub: newHub });
+    // Turning it off forgets the saved token at once; this session stays signed in.
+    set({ hub: newHub, hubTokenInSettings: rememberLogin && state.hubTokenInSettings });
+    const inSettings = await storeHubToken(get().hub.sessionToken, rememberLogin);
+    set({ hubTokenInSettings: inSettings });
     await saveToStorage(buildSettings(get()));
   },
 
   updateHubSessionToken: async (sessionToken) => {
     const state = get();
     const newHub = { ...state.hub, sessionToken };
-    set({ hub: newHub });
+    set({ hub: newHub, hubTokenInSettings: state.hubTokenInSettings && sessionToken !== null });
+    const inSettings = await storeHubToken(sessionToken, get().hub.rememberLogin);
+    set({ hubTokenInSettings: inSettings });
     await saveToStorage(buildSettings(get()));
   },
 
@@ -345,8 +435,11 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   },
 
   resetToDefaults: async () => {
+    // Defaults do not remember a Hub sign-in.
+    await storeHubToken(null, false);
     set({
       ...DEFAULT_SETTINGS,
+      hubTokenInSettings: false,
       ...startingMode(DEFAULT_SETTINGS.executionMode, get().bundledServer),
       loaded: true,
     });

@@ -21,6 +21,7 @@ import AISettingsPanel from '../ai/AISettingsPanel';
 import { useUIStore } from '@state/uiStore';
 import { confirmAction } from '@state/confirmStore';
 import { getShellServerUrl } from '@api/serverUrl';
+import { hasSecureStorage } from '@platform';
 import { ServerStatusPanel } from './ServerConnection';
 
 interface SectionProps {
@@ -306,7 +307,11 @@ const SettingsPane: React.FC = () => {
                   checked={hub.rememberLogin}
                   onCheckedChange={(checked) => updateHubRememberLogin(checked === true)}
                   label="Remember login"
-                  description="Stay logged in between sessions"
+                  description={
+                    hasSecureStorage()
+                      ? 'Stay signed in after Studio restarts. The sign-in is kept in the system keychain.'
+                      : 'Stay signed in after Studio restarts. The sign-in is saved with Studio\'s settings on this computer.'
+                  }
                 />
                 <div className="p-3 border rounded bg-theme-bg-secondary border-theme-border-primary">
                   <div className="space-y-2 text-xs text-theme-text-primary">

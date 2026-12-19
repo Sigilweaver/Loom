@@ -25,8 +25,8 @@ Choose where workflows run. See [Execution modes](../concepts.md#execution-modes
 | **Preview Rows**              | Bundled, External | Rows shown in data previews. Default 100.                         |
 | **Status**, **Test**          | Bundled, External | Whether the Server answers: **Connected**, **Can't reach** (nothing answered at the address) or **Can't use** (something answered but refused, for example because the Server needs a session token). Studio checks when you open the section and after you change the URL. **Test** checks again. |
 | **Hub URL**                   | Hub               | Your Hub's address, for example `https://hub.example.com`.        |
-| **Remember login**            | Hub               | Keep your Hub session between launches.                           |
-| **Login to Hub** / **Logout** | Hub               | Sign in with your Hub username and password.                      |
+| **Remember login**            | Hub               | Stay signed in after Studio restarts. The desktop app keeps the sign-in in the system keychain; see [Using Hub](./hub.md#remember-login). |
+| **Login to Hub** / **Logout** | Hub               | Sign in with your Hub username and password, or with an API token from the Hub web app. |
 
 ### Connecting to a Server
 
@@ -81,4 +81,4 @@ Version information and links.
 
 ## Where settings are stored
 
-The desktop app keeps settings in its own storage. The web build keeps them in the browser's local storage. Hub session tokens are stored only if you turn on **Remember login**.
+The desktop app keeps settings in its own storage. The web build keeps them in the browser's local storage. Your Hub sign-in is kept after Studio closes only if you turn on **Remember login**: in the system keychain in the desktop app, or with the settings where there is no keychain (the web build, or a Linux desktop without a keyring service).

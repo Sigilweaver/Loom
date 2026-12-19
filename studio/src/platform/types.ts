@@ -212,6 +212,18 @@ export interface CredentialOperations {
    * Test a connection by attempting to connect.
    */
   test(id: string): Promise<ConnectionTestResult>;
+
+  /**
+   * The Hub sign-in token remembered in the OS keychain, or null. Only
+   * meaningful when `capabilities.secureStorage` is true.
+   */
+  getHubToken(): Promise<string | null>;
+
+  /**
+   * Remember the Hub sign-in token in the OS keychain, or forget it (null).
+   * Rejects when the keychain cannot be used.
+   */
+  setHubToken(token: string | null): Promise<void>;
 }
 
 // =============================================================================

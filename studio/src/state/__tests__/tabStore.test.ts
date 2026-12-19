@@ -459,6 +459,58 @@ describe("TabStore", () => {
       });
     });
 
+    describe("setTabHubOrigin", () => {
+      const origin = {
+        workflowId: "w1",
+        hubUrl: "https://hub.example",
+        name: "Sales",
+        owner: "ada",
+        revisionId: "r1",
+        revisionNumber: 1,
+        checksum: "c1",
+      };
+
+      it("makes the tab save to the Hub workflow instead of its file", () => {
+        const tabId = useTabStore.getState().createTab();
+        useTabStore.getState().setTabFilePath(tabId, "/path/to/Sales.swwf");
+
+        useTabStore.getState().setTabHubOrigin(tabId, origin);
+
+        const tab = useTabStore.getState().getTabById(tabId);
+        expect(tab?.hubOrigin).toEqual(origin);
+        expect(tab).not.toHaveProperty("filePath");
+      });
+
+      it("a file Save As makes the tab save to the file instead", () => {
+        const tabId = useTabStore.getState().createTab();
+        useTabStore.getState().setTabHubOrigin(tabId, origin);
+
+        useTabStore.getState().setTabFilePath(tabId, "/path/to/Copy.swwf");
+
+        const tab = useTabStore.getState().getTabById(tabId);
+        expect(tab?.filePath).toBe("/path/to/Copy.swwf");
+        expect(tab).not.toHaveProperty("hubOrigin");
+      });
+    });
+
+    describe("isBlankTab", () => {
+      it("is true only for an empty, unchanged, never-saved tab", () => {
+        const blank = useTabStore.getState().createTab();
+        expect(useTabStore.getState().isBlankTab(blank)).toBe(true);
+
+        useTabStore.getState().markTabDirty(blank);
+        expect(useTabStore.getState().isBlankTab(blank)).toBe(false);
+
+        const saved = useTabStore.getState().createTab();
+        useTabStore.getState().setTabFilePath(saved, "/a.swwf");
+        expect(useTabStore.getState().isBlankTab(saved)).toBe(false);
+
+        const withTools = useTabStore.getState().createTab();
+        useWorkflowStore.getState().addTool(createTestTool("t1"));
+        expect(useTabStore.getState().isBlankTab(withTools)).toBe(false);
+      });
+    });
+
     describe("markTabDirty", () => {
       it("marks tab as dirty", () => {
         const tabId = useTabStore.getState().createTab();

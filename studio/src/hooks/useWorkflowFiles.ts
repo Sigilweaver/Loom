@@ -3,8 +3,12 @@ import { WorkflowSerializer } from "@domain/workflow/services/WorkflowSerializer
 import { useUIStore } from "@state/uiStore";
 import { useWorkflowStore } from "@state/workflowStore";
 import { useTabStore } from "@state/tabStore";
+import { saveActiveTabToHub } from "@state/hubWorkflows";
 import { platform, hasNativeDialogs } from "@platform";
 import { createLogger } from "@utils/logger";
+import { buildSafeFileName } from "@utils/fileNames";
+
+export { buildSafeFileName };
 
 const logger = createLogger("WorkflowFiles");
 
@@ -12,22 +16,6 @@ const WORKFLOW_FILE_FILTERS = [
   { name: "Workflow Files", extensions: ["swwf"] },
   { name: "All Files", extensions: ["*"] },
 ];
-
-/** Turn a workflow name into a filesystem-safe file name (without extension). */
-export function buildSafeFileName(name: string): string {
-  const base = name || "Workflow";
-  const withoutControls = Array.from(base)
-    .map((ch) => ((ch.codePointAt(0) ?? 0) >= 0x20 ? ch : "_"))
-    .join("");
-  let safe = withoutControls.replace(/[<>:"/\\|?*]/g, "_");
-  safe = safe
-    .replace(/\s+/g, " ")
-    .replace(/\s*_\s*/g, "_")
-    .trim();
-  if (!safe || /^\.+$/.test(safe)) safe = "workflow";
-  if (safe.length > 120) safe = safe.slice(0, 120).trim();
-  return safe;
-}
 
 /**
  * Open, import and save workflow files, on desktop (native dialogs and file
@@ -40,17 +28,24 @@ export function useWorkflowFiles() {
   const activeTabId = useTabStore((s) => s.activeTabId);
   const getTabById = useTabStore((s) => s.getTabById);
   const createTab = useTabStore((s) => s.createTab);
+  const closeTab = useTabStore((s) => s.closeTab);
+  const isBlankTab = useTabStore((s) => s.isBlankTab);
   const setTabFilePath = useTabStore((s) => s.setTabFilePath);
   const markTabClean = useTabStore((s) => s.markTabClean);
 
   const showNotification = useUIStore((s) => s.showNotification);
 
-  /** Parse workflow JSON and open it in a new tab. */
+  /**
+   * Parse workflow JSON and open it in a new tab. A blank, unchanged tab
+   * (like the one Studio starts with) is replaced rather than left behind.
+   */
   const openWorkflowContent = useCallback(
     (content: string, verb: "opened" | "imported", filePath?: string) => {
       try {
         const { tools, wires, meta } = WorkflowSerializer.fromJSON(content);
 
+        const currentTabId = useTabStore.getState().activeTabId;
+        const blankTabId = currentTabId && isBlankTab(currentTabId) ? currentTabId : null;
         const newTabId = createTab(meta.name, { tools, wires, workflowMeta: meta });
 
         // Just loaded from disk: remember where, and start clean
@@ -58,6 +53,7 @@ export function useWorkflowFiles() {
           setTabFilePath(newTabId, filePath);
           markTabClean(newTabId);
         }
+        if (blankTabId) closeTab(blankTabId, { force: true });
 
         setSelectedTool(null);
         showNotification(`Workflow "${meta.name}" ${verb} successfully!`, "success");
@@ -69,7 +65,7 @@ export function useWorkflowFiles() {
         );
       }
     },
-    [createTab, setTabFilePath, markTabClean, setSelectedTool, showNotification]
+    [createTab, closeTab, isBlankTab, setTabFilePath, markTabClean, setSelectedTool, showNotification]
   );
 
   const handleNewWorkflow = useCallback(() => {
@@ -155,6 +151,12 @@ export function useWorkflowFiles() {
     if (!activeTabId) return;
 
     const activeTab = getTabById(activeTabId);
+
+    // Opened from or saved to the Hub: save the next revision there
+    if (activeTab?.hubOrigin) {
+      await saveActiveTabToHub();
+      return;
+    }
 
     // Save in place when we know the file and can write to it
     if (activeTab?.filePath && hasNativeDialogs()) {

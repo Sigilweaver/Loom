@@ -168,6 +168,14 @@ const tauriCredentialOps: CredentialOperations = {
   async test(id) {
     return tauriInvoke<ConnectionTestResult>('test_connection', { id });
   },
+
+  async getHubToken() {
+    return tauriInvoke<string | null>('get_hub_token');
+  },
+
+  async setHubToken(token) {
+    await tauriInvoke('set_hub_token', { token });
+  },
 };
 
 // =============================================================================

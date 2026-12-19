@@ -27,6 +27,8 @@ export const mockPlatformCredentials = {
   delete: vi.fn().mockResolvedValue(undefined),
   fetch: vi.fn(),
   test: vi.fn().mockResolvedValue({ success: true, message: 'OK' }),
+  getHubToken: vi.fn().mockResolvedValue(null),
+  setHubToken: vi.fn().mockResolvedValue(undefined),
 };
 
 const SETTINGS_KEY = 'application-settings';
@@ -278,7 +280,8 @@ vi.mock('lucide-react', () => {
     'Trash2', 'Plus', 'Loader2', 'MessageSquare', 'Copy', 'GripVertical',
     'AlertCircle', 'CheckCircle2', 'ShieldCheck', 'Database', 'Pencil', 'Info',
     'Sliders', 'Sparkles', 'Trophy', 'Replace', 'ChartColumn', 'Braces', 'Magnet', 'Search', 'FileText', 'ListOrdered',
-    'Upload', 'Download', 'RotateCcw', 'MoreHorizontal', 'PlugZap', 'XCircle'
+    'Upload', 'Download', 'RotateCcw', 'MoreHorizontal', 'PlugZap', 'XCircle',
+    'Cloud', 'Globe'
   ];
   
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

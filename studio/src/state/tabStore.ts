@@ -13,7 +13,7 @@
  * Key Features:
  * - Create/close/switch tabs
  * - Track dirty state (unsaved changes)
- * - File path association
+ * - File path or Hub workflow association (where Save writes)
  * - Confirmation dialogs for unsaved changes
  */
 
@@ -48,12 +48,35 @@ function unsavedMessage(count: number): string {
 }
 
 /**
+ * The Hub workflow a tab was opened from or last saved to, and the revision
+ * it holds. Save writes the next revision of it.
+ */
+export interface HubOrigin {
+  /** The Hub's id for the workflow */
+  workflowId: string;
+  /** Address of the Hub it lives on */
+  hubUrl: string;
+  /** Name on the Hub when opened or saved */
+  name: string;
+  /** Username of the workflow's owner */
+  owner: string;
+  /** The revision the tab holds, when the Hub keeps revisions for it */
+  revisionId: string | null;
+  revisionNumber: number | null;
+  /** Checksum of that revision's file: a different one on the Hub means a newer save */
+  checksum: string;
+}
+
+/**
  * Tab metadata
  */
 export interface Tab {
   id: string;
   name: string;
-  filePath?: string; // Path to saved .swwf file
+  /** Path to saved .swwf file. A tab saves to a file or to the Hub, not both. */
+  filePath?: string;
+  /** Hub workflow this tab saves to (see HubOrigin) */
+  hubOrigin?: HubOrigin;
   isDirty: boolean; // Has unsaved changes
   createdAt: string;
   lastModified: string;
@@ -117,6 +140,8 @@ interface TabState {
   // Tab metadata operations
   renameTab: (tabId: string, name: string) => void;
   setTabFilePath: (tabId: string, path: string) => void;
+  /** Make the tab save to this Hub workflow (and no longer to a file), or to neither with null. */
+  setTabHubOrigin: (tabId: string, origin: HubOrigin | null) => void;
   markTabDirty: (tabId: string) => void;
   markTabClean: (tabId: string) => void;
   reorderTab: (fromIndex: number, toIndex: number) => void;
@@ -128,6 +153,8 @@ interface TabState {
   // Queries
   getTabById: (tabId: string) => Tab | undefined;
   hasUnsavedChanges: (tabId: string) => boolean;
+  /** An empty, unchanged tab that was never saved (like the one Studio opens at start). */
+  isBlankTab: (tabId: string) => boolean;
   getTabName: (tabId: string) => string;
 }
 
@@ -517,16 +544,28 @@ export const useTabStore = create<TabState>()(
         const fileName = path.split("/").pop()?.replace(".swwf", "") || path;
 
         set((state) => ({
-          tabs: state.tabs.map((t) =>
-            t.id === tabId
-              ? {
-                  ...t,
-                  filePath: path,
-                  name: fileName,
-                  lastModified: new Date().toISOString(),
-                }
-              : t
-          ),
+          tabs: state.tabs.map((t) => {
+            if (t.id !== tabId) return t;
+            // A tab saves to one place: a file now, so no longer the Hub.
+            const { hubOrigin: _hub, ...rest } = t;
+            return {
+              ...rest,
+              filePath: path,
+              name: fileName,
+              lastModified: new Date().toISOString(),
+            };
+          }),
+        }));
+      },
+
+      setTabHubOrigin: (tabId, origin) => {
+        set((state) => ({
+          tabs: state.tabs.map((t) => {
+            if (t.id !== tabId) return t;
+            const { hubOrigin: _hub, filePath, ...rest } = t;
+            if (origin) return { ...rest, hubOrigin: origin };
+            return filePath ? { ...rest, filePath } : rest;
+          }),
         }));
       },
 
@@ -694,6 +733,16 @@ export const useTabStore = create<TabState>()(
       hasUnsavedChanges: (tabId) => {
         const tab = get().getTabById(tabId);
         return tab?.isDirty ?? false;
+      },
+
+      isBlankTab: (tabId) => {
+        const { activeTabId, tabData } = get();
+        const tab = get().getTabById(tabId);
+        if (!tab || tab.isDirty || tab.filePath || tab.hubOrigin) return false;
+        // The active tab's latest state lives in the workflow store.
+        const workflow =
+          tabId === activeTabId ? useWorkflowStore.getState() : tabData[tabId]?.workflow;
+        return !workflow || (workflow.tools.length === 0 && workflow.wires.length === 0);
       },
 
       /**
