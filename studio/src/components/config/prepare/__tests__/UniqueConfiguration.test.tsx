@@ -7,6 +7,8 @@ import { WorkflowSerializer } from "@domain/workflow/services/WorkflowSerializer
 import type { Tool, ToolConfig, Wire, WorkflowMeta } from "@domain/workflow/entities/workflow";
 import { UniqueSockets } from "@domain/workflow/constants/socketIds";
 import * as hooks from "@api/hooks";
+import { useWorkflowStore } from "@state/workflowStore";
+import { useUIStore } from "@state/uiStore";
 
 vi.mock("@api/hooks", () => ({
   useMetadata: vi.fn(),
@@ -100,5 +102,35 @@ describe("UniqueConfiguration", () => {
     await user.click(screen.getByRole("button", { name: "All" }));
     expect(latest.columns).toEqual([]);
     expect(latest._emit).toMatchObject({ columns: true, mode: true });
+  });
+  it("shows the upstream tool's error instead of an empty column list", async () => {
+    const user = userEvent.setup();
+    const fetchMetadata = vi.fn();
+    const input: Tool = { id: "in1", type: "Input", x: 0, y: 0, config: {}, sockets: [] };
+    useWorkflowStore.setState({ tools: [input], wires, selectedTool: null });
+    useUIStore.setState({ revealToolRequest: null });
+    vi.mocked(hooks.useMetadata).mockReturnValue({
+      metadata: null,
+      columns: [],
+      loading: false,
+      error: "File not found: /data/customers.csv",
+      errorToolId: "in1",
+      fetchMetadata,
+    } as unknown as ReturnType<typeof hooks.useMetadata>);
+
+    render(<Harness initial={{ columns: [], mode: "First" }} onConfig={() => {}} />);
+
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("Read has a problem");
+    expect(alert).toHaveTextContent("File not found: /data/customers.csv");
+    expect(screen.queryByText(/No columns available/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Select Read" }));
+    expect(useUIStore.getState().revealToolRequest?.toolId).toBe("in1");
+
+    fetchMetadata.mockClear();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(fetchMetadata).toHaveBeenCalledWith("u1", expect.any(Object), UniqueSockets.INPUT, { force: true });
   });
 });

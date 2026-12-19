@@ -21,6 +21,7 @@ function mockInput(columns: ColumnSchema[] = COLUMNS, hasInput = true, loading =
     columns,
     loading,
     error: null,
+    errorToolId: null,
     hasInput,
     connectionKey: hasInput ? 'in-output' : '',
     updateField: vi.fn(),
@@ -68,10 +69,33 @@ describe('TopNConfiguration', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
+  it('lists the saved order and group columns while the input cannot be read', () => {
+    vi.mocked(useToolConfiguration).mockReturnValue({
+      columns: [],
+      loading: false,
+      error: 'File not found: /data/sales.csv',
+      errorToolId: null,
+      hasInput: true,
+      connectionKey: 'in-output',
+      updateField: vi.fn(),
+      updateFields: vi.fn(),
+      refreshMetadata: vi.fn(),
+    });
+    const { onChange } = renderPanel({
+      order_by: [{ column: 'sales', descending: true }],
+      group_by: ['region'],
+    });
+    const saved = screen.getByText('Saved settings').parentElement!;
+    expect(saved).toHaveTextContent('Top by:sales (descending)');
+    expect(saved).toHaveTextContent('Group by:region');
+    expect(screen.queryByRole('combobox', { name: 'Add order column' })).not.toBeInTheDocument();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('asks for an input when nothing is connected, but still shows N and ties', () => {
     mockInput([], false);
     renderPanel();
-    expect(screen.getByText('Connect an input to see available columns.')).toBeInTheDocument();
+    expect(screen.getByText("Connect a tool to this input.")).toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Add order column' })).not.toBeInTheDocument();
     expect(screen.getByRole('spinbutton', { name: 'Rows to keep' })).toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'Ties at the last place' })).toBeInTheDocument();
