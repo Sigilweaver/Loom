@@ -173,6 +173,9 @@ test_compose_syntax() {
     
     cd "$DOCKER_DIR"
     
+    # The compose file requires VERSION (normally set in .env)
+    export VERSION="${VERSION:-test}"
+
     # Validate main compose file
     if docker compose -f docker-compose.yml config --quiet 2>/dev/null; then
         log_success "docker-compose.yml: syntax valid"
@@ -567,18 +570,26 @@ test_env_files() {
     if [ -f "$env_example" ]; then
         log_success ".env.example exists"
         if grep -q "^VERSION=" "$env_example"; then
-            log_success ".env.example: sets VERSION"
+            log_success ".env.example: has a VERSION line"
         else
-            log_fail ".env.example: does not set VERSION"
+            log_fail ".env.example: has no VERSION line"
         fi
     else
         log_fail ".env.example not found"
     fi
     
-    # Every secret file the compose file mounts is created by init-secrets.sh
-    local secret
-    for secret in $(sed -n 's|^ *file: .*/\([a-z_]*\)$|\1|p' "$DOCKER_DIR/docker-compose.yml"); do
-        if grep -q "^    $secret$" "$DOCKER_DIR/init-secrets.sh"; then
+    # Every secret the compose file mounts is created by init-secrets.sh
+    local secret declared created
+    declared=$(cd "$DOCKER_DIR" && VERSION="${VERSION:-test}" docker compose -f docker-compose.yml \
+        config --format json 2>/dev/null \
+        | python3 -c 'import json, sys; print("\n".join(json.load(sys.stdin).get("secrets", {})))' \
+        2>/dev/null) || declared=""
+    created=$(bash "$DOCKER_DIR/init-secrets.sh" --list)
+    if [ -z "$declared" ]; then
+        log_skip "Secret list (needs docker compose and python3)"
+    fi
+    for secret in $declared; do
+        if grep -qx "$secret" <<<"$created"; then
             log_success "init-secrets.sh: creates $secret"
         else
             log_fail "init-secrets.sh: does not create $secret"

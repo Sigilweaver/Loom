@@ -9,8 +9,8 @@ In short:
 
 ```bash
 cd docker
-./init-secrets.sh          # create any missing secret files in .secrets/
 cp .env.example .env       # set VERSION and PUBLIC_ENDPOINT_URL
+./init-secrets.sh          # create any missing secret files in .secrets/
 docker compose up -d
 ```
 
@@ -25,7 +25,7 @@ troubleshooting. This file describes what is in the directory.
 | `docker-compose.tls.yml`     | Optional overlay: Caddy in front of Hub with automatic HTTPS            |
 | `docker-compose.dev.yml`     | Optional overlay for working on the images locally. Never for a deployment |
 | `Caddyfile`                  | Caddy configuration used by the TLS overlay                             |
-| `init-secrets.sh`            | Creates any missing secret file; never overwrites one                   |
+| `init-secrets.sh`            | Creates any missing secret file (from an older `.env` value if there is one); never overwrites one |
 | `.env.example`               | Compose settings: version, addresses, ports                             |
 | `hub.env.example`            | Optional Hub settings (OIDC, rate limits, `SESSION_COOKIE_SECURE`, ...) |
 | `server.env.example`         | Optional Server settings (execution limits, ...)                        |

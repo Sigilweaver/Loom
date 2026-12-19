@@ -17,7 +17,7 @@ Hub refuses to start if any of these is empty, or if `CONNECTION_ENCRYPTION_KEY`
 | `CONNECTION_ENCRYPTION_KEY`  | Fernet key that encrypts stored connection credentials                      |
 | `SERVER_REGISTRATION_SECRET` | Shared secret that Servers present to register. Must match each Server's `HUB_REGISTRATION_SECRET`. |
 
-With the Docker Compose files, `docker/init-secrets.sh` creates them; see [Deployment](./deployment.md#2-create-the-secrets). Otherwise generate them with OpenSSL:
+With the Docker Compose files, `docker/init-secrets.sh` creates them; see [Deployment](./deployment.md#3-create-the-secrets). Otherwise generate them with OpenSSL:
 
 ```bash
 openssl rand -hex 32                                    # SESSION_SECRET, SERVER_REGISTRATION_SECRET
@@ -113,7 +113,7 @@ On by default. Hub returns `429` with a `Retry-After` header once a limit is exc
 | `RATE_LIMIT_ENABLED`                | `true`           | Master switch                              |
 | `RATE_LIMIT_LOGIN`                  | `10/15 minutes`  | Login attempts                             |
 | `RATE_LIMIT_REGISTER`               | `5/hour`         | Registration                               |
-| `RATE_LIMIT_SERVER_REGISTRATION`    | `20/hour`        | Server registration                        |
+| `RATE_LIMIT_SERVER_REGISTRATION`    | `20/hour`        | Server registration from an admin session or without the right registration secret. A Server's re-registration with the secret is not counted |
 | `RATE_LIMIT_CAPABILITY_TOKEN`       | `60/minute`      | Requests for Server tokens                 |
 | `RATE_LIMIT_INTERNAL_AUTHORIZE`     | `600/minute`     | Servers asking Hub to authorize a request  |
 

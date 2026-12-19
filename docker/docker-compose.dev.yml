@@ -4,7 +4,7 @@
 #
 # Opt-in overrides for working on the images locally. Never use it for a real
 # deployment. It uses the same secret files as production, so create them
-# first:
+# first, with VERSION=local (or any label) in .env:
 #
 #   ./init-secrets.sh
 #   docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build

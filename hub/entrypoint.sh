@@ -45,6 +45,11 @@ load_secret_from_file() {
     
     # If file path is set and file exists, read it
     if [ -n "$file_path" ] && [ -f "$file_path" ]; then
+        if [ ! -r "$file_path" ]; then
+            echo "ERROR: $file_var points to $file_path, which user $(id -u) cannot read." >&2
+            echo "       Make the secret file readable by UID $(id -u) (docker/init-secrets.sh creates readable files)." >&2
+            exit 1
+        fi
         local value
         # Strip trailing newlines to avoid issues with cryptographic keys
         value="$(tr -d '\n' < "$file_path")"
@@ -68,6 +73,11 @@ load_secret_from_file "POSTGRES_PASSWORD"
 construct_database_url() {
     # Preferred: Build DATABASE_URL from template + secret file
     if [ -n "$DATABASE_URL_TEMPLATE" ] && [ -n "$DATABASE_PASSWORD_FILE" ] && [ -f "$DATABASE_PASSWORD_FILE" ]; then
+        if [ ! -r "$DATABASE_PASSWORD_FILE" ]; then
+            echo "ERROR: DATABASE_PASSWORD_FILE points to $DATABASE_PASSWORD_FILE, which user $(id -u) cannot read." >&2
+            echo "       Make the secret file readable by UID $(id -u) (docker/init-secrets.sh creates readable files)." >&2
+            exit 1
+        fi
         local password
         password="$(tr -d '\n' < "$DATABASE_PASSWORD_FILE")"
         local encoded_password

@@ -3,8 +3,8 @@
 # =============================================================================
 #
 # Usage (full walkthrough: docs/docs/admin/deployment.md):
-#   1. ./init-secrets.sh                 # create missing secret files
-#   2. cp .env.example .env              # set VERSION, PUBLIC_ENDPOINT_URL
+#   1. cp .env.example .env              # set VERSION, PUBLIC_ENDPOINT_URL
+#   2. ./init-secrets.sh                 # create missing secret files
 #   3. docker compose up -d
 #
 # Optional files:
@@ -76,7 +76,7 @@ services:
     # Hub - Orchestration, user management, and frontend
     # ===========================================================================
   hub:
-    image: ghcr.io/sigilweaver/sigilweaver-loom-hub:${VERSION:-latest}
+    image: ghcr.io/sigilweaver/sigilweaver-loom-hub:${VERSION:?Set VERSION in docker/.env to a release such as 1.4.2, or to local when you build the images}
     build:
       context: ..
       dockerfile: hub/Dockerfile
@@ -98,8 +98,9 @@ services:
       - server_registration_secret
       - postgres_password
     # Optional: any other Hub setting (OIDC_*, RATE_LIMIT_*,
-    # SESSION_COOKIE_SECURE, ...). See hub.env.example. Values under
-    # `environment:` below take precedence over this file.
+    # SESSION_COOKIE_SECURE, ...). See hub.env.example. The variables set
+    # under `environment:` below take precedence over this file; change
+    # CORS_ORIGINS and LOG_LEVEL in .env, and leave the rest as they are.
     env_file:
       - path: ./hub.env
         required: false
@@ -111,15 +112,11 @@ services:
       DATABASE_URL_TEMPLATE: postgresql+asyncpg://${POSTGRES_USER:-sigilweaver_loom}:__PASSWORD__@postgres:5432/${POSTGRES_DB:-sigilweaver_loom_hub}
       DATABASE_PASSWORD_FILE: /run/secrets/postgres_password
 
-      # Security secrets (read from Docker secrets)
+      # Security secrets (read from Docker secrets). An older .env that held
+      # these values is carried into the files by ./init-secrets.sh.
       SESSION_SECRET_FILE: /run/secrets/session_secret
       CONNECTION_ENCRYPTION_KEY_FILE: /run/secrets/connection_encryption_key
       SERVER_REGISTRATION_SECRET_FILE: /run/secrets/server_registration_secret
-
-      # Fallback to env vars if secrets not mounted (for backwards compatibility)
-      SESSION_SECRET: ${SESSION_SECRET:-}
-      CONNECTION_ENCRYPTION_KEY: ${CONNECTION_ENCRYPTION_KEY:-}
-      SERVER_REGISTRATION_SECRET: ${SERVER_REGISTRATION_SECRET:-}
 
       # CORS - defaults to allowing the local Studio/Hub frontend.
       # Set CORS_ORIGINS='["https://app.example.com"]' for production.
@@ -131,11 +128,6 @@ services:
       # read-only, so both must point at the mounted volumes below.
       WORKFLOW_STORAGE_PATH: /app/data/workflows
       ARTIFACT_STORAGE_PATH: /app/data/artifacts
-
-      # Each Server re-registers every 30 seconds (120 times an hour, counted
-      # per Server address). Hub's default of 20/hour would refuse most of
-      # them, so allow the heartbeat plus restarts.
-      RATE_LIMIT_SERVER_REGISTRATION: ${RATE_LIMIT_SERVER_REGISTRATION:-300/hour}
 
       # Logging
       LOG_LEVEL: ${LOG_LEVEL:-info}
@@ -164,7 +156,7 @@ services:
   # Server - Workflow execution (stateless, horizontally scalable)
   # ===========================================================================
   server:
-    image: ghcr.io/sigilweaver/sigilweaver-loom-server:${VERSION:-latest}
+    image: ghcr.io/sigilweaver/sigilweaver-loom-server:${VERSION:?Set VERSION in docker/.env to a release such as 1.4.2, or to local when you build the images}
     build:
       context: ..
       dockerfile: server/Dockerfile
@@ -184,7 +176,9 @@ services:
       - server_registration_secret
       - server_token
     # Optional: any other Server setting (execution limits, ...). See
-    # server.env.example. Values under `environment:` below take precedence.
+    # server.env.example. The variables set under `environment:` below take
+    # precedence over this file; change SERVER_NAME, PUBLIC_ENDPOINT_URL and
+    # LOG_LEVEL in .env.
     env_file:
       - path: ./server.env
         required: false
@@ -192,12 +186,10 @@ services:
       # Hub connection
       HUB_URL: http://hub:25802
       HUB_REGISTRATION_SECRET_FILE: /run/secrets/server_registration_secret
-      # This Server's identity in Hub; the Server registers itself with it
+      # This Server's identity in Hub; the Server registers itself with it.
+      # ./init-secrets.sh carries an older HUB_SERVER_TOKEN into the file.
       HUB_SERVER_TOKEN_FILE: /run/secrets/server_token
-      # Fallback to env vars for backwards compatibility
-      HUB_REGISTRATION_SECRET: ${SERVER_REGISTRATION_SECRET:-}
-      HUB_SERVER_TOKEN: ${HUB_SERVER_TOKEN:-}
-      SERVER_NAME: ${SERVER_NAME:-server-${HOSTNAME:-1}}
+      SERVER_NAME: ${SERVER_NAME:-server-1}
       # Address Hub and Studio use to reach this Server. The default works
       # for Hub inside the Docker network; set it in .env to an address your
       # Studio users can reach too, e.g. http://loom.example.lan:25811
