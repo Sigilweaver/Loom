@@ -49,7 +49,7 @@ CORS_ORIGINS=["https://studio.example.com"]
 | `MAX_PROFILE_ROWS`           | `100000` | Positive cap on rows collected for column statistics; cannot be disabled. |
 | `MAX_MEMORY_MB`              | `4096`  | Defined but not enforced by the current code                         |
 
-The time limit is checked between steps. A single long Polars operation cannot be interrupted, so a run can overshoot the budget by the length of that operation.
+Heavy Polars work runs off the Server's event loop, so the time limit ends a run while that work is going on, and health checks and other requests keep answering during long runs. Queries are interrupted. Work that Polars cannot interrupt (an eager read such as Excel or a database query, a cache file or Write tool file being streamed out) keeps using CPU and memory in the background until it finishes, and its result is discarded.
 
 Column profiling applies the same request budget to upstream execution, collection and statistics. It collects at most `MAX_PROFILE_ROWS` plus one row to detect truncation. `row_count` reports the rows profiled; `sampled` identifies truncated data. Studio labels sampled profiles, and pivot cardinality remains a lower bound rather than a guarantee of safety. A timed-out profiling request returns without waiting for the worker, but an already running Polars operation may finish in the background. The row cap bounds the collected profile, not every intermediate operation in a workflow or total process memory.
 

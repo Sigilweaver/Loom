@@ -4,6 +4,7 @@ Provides CRUD operations for server-managed database connections.
 Credentials are encrypted at rest and never exposed in API responses.
 """
 
+import asyncio
 import time
 
 from fastapi import APIRouter, HTTPException
@@ -270,8 +271,10 @@ async def test_connection(connection_id: str) -> ConnectionTestResult:
         else:
             test_query = "SELECT 1"
 
-        # Attempt the query
-        pl.read_database_uri(
+        # Attempt the query on a worker thread: an unreachable host can take
+        # a while to time out, and the event loop must keep answering.
+        await asyncio.to_thread(
+            pl.read_database_uri,
             query=test_query,
             uri=uri,
             engine="connectorx",

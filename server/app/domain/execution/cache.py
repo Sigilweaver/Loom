@@ -4,13 +4,25 @@ import hashlib
 import json
 import logging
 import os
+import threading
 import time
+import uuid
 from pathlib import Path
 from typing import Any
 
 import polars as pl
 
+from app.domain.execution.cancellation import (
+    RunCancelledError,
+    collect_cancellable,
+    run_blocking,
+)
+
 logger = logging.getLogger(__name__)
+
+# A temporary cache file is an orphan once it has not been written to for this
+# long. Younger ones may belong to a write another request is still making.
+ORPHAN_TEMP_AGE_SECONDS = 3600
 
 
 def get_file_access_time(path: Path) -> float:
@@ -61,10 +73,15 @@ class BlockingToolCache:
         self.cache_dir = cache_root / workflow_id
         self.cache_dir.mkdir(parents=True, exist_ok=True)
 
-        # Clean up orphaned temp files from interrupted writes
+        # Clean up orphaned temp files from interrupted writes. Writes run in
+        # the background, so a recent temp file may still be in progress.
+        cutoff = time.time() - ORPHAN_TEMP_AGE_SECONDS
         for orphan in self.cache_dir.glob("*.tmp"):
             try:
-                orphan.unlink(missing_ok=True)
+                if orphan.stat().st_mtime < cutoff:
+                    orphan.unlink(missing_ok=True)
+            except FileNotFoundError:
+                pass
             except Exception as e:
                 logger.warning(f"Failed to clean up orphan temp file {orphan}: {e}")
 
@@ -159,13 +176,15 @@ class BlockingToolCache:
                 return None
         return None
 
-    def put(self, tool_id: str, socket_id: str, cache_key: str, lf: pl.LazyFrame) -> None:
+    async def put(self, tool_id: str, socket_id: str, cache_key: str, lf: pl.LazyFrame) -> None:
         """
         Write result to cache for a specific socket.
 
-        This collects the LazyFrame and writes it to disk as Parquet.
-        Uses atomic write (temp file + rename) to prevent corruption
-        if two processes write simultaneously.
+        Streams the LazyFrame to a temporary Parquet file, then renames it
+        into place, so readers never see a half-written file. Plans that
+        cannot be streamed are collected and written instead. Both run off
+        the event loop and stop when the run is stopped or its time limit
+        runs out; the temporary file is then discarded.
 
         Args:
             tool_id: Tool identifier
@@ -174,23 +193,57 @@ class BlockingToolCache:
             lf: LazyFrame to cache
         """
         final_path = self.cache_path(tool_id, socket_id, cache_key)
-        temp_path = final_path.with_suffix(".tmp")
+        # A unique temp name per write: two requests may cache the same
+        # output at the same time.
+        temp_path = final_path.with_name(f"{final_path.stem}.{uuid.uuid4().hex[:12]}.tmp")
+
+        def discard() -> None:
+            temp_path.unlink(missing_ok=True)
 
         try:
-            # Collect and write to temp file first
-            df = lf.collect()
-            df.write_parquet(temp_path)
+            # The directory may have been cleared since this cache was opened
+            # (force_refresh, or a close of the workflow's cache).
+            self.cache_dir.mkdir(parents=True, exist_ok=True)
+            try:
+                await collect_cancellable(
+                    lf.sink_parquet(temp_path, lazy=True), on_abandon=discard
+                )
+            except pl.exceptions.PolarsError as sink_error:
+                # Not every plan can be streamed; collect and write instead.
+                # A genuine error in the plan surfaces again from the collect.
+                logger.debug(f"Streaming cache write failed, collecting instead: {sink_error}")
+                discard()
+                df = await collect_cancellable(lf)
+                await self._write_in_background(df, temp_path)
 
             # Use os.replace() for atomic swap (works on both POSIX and Windows)
             os.replace(temp_path, final_path)
             logger.debug(f"Cached {tool_id}/{socket_id} to {final_path}")
-        except Exception as e:
-            logger.error(f"Failed to write cache file {final_path}: {e}")
+        except BaseException as e:
+            if isinstance(e, Exception) and not isinstance(e, RunCancelledError):
+                logger.error(f"Failed to write cache file {final_path}: {e}")
             # Clean up temp file if it exists
             try:
-                temp_path.unlink(missing_ok=True)
+                discard()
             except Exception as cleanup_err:
                 logger.debug(f"Failed to clean up temp cache file {temp_path}: {cleanup_err}")
+            raise
+
+    @staticmethod
+    async def _write_in_background(df: pl.DataFrame, path: Path) -> None:
+        """Write ``df`` to ``path`` on a worker thread. If the caller stops
+        waiting, the file is removed once the write ends."""
+        abandoned = threading.Event()
+
+        def write() -> None:
+            df.write_parquet(path)
+            if abandoned.is_set():
+                path.unlink(missing_ok=True)
+
+        try:
+            await run_blocking(write)
+        except BaseException:
+            abandoned.set()
             raise
 
     def invalidate_tool(self, tool_id: str) -> None:

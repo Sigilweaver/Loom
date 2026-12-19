@@ -5,28 +5,33 @@ runs, the registry here maps that id to a :class:`CancelToken` and to a digest
 of the credential the run was started with. ``POST /workflow/execute/cancel``
 sets the token when the caller presents the same credential.
 
-The executor checks the token before each tool. The collect of the run's
-result and the Output tools' writes go through :func:`collect_cancellable`,
-which runs the Polars query in the background and keeps the event loop free.
-(Caching, safety checks and loaders still collect synchronously; the check
-before the next tool covers them.) A cancelled token
-interrupts an in-memory query at once. Polars cannot interrupt a streaming
-sink (a file being written), so a write that has started finishes first and
-the run stops right after it.
+The executor checks the token before each tool. Every Polars query a run
+collects (the result, the Output tools' writes, the cache writes of blocking
+tools, safety checks and eager sampling or pivoting) goes through
+:func:`collect_cancellable`, which runs the query in the background and keeps
+the event loop free. Blocking calls Polars has no background mode for (eager
+Excel, ODS, JSON and database reads) go through :func:`run_blocking`, which
+runs them on a worker thread. A cancelled token interrupts an in-memory query
+at once. Polars cannot interrupt a streaming sink (a file being written), so
+an Output write that has started finishes first and the run stops right after
+it. A cache write is only a temporary file, so the run stops at once and the
+file is discarded when Polars finishes it.
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextvars
+import functools
 import hashlib
 import hmac
 import re
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, ParamSpec, TypeVar
 
 import polars as pl
 
@@ -43,6 +48,9 @@ _RUN_ID_PATTERN = re.compile(r"[A-Za-z0-9_-]{8,64}")
 # Polling interval bounds while a background query runs.
 _FIRST_POLL_S = 0.001
 _MAX_POLL_S = 0.05
+
+_P = ParamSpec("_P")
+_T = TypeVar("_T")
 
 
 class RunCancelledError(ExecutionError):
@@ -165,13 +173,14 @@ def run_scope(token: CancelToken) -> Iterator[CancelToken]:
         _current_token.reset(reset)
 
 
-def _drain_in_background(query: Any) -> None:
+def _drain_in_background(query: Any, on_done: Callable[[], None] | None = None) -> None:
     """Keep ``query`` alive until Polars has delivered its outcome.
 
     Polars' worker thread sends the result (or the interruption) to the
     query handle when it ends, and it aborts the whole process if the handle
     has already been dropped. So a query we stop waiting for is handed to a
-    thread that waits for it, then lets it go.
+    thread that waits for it, then lets it go. ``on_done`` runs after that,
+    for clean-up such as removing a file the query was writing.
     """
 
     def drain() -> None:
@@ -179,22 +188,38 @@ def _drain_in_background(query: Any) -> None:
             query.fetch_blocking()
         except Exception:  # the outcome no longer matters
             pass
+        if on_done is not None:
+            try:
+                on_done()
+            except Exception:  # best effort
+                pass
 
     threading.Thread(target=drain, name="loom-query-drain", daemon=True).start()
 
 
-async def collect_cancellable(lf: pl.LazyFrame, *, interruptible: bool = True) -> pl.DataFrame:
+async def collect_cancellable(
+    lf: pl.LazyFrame,
+    *,
+    interruptible: bool = True,
+    on_abandon: Callable[[], None] | None = None,
+) -> pl.DataFrame:
     """Collect ``lf`` without blocking the event loop, honouring a stop.
 
     The query runs on Polars' own thread pool. When the current run's token
     is cancelled, an interruptible query is interrupted and
-    :class:`RunCancelledError` is raised. A query that Polars cannot interrupt
-    (pass ``interruptible=False`` for sinks that write files) is left to
-    finish, then the error is raised, so no file is left half written.
+    :class:`RunCancelledError` is raised at once. A query that Polars cannot
+    interrupt (pass ``interruptible=False`` for sinks that write files the
+    user keeps) is left to finish, then the error is raised, so no file is
+    left half written.
 
     If the awaiting task is itself cancelled (the run's time budget ran out),
     the query is interrupted where Polars allows it and the cancellation
     propagates.
+
+    When the caller stops waiting before the query has ended, ``on_abandon``
+    runs once the query has ended in the background; a sink to a temporary
+    file uses it to remove the file. It does not run when the query's outcome
+    was delivered here.
     """
     token = _current_token.get()
     if token is not None:
@@ -236,4 +261,45 @@ async def collect_cancellable(lf: pl.LazyFrame, *, interruptible: bool = True) -
         raise
     finally:
         if not delivered:
-            _drain_in_background(query)
+            _drain_in_background(query, on_abandon)
+
+
+def _retrieve_outcome(future: asyncio.Future[Any]) -> None:
+    """Mark an abandoned future's outcome as seen, so asyncio does not log it."""
+    if not future.cancelled():
+        future.exception()
+
+
+async def run_blocking(
+    fn: Callable[_P, _T], /, *args: _P.args, **kwargs: _P.kwargs
+) -> _T:
+    """Run the blocking call ``fn(*args, **kwargs)`` on a worker thread.
+
+    For eager reads that Polars cannot run in the background (Excel, ODS,
+    JSON, database queries) and other CPU-heavy work. The event loop stays
+    free while it runs. When the current run's token is cancelled, or the
+    awaiting task is cancelled (the time budget ran out), this returns at once
+    with :class:`RunCancelledError` or the cancellation. Python cannot stop a
+    running thread, so the call finishes in the background and its result is
+    discarded.
+    """
+    token = _current_token.get()
+    if token is not None:
+        token.raise_if_cancelled()
+
+    loop = asyncio.get_running_loop()
+    call = functools.partial(contextvars.copy_context().run, fn, *args, **kwargs)
+    future = loop.run_in_executor(None, call)
+    future.add_done_callback(_retrieve_outcome)
+
+    delay = _FIRST_POLL_S
+    while True:
+        done, _ = await asyncio.wait({future}, timeout=delay)
+        if done:
+            result = future.result()
+            if token is not None and token.cancelled:
+                raise RunCancelledError()
+            return result
+        if token is not None and token.cancelled:
+            raise RunCancelledError()
+        delay = min(delay * 2, _MAX_POLL_S)

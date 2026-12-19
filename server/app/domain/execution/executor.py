@@ -442,11 +442,11 @@ class WorkflowExecutor:
 
         The single entry point for running tools: sequential or parallel mode
         is chosen from settings.execution_mode, and every path shares the same
-        timeout. Timeout is honored at await boundaries. Collects that go
-        through collect_cancellable (Output tools) are interrupted when the
-        budget runs out; a file Polars is already streaming out, and collects
-        that still run synchronously, can overrun the budget by up to their
-        own duration.
+        timeout. Polars work and eager reads run off the event loop
+        (collect_cancellable, run_blocking), so the budget fires while they
+        run: in-memory queries are interrupted, and work Polars or Python
+        cannot interrupt (a streaming sink, an eager read) is abandoned and
+        finishes in the background.
 
         Raises:
             ExecutionTimeoutError: If the budget is exceeded.
@@ -618,7 +618,7 @@ class WorkflowExecutor:
         # failure in the lazy plan above can surface here.
         if cache_mgr.should_cache_tool(tool):
             try:
-                outputs = cache_mgr.store_in_cache(tool, lineage_hash, outputs)
+                outputs = await cache_mgr.store_in_cache(tool, lineage_hash, outputs)
             except pl.exceptions.PolarsError as e:
                 raise self._runtime_failure(e, plan, tool) from e
 

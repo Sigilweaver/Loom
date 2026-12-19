@@ -5,6 +5,7 @@ from typing import Any
 import polars as pl
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.domain.execution.cancellation import collect_cancellable, run_blocking
 from app.domain.models.common import DataSchema
 from app.domain.tools.base import BaseTool
 from app.domain.tools.expr_builder import BLOCKING_SAMPLE_MODES, SampleOperation
@@ -125,7 +126,13 @@ class SampleTool(BaseTool):
         lf: pl.LazyFrame = input_data
 
         op = self._build_operation(config)
-        result = op.execute(lf)
+        if op.collects_input():
+            # Collect and sample off the event loop so a stop or the time
+            # limit can end the run while this reads the whole input.
+            df = await collect_cancellable(lf)
+            result = await run_blocking(op.execute, df.lazy())
+        else:
+            result = op.execute(lf)
 
         return {CommonSockets.OUTPUT: result}
 

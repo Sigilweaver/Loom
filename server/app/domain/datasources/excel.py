@@ -5,10 +5,16 @@ from typing import Any
 import polars as pl
 
 from app.domain.datasources.base import DataSource
+from app.domain.execution.cancellation import run_blocking
 from app.domain.models.common import DataPreview, DataSchema
 from app.utils.errors import DataSourceError
 from app.utils.security import validate_file_path
 from app.utils.type_mapping import dataframe_to_dict_list, schema_from_polars
+
+# Rows read to infer the schema when inspecting a sheet. Bounded so that
+# inspecting a large workbook does not read every row; a larger
+# infer_schema_length in the config raises it.
+INSPECT_SAMPLE_ROWS = 10_000
 
 
 class ExcelDataSource(DataSource):
@@ -22,19 +28,23 @@ class ExcelDataSource(DataSource):
         """
         Inspect Excel file and return schema.
 
-        Reads a small sample to infer schema without loading entire file.
+        Infers the schema from the first rows of the sheet
+        (``INSPECT_SAMPLE_ROWS``, or ``infer_schema_length`` if larger) without
+        reading the rest. The read runs on a worker thread.
         """
         # Validate file path
         file_path = validate_file_path(source)
 
         # Build Polars read configuration
         read_kwargs = self._build_read_kwargs(config)
-        # Default to full file scan for schema inference (eager read anyway)
-        read_kwargs["infer_schema_length"] = config.get("infer_schema_length", None)
+        infer_length = config.get("infer_schema_length")
+        sample_rows = max(INSPECT_SAMPLE_ROWS, infer_length or 0)
+        read_kwargs["infer_schema_length"] = infer_length or sample_rows
+        read_kwargs["read_options"] = {"n_rows": sample_rows}
 
         try:
             # Read Excel (eager - no lazy support for Excel)
-            df = pl.read_excel(str(file_path), **read_kwargs)
+            df = await run_blocking(lambda: pl.read_excel(str(file_path), **read_kwargs))
 
             # Convert to lazy for schema extraction
             lf = df.lazy()
@@ -65,8 +75,8 @@ class ExcelDataSource(DataSource):
         read_kwargs = self._build_read_kwargs(config)
 
         try:
-            # Read the Excel file
-            df = pl.read_excel(str(file_path), **read_kwargs)
+            # Read the Excel file on a worker thread (eager read)
+            df = await run_blocking(lambda: pl.read_excel(str(file_path), **read_kwargs))
 
             # Apply column filter if specified
             if columns:

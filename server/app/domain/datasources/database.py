@@ -19,6 +19,7 @@ from app.domain.connections.query_policy import (
 )
 from app.domain.connections.uri import guard_database_uri
 from app.domain.datasources.base import DataSource
+from app.domain.execution.cancellation import run_blocking
 from app.domain.models.common import (
     ColumnSchema,
     DataPreview,
@@ -174,7 +175,8 @@ class DatabaseDataSource(DataSource):
             # Wrap the query to avoid modifying complex queries
             schema_query = f"SELECT * FROM ({query}) AS _schema_query LIMIT 0"
 
-            df = pl.read_database_uri(
+            df = await run_blocking(
+                pl.read_database_uri,
                 query=schema_query,
                 uri=source,
                 engine="connectorx",
@@ -196,7 +198,8 @@ class DatabaseDataSource(DataSource):
             logger.debug(f"LIMIT 0 schema query failed, falling back to LIMIT 1: {e}")
             try:
                 limited_query = f"SELECT * FROM ({query}) AS _schema_fallback LIMIT 1"
-                df = pl.read_database_uri(
+                df = await run_blocking(
+                    pl.read_database_uri,
                     query=limited_query,
                     uri=source,
                     engine="connectorx",
@@ -262,7 +265,8 @@ class DatabaseDataSource(DataSource):
                 OFFSET {offset}
             """
 
-            df = pl.read_database_uri(
+            df = await run_blocking(
+                pl.read_database_uri,
                 query=limited_query,
                 uri=source,
                 engine="connectorx",
@@ -336,7 +340,8 @@ class DatabaseDataSource(DataSource):
         source = guard_database_uri(source)
 
         try:
-            df = pl.read_database_uri(
+            df = await run_blocking(
+                pl.read_database_uri,
                 query=introspection_query,
                 uri=source,
                 engine="connectorx",
