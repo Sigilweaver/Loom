@@ -113,4 +113,18 @@ describe("useCanvasNodes", () => {
     const secondResult = result.current;
     expect(firstResult).not.toBe(secondResult);
   });
+
+  it("keeps the data of tools that did not change", () => {
+    const { result, rerender } = renderHook(() => useCanvasNodes(params));
+    const [first, second] = result.current;
+
+    // Edit tool2's settings only, the way the store does: a new tool object.
+    params.tools = [mockTools[0]!, { ...mockTools[1]!, config: { columnConfigs: [] } }];
+    rerender();
+
+    expect(result.current[0]?.data).toBe(first?.data);
+    expect(result.current[1]?.data).not.toBe(second?.data);
+    expect((result.current[1]?.data as { tool: Tool }).tool.config).toEqual({ columnConfigs: [] });
+  });
 });
+

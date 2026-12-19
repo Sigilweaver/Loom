@@ -90,6 +90,7 @@ const SettingsPane: React.FC = () => {
     updateSnapToGrid,
     updateMinimapVisible,
     updateShowBlockingIndicators,
+    updateShowToolSummaries,
     updateMinimapPosition,
     updateEdgeStyle,
     updateAutoConnect,
@@ -491,6 +492,13 @@ const SettingsPane: React.FC = () => {
                   onCheckedChange={(checked) => updateShowBlockingIndicators(checked === true)}
                   label="Show blocking indicators"
                 />
+
+                <Checkbox
+                  checked={ui.showToolSummaries}
+                  onCheckedChange={(checked) => updateShowToolSummaries(checked === true)}
+                  label="Show settings summaries"
+                  description="A one-line summary of each tool's settings under it, such as the file it reads or its filter"
+                />
               </div>
             </div>
 
@@ -587,7 +595,7 @@ const SettingsPane: React.FC = () => {
               checked={comments.visible}
               onCheckedChange={(checked) => updateCommentsVisible(checked === true)}
               label="Show comments on canvas"
-              description="Display auto-generated or custom comments below each tool"
+              description="Display your own comments below each tool"
             />
 
             {comments.visible && (
