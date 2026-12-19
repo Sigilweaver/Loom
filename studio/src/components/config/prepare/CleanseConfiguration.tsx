@@ -12,6 +12,7 @@ import { ColumnSchema } from "@api/backend";
 import { ConfigSelect } from "@components/primitives/ConfigSelect";
 import { ConfigBoolean } from "@components/primitives/ConfigBoolean";
 import { CommonSockets } from "@domain/workflow/constants/socketIds";
+import { getUpstreamState, UpstreamStatus } from "../UpstreamStatus";
 
 export type CleanseTrim = "none" | "both" | "start" | "end";
 export type CleanseCase = "none" | "upper" | "lower" | "title";
@@ -82,7 +83,7 @@ export function CleanseConfiguration({
   workflowMeta,
 }: CleanseConfigurationProps) {
   // Unified configuration hook - handles metadata and connections
-  const { columns, loading, hasInput } = useToolConfiguration({
+  const { columns, loading, hasInput, error, errorToolId, refreshMetadata } = useToolConfiguration({
     toolId,
     socketId: CommonSockets.INPUT,
     tools,
@@ -91,6 +92,17 @@ export function CleanseConfiguration({
     config,
     onChange,
   });
+
+  const upstream = {
+    toolId,
+    hasInput,
+    loading,
+    error,
+    errorToolId,
+    columnCount: columns.length,
+    onRetry: refreshMetadata,
+  };
+  const upstreamReady = getUpstreamState(upstream) === "ready";
 
   const inputColumns: ColumnSchema[] = columns;
   const selected = useMemo(() => parseStringList(config.columns), [config.columns]);
@@ -205,25 +217,9 @@ export function CleanseConfiguration({
             defaultValue={false}
           />
 
-          {!hasInput && (
-            <div className="p-3 text-sm rounded bg-theme-surface-elevated text-theme-text-tertiary">
-              Connect an input to see available columns.
-            </div>
-          )}
+          <UpstreamStatus {...upstream} />
 
-          {hasInput && loading && (
-            <div className="p-3 text-sm rounded bg-theme-surface-elevated text-theme-text-tertiary">
-              Loading columns...
-            </div>
-          )}
-
-          {hasInput && !loading && inputColumns.length === 0 && (
-            <div className="p-3 text-sm rounded bg-theme-surface-elevated text-theme-text-tertiary">
-              No columns available from input.
-            </div>
-          )}
-
-          {hasInput && !loading && inputColumns.length > 0 && (
+          {upstreamReady && (
             <fieldset
               disabled={allText}
               aria-label="Columns"

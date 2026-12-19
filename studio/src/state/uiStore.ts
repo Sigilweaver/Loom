@@ -64,6 +64,11 @@ interface UIState {
   viewport: ViewportState | null; // Current canvas viewport state
   // Development/debug mode - bypass backend cache (ephemeral, not persisted)
   bypassCache: boolean;
+  /**
+   * A request, from outside the canvas, to select a tool and bring it into
+   * view. The canvas acts on each new request; ``seq`` tells repeats apart.
+   */
+  revealToolRequest: { toolId: string; seq: number } | null;
   toggleSnapToGrid: () => void;
   toggleMinimap: () => void;
   setMinimapPosition: (pos: UIState["minimapPosition"]) => void;
@@ -90,6 +95,7 @@ interface UIState {
   setProfileError: (error: string | null) => void;
   setViewport: (viewport: ViewportState | null) => void;
   setBypassCache: (bypass: boolean) => void;
+  requestRevealTool: (toolId: string) => void;
   showNotification: (
     message: string,
     type?: NotificationType,
@@ -233,6 +239,12 @@ export const useUIStore = create<UIState>()((set, get) => ({
   // Development/debug mode - bypass backend cache (ephemeral, not persisted)
   bypassCache: false,
   setBypassCache: (bypass) => set({ bypassCache: bypass }),
+
+  revealToolRequest: null,
+  requestRevealTool: (toolId) =>
+    set((s) => ({
+      revealToolRequest: { toolId, seq: (s.revealToolRequest?.seq ?? 0) + 1 },
+    })),
 
   notification: {
     message: "",

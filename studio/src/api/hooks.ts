@@ -318,6 +318,8 @@ export interface UseMetadataResult {
   columns: ColumnSchema[];
   loading: boolean;
   error: string | null;
+  /** The upstream tool the Server blamed for ``error``, when it named one. */
+  errorToolId: string | null;
   fetchMetadata: (toolId: string, workflow: WorkflowJSON, socketId: string) => Promise<void>;
 }
 
@@ -344,6 +346,7 @@ export function useMetadata(): UseMetadataResult {
   const [metadata, setMetadata] = useState<MetadataResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorToolId, setErrorToolId] = useState<string | null>(null);
 
   const fetchMetadata = useCallback(async (toolId: string, workflow: WorkflowJSON, socketId: string) => {
     // Check cache first (include socketId in cache key)
@@ -351,12 +354,14 @@ export function useMetadata(): UseMetadataResult {
     if (cached) {
       setMetadata(cached);
       setError(null);
+      setErrorToolId(null);
       return;
     }
 
     setLoading(true);
     setError(null);
-    
+    setErrorToolId(null);
+
     try {
       // Resolve database connections before fetching metadata
       const resolvedWorkflow = await resolveWorkflowConnections(workflow);
@@ -371,6 +376,7 @@ export function useMetadata(): UseMetadataResult {
           ? err.message
           : 'Failed to fetch metadata';
       setError(message);
+      setErrorToolId(err instanceof BackendError ? err.toolId ?? null : null);
       setMetadata(null);
     } finally {
       setLoading(false);
@@ -380,7 +386,7 @@ export function useMetadata(): UseMetadataResult {
   // Columns directly from the socket-specific response
   const columns: ColumnSchema[] = metadata?.columns ?? [];
 
-  return { metadata, columns, loading, error, fetchMetadata };
+  return { metadata, columns, loading, error, errorToolId, fetchMetadata };
 }
 
 export interface UsePolarsFunctionsResult {

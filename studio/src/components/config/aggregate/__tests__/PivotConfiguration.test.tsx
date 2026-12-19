@@ -109,7 +109,7 @@ describe('PivotConfiguration', () => {
   it('asks for an input when nothing is connected', () => {
     renderPanel({}, { wires: [] });
     expect(screen.getByText('Pivot Tool')).toBeInTheDocument();
-    expect(screen.getByText('Connect an input to configure pivot settings.')).toBeInTheDocument();
+    expect(screen.getByText("Connect a tool to this tool's input.")).toBeInTheDocument();
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     expect(profileColumns).not.toHaveBeenCalled();
   });
@@ -131,7 +131,7 @@ describe('PivotConfiguration', () => {
 
     mockColumns([]);
     renderPanel();
-    expect(screen.getByText('No columns available from input.')).toBeInTheDocument();
+    expect(screen.getByText(/The input has no columns/)).toBeInTheDocument();
   });
 
   it('renders the default config with a prompt to pick both columns', async () => {

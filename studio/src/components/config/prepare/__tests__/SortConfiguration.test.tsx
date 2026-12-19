@@ -6,6 +6,7 @@ import type { Tool, ToolConfig, Wire, WorkflowMeta } from '@domain/workflow/enti
 import type { ColumnSchema } from '@api/backend';
 import { TOOL_DEFAULT_CONFIGS } from '@domain/workflow/constants/toolDefaults';
 import * as hooks from '@api/hooks';
+import { useWorkflowStore } from '@state/workflowStore';
 
 vi.mock('@api/hooks', () => ({
   useMetadata: vi.fn(),
@@ -84,14 +85,41 @@ describe('SortConfiguration', () => {
 
   it('asks for an input when nothing is connected', () => {
     renderPanel({}, []);
-    expect(screen.getByText('Connect an input to configure sort')).toBeInTheDocument();
+    expect(screen.getByText("Connect a tool to this tool's input.")).toBeInTheDocument();
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
+  it('shows the upstream error, naming the tool, instead of the column list', () => {
+    const filter: Tool = { id: 'in1', type: 'Filter', x: 0, y: 0, config: {}, sockets: [] };
+    useWorkflowStore.setState({ tools: [filter], wires: WIRED, selectedTool: null });
+    vi.mocked(hooks.useMetadata).mockReturnValue({
+      metadata: null,
+      columns: [],
+      loading: false,
+      error: "Tool config error: column 'amount' not found",
+      errorToolId: 'in1',
+      fetchMetadata: vi.fn(),
+    } as unknown as ReturnType<typeof hooks.useMetadata>);
+    renderPanel();
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('Filter has a problem');
+    expect(alert).toHaveTextContent("column 'amount' not found");
+    expect(screen.getByRole('button', { name: 'Select Filter' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
+  it('says so when the input has no columns', () => {
+    mockColumns([]);
+    renderPanel();
+    expect(screen.getByText(/The input has no columns/)).toBeInTheDocument();
+    expect(screen.queryByText('No columns available')).not.toBeInTheDocument();
   });
 
   it('shows a loading message while the schema loads', () => {
     mockColumns([], true);
     renderPanel();
-    expect(screen.getByText('Loading schema...')).toBeInTheDocument();
+    expect(screen.getByText('Loading columns...')).toBeInTheDocument();
   });
 
   it('renders the default config: every upstream column, none sorted', () => {

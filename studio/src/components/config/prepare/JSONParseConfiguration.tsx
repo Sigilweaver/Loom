@@ -23,6 +23,7 @@ import {
   jsonFieldProblems,
   parseJsonFields,
 } from "@domain/workflow/services/jsonParse";
+import { getUpstreamState, UpstreamStatus } from "../UpstreamStatus";
 
 const TYPE_OPTIONS: { value: JsonFieldType; label: string }[] = [
   { value: "string", label: "Text" },
@@ -56,7 +57,7 @@ export function JSONParseConfiguration({
   workflowMeta,
 }: JSONParseConfigurationProps) {
   // Unified configuration hook - handles metadata and connections
-  const { columns, loading, hasInput } = useToolConfiguration({
+  const { columns, loading, hasInput, error, errorToolId, refreshMetadata } = useToolConfiguration({
     toolId,
     socketId: CommonSockets.INPUT,
     tools,
@@ -65,6 +66,17 @@ export function JSONParseConfiguration({
     config,
     onChange,
   });
+
+  const upstream = {
+    toolId,
+    hasInput,
+    loading,
+    error,
+    errorToolId,
+    columnCount: columns.length,
+    onRetry: refreshMetadata,
+  };
+  const upstreamReady = getUpstreamState(upstream) === "ready";
 
   const inputColumns: ColumnSchema[] = columns;
 
@@ -148,19 +160,9 @@ export function JSONParseConfiguration({
         </div>
 
         {/* Column */}
-        {!hasInput && (
-          <div className="p-3 text-sm rounded bg-theme-surface-elevated text-theme-text-tertiary">
-            Connect an input to see available columns.
-          </div>
-        )}
+        <UpstreamStatus {...upstream} />
 
-        {hasInput && loading && (
-          <div className="p-3 text-sm rounded bg-theme-surface-elevated text-theme-text-tertiary">
-            Loading columns...
-          </div>
-        )}
-
-        {hasInput && !loading && (
+        {upstreamReady && (
           <ConfigSelect
             configKey="column"
             value={column || undefined}

@@ -66,6 +66,7 @@ describe('FilterConfiguration', () => {
       columns: [],
       loading: false,
       error: null,
+      errorToolId: null,
       fetchMetadata: mockFetchMetadata,
     });
 
@@ -461,6 +462,7 @@ describe('FilterConfiguration', () => {
         columns: mockColumns,
         loading: false,
         error: null,
+        errorToolId: null,
         fetchMetadata: mockFetchMetadata,
       });
 

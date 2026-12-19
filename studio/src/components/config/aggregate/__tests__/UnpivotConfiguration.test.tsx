@@ -80,7 +80,7 @@ describe('UnpivotConfiguration', () => {
 
   it('asks for an input when nothing is connected, but still shows the output names', () => {
     renderPanel({}, []);
-    expect(screen.getByText('Connect an input to see available columns.')).toBeInTheDocument();
+    expect(screen.getByText("Connect a tool to this tool's input.")).toBeInTheDocument();
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
     expect(screen.getByPlaceholderText('variable')).toBeInTheDocument();
     // No columns to pick yet, so no prompt to pick one
@@ -104,7 +104,7 @@ describe('UnpivotConfiguration', () => {
 
     mockColumns([]);
     renderPanel();
-    expect(screen.getByText('No columns available from input.')).toBeInTheDocument();
+    expect(screen.getByText(/The input has no columns/)).toBeInTheDocument();
   });
 
   it('lists every upstream column with its type', () => {

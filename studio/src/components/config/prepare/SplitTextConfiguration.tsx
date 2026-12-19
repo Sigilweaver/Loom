@@ -16,6 +16,7 @@ import { ConfigNumber } from "@components/primitives/ConfigNumber";
 import { ConfigBoolean } from "@components/primitives/ConfigBoolean";
 import { Button } from "@components/ui/Button";
 import { CommonSockets } from "@domain/workflow/constants/socketIds";
+import { getUpstreamState, UpstreamStatus } from "../UpstreamStatus";
 
 type SplitMode = "columns" | "rows";
 
@@ -75,7 +76,7 @@ export function SplitTextConfiguration({
   workflowMeta,
 }: SplitTextConfigurationProps) {
   // Unified configuration hook - handles metadata and connections
-  const { columns, loading, hasInput } = useToolConfiguration({
+  const { columns, loading, hasInput, error, errorToolId, refreshMetadata } = useToolConfiguration({
     toolId,
     socketId: CommonSockets.INPUT,
     tools,
@@ -84,6 +85,17 @@ export function SplitTextConfiguration({
     config,
     onChange,
   });
+
+  const upstream = {
+    toolId,
+    hasInput,
+    loading,
+    error,
+    errorToolId,
+    columnCount: columns.length,
+    onRetry: refreshMetadata,
+  };
+  const upstreamReady = getUpstreamState(upstream) === "ready";
 
   const inputColumns: ColumnSchema[] = columns;
 
@@ -167,19 +179,9 @@ export function SplitTextConfiguration({
         </div>
 
         {/* Column */}
-        {!hasInput && (
-          <div className="p-3 text-sm rounded bg-theme-surface-elevated text-theme-text-tertiary">
-            Connect an input to see available columns.
-          </div>
-        )}
+        <UpstreamStatus {...upstream} />
 
-        {hasInput && loading && (
-          <div className="p-3 text-sm rounded bg-theme-surface-elevated text-theme-text-tertiary">
-            Loading columns...
-          </div>
-        )}
-
-        {hasInput && !loading && (
+        {upstreamReady && (
           <ConfigSelect
             configKey="column"
             value={column || undefined}
