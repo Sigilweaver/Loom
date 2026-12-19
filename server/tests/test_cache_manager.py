@@ -208,13 +208,13 @@ class TestCacheOperations:
 
         assert result is None
 
-    def test_store_and_check_cache(self, cache_settings, sample_tool, sample_lazyframe):
+    async def test_store_and_check_cache(self, cache_settings, sample_tool, sample_lazyframe):
         """Test storing and retrieving from cache."""
         mgr = CacheManager("test-workflow")
 
         # Store in cache
         outputs = {"output": sample_lazyframe}
-        stored = mgr.store_in_cache(sample_tool, "test_hash", outputs)
+        stored = await mgr.store_in_cache(sample_tool, "test_hash", outputs)
 
         # Should return LazyFrames
         assert "output" in stored
@@ -238,12 +238,14 @@ class TestCacheOperations:
 
         assert result is None
 
-    def test_store_in_cache_disabled(self, cache_disabled_settings, sample_tool, sample_lazyframe):
+    async def test_store_in_cache_disabled(
+        self, cache_disabled_settings, sample_tool, sample_lazyframe
+    ):
         """Test store returns original outputs when disabled."""
         mgr = CacheManager("test-workflow")
 
         outputs = {"output": sample_lazyframe}
-        result = mgr.store_in_cache(sample_tool, "any_hash", outputs)
+        result = await mgr.store_in_cache(sample_tool, "any_hash", outputs)
 
         assert result is outputs
 
@@ -251,12 +253,12 @@ class TestCacheOperations:
 class TestCacheStats:
     """Tests for cache statistics."""
 
-    def test_get_cache_stats_enabled(self, cache_settings, sample_tool, sample_lazyframe):
+    async def test_get_cache_stats_enabled(self, cache_settings, sample_tool, sample_lazyframe):
         """Test cache stats when enabled."""
         mgr = CacheManager("test-workflow")
 
         # Store some data
-        mgr.store_in_cache(sample_tool, "test_hash", {"output": sample_lazyframe})
+        await mgr.store_in_cache(sample_tool, "test_hash", {"output": sample_lazyframe})
 
         stats = mgr.get_cache_stats()
 
@@ -277,12 +279,12 @@ class TestCacheStats:
 class TestClear:
     """Tests for cache clearing."""
 
-    def test_clear_removes_cached_data(self, cache_settings, sample_tool, sample_lazyframe):
+    async def test_clear_removes_cached_data(self, cache_settings, sample_tool, sample_lazyframe):
         """Test that clear removes all cached data."""
         mgr = CacheManager("test-workflow")
 
         # Store some data
-        mgr.store_in_cache(sample_tool, "test_hash", {"output": sample_lazyframe})
+        await mgr.store_in_cache(sample_tool, "test_hash", {"output": sample_lazyframe})
         mgr.record_lineage_hash("tool-1", "hash123")
 
         # Verify data exists
