@@ -24,7 +24,8 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from app.config import settings
-from app.domain.agent_bridge.editing import default_output_socket
+from app.domain.agent_bridge import inspection
+from app.domain.agent_bridge.editing import default_output_socket, exclude_muted_tools
 from app.domain.agent_bridge.live import (
     BridgeDisabledError,
     DocumentNotFoundError,
@@ -186,6 +187,17 @@ class AgentPreviewRequest(BaseModel):
     limit: int = Field(default=20, ge=1, le=1000)
 
 
+class AgentSchemaRequest(BaseModel):
+    tool_id: str = Field(alias="toolId")
+
+
+class AgentProfileRequest(BaseModel):
+    tool_id: str = Field(alias="toolId")
+    socket_id: str | None = Field(default=None, alias="socketId")
+    columns: list[str] | None = None
+    limit: int = Field(default=inspection.DEFAULT_PROFILE_ROWS, ge=1)
+
+
 class AgentValidateRequest(BaseModel):
     workflow: dict[str, Any] | None = None
 
@@ -242,14 +254,19 @@ async def agent_validate(request: AgentValidateRequest, bridge: AgentBridge) -> 
 
 @asynccontextmanager
 async def _executable(
-    bridge: LiveBridge, doc_id: str, resolver: ConnectionResolver
+    bridge: LiveBridge,
+    doc_id: str,
+    resolver: ConnectionResolver,
+    *,
+    skip_muted: bool = False,
 ) -> AsyncIterator[tuple[str, Workflow]]:
     try:
         doc = bridge.get(_doc_id(doc_id))
     except (BridgeDisabledError, DocumentNotFoundError) as exc:
         raise _bridge_errors(exc)
+    raw = exclude_muted_tools(doc.workflow)[0] if skip_muted else doc.workflow
     try:
-        workflow = parse_workflow(doc.workflow)
+        workflow = parse_workflow(raw)
         resolved = resolver.resolve_workflow_connections(workflow, hub_connections=None)
         resolver.validate_client_connections(resolved)
     except LoomError as exc:
@@ -313,9 +330,50 @@ async def agent_run(
             status_code=403,
             detail="Running whole workflows is off. Turn on 'Let agents run workflows' in Studio.",
         )
-    async with _executable(bridge, doc_id, resolver) as (_, workflow):
+    # Like a Studio run, tools in muted containers stay out.
+    async with _executable(bridge, doc_id, resolver, skip_muted=True) as (_, workflow):
         try:
             result = await WorkflowExecutor().execute_workflow(workflow=workflow, preview_limit=5)
         except LoomError as exc:
             raise _execution_error(exc)
     return result
+
+
+@router.post("/agent/documents/{doc_id}/schema")
+async def agent_tool_schema(
+    doc_id: str,
+    request: AgentSchemaRequest,
+    bridge: AgentBridge,
+    resolver: ConnectionResolver = Depends(get_connection_resolver),
+) -> dict[str, Any]:
+    """A tool's input and output columns and how its output differs from its input."""
+    async with _executable(bridge, doc_id, resolver) as (_, workflow):
+        try:
+            return await inspection.inspect_tool_schema(workflow, request.tool_id)
+        except inspection.InspectionError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+        except LoomError as exc:
+            raise _execution_error(exc)
+
+
+@router.post("/agent/documents/{doc_id}/profile")
+async def agent_profile(
+    doc_id: str,
+    request: AgentProfileRequest,
+    bridge: AgentBridge,
+    resolver: ConnectionResolver = Depends(get_connection_resolver),
+) -> dict[str, Any]:
+    """Statistics over the first rows of a tool's output. Writes nothing."""
+    async with _executable(bridge, doc_id, resolver) as (_, workflow):
+        try:
+            return await inspection.profile_tool_output(
+                workflow,
+                request.tool_id,
+                socket_id=request.socket_id,
+                columns=request.columns,
+                limit=request.limit,
+            )
+        except inspection.InspectionError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+        except LoomError as exc:
+            raise _execution_error(exc)

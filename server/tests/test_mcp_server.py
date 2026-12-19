@@ -28,6 +28,8 @@ READ_TOOLS = {
     "get_tool_type",
     "validate_workflow",
     "preview_tool_output",
+    "inspect_tool_schema",
+    "profile_tool_output",
 }
 EDIT_TOOLS = {
     "add_tool",
@@ -37,6 +39,10 @@ EDIT_TOOLS = {
     "connect_tools",
     "disconnect_tools",
     "apply_edits",
+    "create_container",
+    "update_container",
+    "ungroup_container",
+    "auto_layout_workflow",
     "run_workflow",
 }
 
@@ -244,6 +250,8 @@ def test_cli_flags():
     assert [str(p) for p in args.workflow_root] == ["/a", "/b"] and args.allow_run
     with pytest.raises(SystemExit):
         parse_args(["--allow-run"])
+    hub = parse_args(["--hub-url", "https://hub.example.com", "--allow-run"])
+    assert hub.hub_url == "https://hub.example.com" and hub.allow_run
 
 
 # ---------------------------------------------------------------------------
