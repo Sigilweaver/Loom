@@ -87,6 +87,14 @@ const webCredentialOps: CredentialOperations = {
       message: 'Client connection testing not available in browser mode.',
     };
   },
+
+  async getHubToken() {
+    return null;
+  },
+
+  async setHubToken() {
+    throw new Error('Secure storage is not available in browser mode.');
+  },
 };
 
 // =============================================================================

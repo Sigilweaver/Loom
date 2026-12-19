@@ -24,7 +24,6 @@ const cookieLogin = {
 const status = (initialized: boolean) => ({
   initialized,
   registration_open: !initialized,
-  user_count: initialized ? 1 : 0,
 });
 
 beforeEach(() => {
@@ -95,13 +94,61 @@ describe("LoginPage", () => {
     vi.mocked(api.getAuthStatus).mockResolvedValue(status(false));
     renderWithProviders(<LoginPage />, { route: "/login" });
 
-    await userEvent.type(await screen.findByLabelText("Username"), "owner");
+    await userEvent.type(await screen.findByLabelText("Setup token"), "token-from-log");
+    await userEvent.type(screen.getByLabelText("Username"), "owner");
     await userEvent.type(screen.getByLabelText("Password"), "longenough1");
     await userEvent.type(screen.getByLabelText("Confirm password"), "different123");
     await userEvent.click(screen.getByRole("button", { name: "Create owner account" }));
 
     expect(await screen.findByText("Passwords do not match")).toBeInTheDocument();
     expect(api.register).not.toHaveBeenCalled();
+  });
+
+  it("creates the owner with the setup token from the Hub log", async () => {
+    vi.mocked(api.getAuthStatus).mockResolvedValue(status(false));
+    vi.mocked(api.register).mockResolvedValue({
+      ...cookieLogin,
+      user: { ...cookieLogin.user, username: "owner", role: "owner" },
+    });
+    renderWithProviders(<LoginPage />, { route: "/login" });
+
+    await userEvent.type(await screen.findByLabelText("Setup token"), " token-from-log ");
+    await userEvent.type(screen.getByLabelText("Username"), "owner");
+    await userEvent.type(screen.getByLabelText("Password"), "longenough1");
+    await userEvent.type(screen.getByLabelText("Confirm password"), "longenough1");
+    await userEvent.click(screen.getByRole("button", { name: "Create owner account" }));
+
+    await waitFor(() => expect(useAuthStore.getState().isAuthenticated).toBe(true));
+    expect(api.register).toHaveBeenCalledWith({
+      username: "owner",
+      password: "longenough1",
+      setup_token: "token-from-log",
+    });
+  });
+
+  it("shows why the Hub refused the setup token", async () => {
+    vi.mocked(api.getAuthStatus).mockResolvedValue(status(false));
+    vi.mocked(api.register).mockRejectedValue(
+      new api.ApiError(403, "Creating the Owner account needs this Hub's setup token.")
+    );
+    renderWithProviders(<LoginPage />, { route: "/login" });
+
+    await userEvent.type(await screen.findByLabelText("Setup token"), "wrong");
+    await userEvent.type(screen.getByLabelText("Username"), "owner");
+    await userEvent.type(screen.getByLabelText("Password"), "longenough1");
+    await userEvent.type(screen.getByLabelText("Confirm password"), "longenough1");
+    await userEvent.click(screen.getByRole("button", { name: "Create owner account" }));
+
+    expect(await screen.findByText(/needs this Hub's setup token/)).toBeInTheDocument();
+    expect(useAuthStore.getState().isAuthenticated).toBe(false);
+  });
+
+  it("does not ask for a setup token to sign in", async () => {
+    vi.mocked(api.getAuthStatus).mockResolvedValue(status(true));
+    renderWithProviders(<LoginPage />, { route: "/login" });
+
+    await screen.findByRole("button", { name: "Sign in" });
+    expect(screen.queryByLabelText("Setup token")).not.toBeInTheDocument();
   });
 
   it("explains an expired session", async () => {

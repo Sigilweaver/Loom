@@ -9,6 +9,7 @@
  * - Issues server tokens for server operations
  * - Manages server-side connections
  * - Tracks workflow execution history
+ * - Stores workflows with their revision history
  */
 
 import { createLogger } from '../utils/logger';
@@ -100,6 +101,70 @@ export interface HubServerInfo {
 }
 
 /**
+ * A workflow stored on the Hub (metadata only)
+ */
+export interface HubWorkflowSummary {
+  /** The Hub's id for the stored workflow */
+  id: string;
+  name: string;
+  description: string;
+  author: string;
+  /** The workflow's own id, from inside the file */
+  workflow_id: string;
+  folder_path: string;
+  tags: string[];
+  /** SHA-256 of the current file; changes with every new revision */
+  checksum: string;
+  /** Username of the owner (who uploaded it) */
+  uploaded_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+/**
+ * One saved revision of a Hub workflow
+ */
+export interface HubWorkflowRevision {
+  id: string;
+  workflow_id: string;
+  revision_number: number;
+  parent_revision_id: string | null;
+  author: string;
+  checksum: string;
+  size_bytes: number;
+  message: string;
+  created_at: string;
+}
+
+/** The signed-in Hub user */
+export interface HubUser {
+  id: string;
+  username: string;
+  role: string;
+}
+
+/** Prefix of a personal API token made in the Hub web app */
+export const HUB_API_TOKEN_PREFIX = 'lhub_';
+
+/** Whether a token is a personal API token (rather than a sign-in session). */
+export function isHubApiToken(token: string | null | undefined): boolean {
+  return !!token && token.startsWith(HUB_API_TOKEN_PREFIX);
+}
+
+/** A Hub address in one form: no surrounding spaces or trailing slashes. */
+export function normalizeHubUrl(url: string): string {
+  return url.trim().replace(/\/+$/, '');
+}
+
+/** Options for saving a workflow file to the Hub */
+export interface HubWorkflowSaveOptions {
+  /** File name sent with the upload; must end in .swwf */
+  fileName: string;
+  /** Note recorded on the new revision */
+  message?: string | undefined;
+}
+
+/**
  * Custom error for Hub API errors
  */
 export class HubError extends Error {
@@ -123,8 +188,13 @@ export class HubClient {
   private sessionToken: string | null;
 
   constructor(config: HubConfig) {
-    this.url = config.url.replace(/\/$/, ''); // Remove trailing slash
+    this.url = normalizeHubUrl(config.url);
     this.sessionToken = config.sessionToken;
+  }
+
+  /** The Hub address this client talks to (see normalizeHubUrl). */
+  get baseUrl(): string {
+    return this.url;
   }
 
   /**
@@ -139,13 +209,14 @@ export class HubClient {
    */
   private async request<T>(
     endpoint: string,
-    options: RequestInit = {}
+    options: RequestInit = {},
+    responseType: 'json' | 'text' = 'json'
   ): Promise<T> {
     const url = `${this.url}${endpoint}`;
 
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-    };
+    // A form upload sets its own multipart Content-Type.
+    const headers: Record<string, string> =
+      options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' };
 
     if (this.sessionToken) {
       headers['Authorization'] = `Bearer ${this.sessionToken}`;
@@ -183,6 +254,10 @@ export class HubClient {
       // Some endpoints may return 204 No Content (e.g., logout).
       if (response.status === 204) {
         return undefined as T;
+      }
+
+      if (responseType === 'text') {
+        return (await response.text()) as T;
       }
 
       // If the response has an empty body, treat it as undefined.
@@ -228,11 +303,41 @@ export class HubClient {
   }
 
   /**
-   * Logout from Hub
+   * Sign in with a personal API token made in the Hub web app. The token is
+   * checked by asking the Hub who it belongs to; a token the Hub refuses is
+   * not kept.
+   */
+  async loginWithToken(token: string): Promise<{ token: string; user: HubUser }> {
+    const trimmed = token.trim();
+    if (!isHubApiToken(trimmed)) {
+      throw new HubError(
+        `That is not a Hub API token. Tokens start with "${HUB_API_TOKEN_PREFIX}".`,
+        0
+      );
+    }
+    const previous = this.sessionToken;
+    this.sessionToken = trimmed;
+    try {
+      const user = await this.getCurrentUser();
+      return { token: trimmed, user };
+    } catch (error) {
+      this.sessionToken = previous;
+      if (error instanceof HubError && error.statusCode === 401) {
+        throw new HubError('The Hub did not accept this token. It may have expired or been revoked.', 401);
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Logout from Hub. A personal API token is only forgotten here: it stays
+   * valid until it expires or is revoked in the Hub web app.
    */
   async logout(): Promise<void> {
     try {
-      await this.request('/api/v1/auth/logout', { method: 'POST' });
+      if (!isHubApiToken(this.sessionToken)) {
+        await this.request('/api/v1/auth/logout', { method: 'POST' });
+      }
     } finally {
       this.sessionToken = null;
     }
@@ -241,8 +346,92 @@ export class HubClient {
   /**
    * Get current user info
    */
-  async getCurrentUser(): Promise<{ id: string; username: string; role: string }> {
+  async getCurrentUser(): Promise<HubUser> {
     return this.request('/api/v1/auth/me');
+  }
+
+  // ===========================================================================
+  // Workflows
+  // ===========================================================================
+
+  /**
+   * List the workflows the current user can open: their own, or every
+   * workflow for auditors and above.
+   */
+  async listWorkflows(filters: { search?: string; folder?: string } = {}): Promise<HubWorkflowSummary[]> {
+    const params = new URLSearchParams();
+    if (filters.search) params.set('search', filters.search);
+    if (filters.folder) params.set('folder', filters.folder);
+    const query = params.toString();
+    const response = await this.request<{ workflows: HubWorkflowSummary[]; total: number }>(
+      `/api/v1/workflows${query ? `?${query}` : ''}`
+    );
+    return response.workflows;
+  }
+
+  /**
+   * Get one workflow's metadata (its checksum tells whether it changed)
+   */
+  async getWorkflow(id: string): Promise<HubWorkflowSummary> {
+    return this.request(`/api/v1/workflows/${encodeURIComponent(id)}`);
+  }
+
+  /**
+   * A workflow's revisions, newest first
+   */
+  async listWorkflowRevisions(id: string): Promise<HubWorkflowRevision[]> {
+    const response = await this.request<{ revisions: HubWorkflowRevision[]; total: number }>(
+      `/api/v1/workflows/${encodeURIComponent(id)}/revisions`
+    );
+    return response.revisions;
+  }
+
+  /**
+   * The .swwf file of one revision, as text
+   */
+  async downloadWorkflowRevision(id: string, revisionId: string): Promise<string> {
+    return this.request<string>(
+      `/api/v1/workflows/${encodeURIComponent(id)}/revisions/${encodeURIComponent(revisionId)}/download`,
+      {},
+      'text'
+    );
+  }
+
+  /**
+   * The current .swwf file of a workflow, as text
+   */
+  async downloadWorkflow(id: string): Promise<string> {
+    return this.request<string>(`/api/v1/workflows/${encodeURIComponent(id)}/download`, {}, 'text');
+  }
+
+  /**
+   * Upload a workflow as a new Hub workflow (its first revision). The Hub
+   * takes the name and description from inside the file.
+   */
+  async uploadWorkflow(
+    content: string,
+    options: HubWorkflowSaveOptions & { folderPath?: string | undefined; tags?: string[] | undefined }
+  ): Promise<{ id: string; name: string }> {
+    const form = workflowForm(content, options);
+    form.append('folder_path', options.folderPath || '/');
+    form.append('tags', (options.tags ?? []).join(','));
+    return this.request('/api/v1/workflows', { method: 'POST', body: form });
+  }
+
+  /**
+   * Save a workflow file as the next revision of a Hub workflow. Only its
+   * owner can do this. The Hub does not check for a newer revision itself:
+   * callers compare checksums first (see getWorkflow).
+   */
+  async updateWorkflow(
+    id: string,
+    content: string,
+    options: HubWorkflowSaveOptions
+  ): Promise<HubWorkflowSummary> {
+    return this.request(`/api/v1/workflows/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: workflowForm(content, options),
+    });
   }
 
   // ===========================================================================
@@ -317,6 +506,13 @@ export class HubClient {
   async healthCheck(): Promise<{ status: string }> {
     return this.request('/api/v1/health');
   }
+}
+
+function workflowForm(content: string, options: HubWorkflowSaveOptions): FormData {
+  const form = new FormData();
+  form.append('file', new Blob([content], { type: 'application/json' }), options.fileName);
+  form.append('message', options.message ?? '');
+  return form;
 }
 
 // =============================================================================

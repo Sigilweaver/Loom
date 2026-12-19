@@ -52,6 +52,11 @@ from app.db.models import Base, Session, User
 from app.domain.auth.sessions import generate_session_token, hash_token
 from app.main import app
 
+# Registering a new Hub's first account (the Owner) needs the setup token.
+# Tests fix it, whatever SETUP_TOKEN the environment has.
+SETUP_TOKEN = "test-setup-token"
+settings.setup_token = SETUP_TOKEN
+
 _fast_hasher = PasswordHasher(
     time_cost=1,
     memory_cost=1024,  # 1MB instead of 64MB

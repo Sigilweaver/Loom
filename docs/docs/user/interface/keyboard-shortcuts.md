@@ -14,7 +14,7 @@ The Files and Running shortcuts also work while you are typing in a field: Studi
 | Shortcut         | Action                       |
 | ---------------- | ---------------------------- |
 | `Ctrl+O`         | Open a workflow              |
-| `Ctrl+S`         | Save                         |
+| `Ctrl+S`         | Save (a tab opened from the Hub saves its next revision there) |
 | `Ctrl+Shift+S`   | Save As                      |
 
 ## Running

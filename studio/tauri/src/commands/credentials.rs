@@ -53,6 +53,52 @@ fn delete_password(id: &str) -> Result<(), String> {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Hub sign-in token. Studio keeps it here only while "Remember login" is on;
+// otherwise it lives in memory for the session. The stored text is opaque to
+// the shell: Studio writes the token together with the Hub address it is for.
+// ---------------------------------------------------------------------------
+
+/// Service name for the remembered Hub token, apart from connection secrets.
+const HUB_KEYRING_SERVICE: &str = "app.sigilweaver.loom.studio.hub";
+const HUB_KEYRING_ACCOUNT: &str = "session-token";
+
+fn hub_token_entry() -> Result<keyring::Entry, String> {
+    keyring::Entry::new(HUB_KEYRING_SERVICE, HUB_KEYRING_ACCOUNT)
+        .map_err(|e| format!("Failed to open keychain entry: {e}"))
+}
+
+/// The remembered Hub sign-in, if any.
+#[tauri::command]
+pub async fn get_hub_token() -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(|| match hub_token_entry()?.get_password() {
+        Ok(token) => Ok(Some(token)),
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(e) => Err(format!("Failed to read Hub token from keychain: {e}")),
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Remember the Hub sign-in, or forget it when `token` is null.
+#[tauri::command]
+pub async fn set_hub_token(token: Option<String>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let entry = hub_token_entry()?;
+        match token {
+            Some(token) => entry
+                .set_password(&token)
+                .map_err(|e| format!("Failed to store Hub token in keychain: {e}")),
+            None => match entry.delete_credential() {
+                Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+                Err(e) => Err(format!("Failed to delete Hub token from keychain: {e}")),
+            },
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Database connection types
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
