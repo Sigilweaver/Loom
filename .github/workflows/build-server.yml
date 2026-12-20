@@ -109,6 +109,45 @@ jobs:
             exit 1
           fi
 
+      # Tauri copies the server folder into the app without its symbolic links:
+      # each link becomes a plain copy of the file it names. PyInstaller keeps
+      # Python from a framework build inside _internal/Python.framework and
+      # links _internal/Python and Python.framework/Python to that library, so
+      # the app would hold copies of a framework's library outside the
+      # framework, whose signature no longer matches (notarization rejects
+      # them). Ship Python as one plain file at _internal/Python instead,
+      # where the bootloader loads it, and turn any other link into a copy,
+      # so every file is signed where it ends up. Runs on unsigned builds too,
+      # so the packaged app's smoke test covers the layout.
+      - name: Replace symbolic links in the server folder (macOS)
+        if: runner.os == 'macOS'
+        working-directory: server/dist/loom-server
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -L _internal/Python ]; then
+            target="$(cd _internal && python3 -c 'import os; print(os.path.realpath("Python"))')"
+            rm _internal/Python
+            cp -p "$target" _internal/Python
+            rm -rf _internal/Python.framework
+            echo "Python is now a plain file at _internal/Python"
+          fi
+          while IFS= read -r -d '' link; do
+            if [ -d "$link" ]; then
+              echo "::error::directory link left in the server folder: $link"
+              exit 1
+            fi
+            target="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$link")"
+            rm "$link"
+            cp -p "$target" "$link"
+            echo "Replaced link $link"
+          done < <(find . -type l -print0)
+          if [ -n "$(find . -type l)" ]; then
+            echo "::error::symbolic links remain in the server folder"
+            find . -type l
+            exit 1
+          fi
+
       # Informational: the oldest macOS the server runs on. It should not exceed
       # bundle.macOS.minimumSystemVersion in studio/tauri/tauri.conf.json.
       - name: Report the server's minimum macOS version
@@ -124,8 +163,9 @@ jobs:
       # binaries. Libraries are signed first, the executable last, with the
       # Studio entitlements (the ones PyInstaller needs). The folder is then
       # notarized on its own, which checks every file before the app build
-      # bundles it. The signatures live in the files, so they survive the
-      # artifact (packed as a tar) and the copy into the app.
+      # bundles it. The signatures live in the files, and the folder has no
+      # links, so they survive the artifact (packed as a tar) and the copy into
+      # the app.
       - name: Sign and notarize the server folder (macOS)
         if: matrix.platform == 'mac' && inputs.sign
         working-directory: server
@@ -156,7 +196,7 @@ jobs:
             codesign --force --timestamp --options runtime --keychain "$kc" \
               --sign "$APPLE_SIGNING_IDENTITY" "$@"
           }
-          # Regular files only: a symbolic link points at a file signed here.
+          # The folder has no symbolic links left (see the step above).
           libs=()
           while IFS= read -r -d '' f; do
             [ "$f" = "$exe" ] && continue
