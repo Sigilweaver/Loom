@@ -199,10 +199,9 @@ class DatabaseDataSource(DataSource):
             try:
                 limited_query = f"SELECT * FROM ({query}) AS _schema_fallback LIMIT 1"
                 df = await run_blocking(
-                    pl.read_database_uri,
-                    query=limited_query,
-                    uri=source,
-                    engine="connectorx",
+                    lambda: pl.read_database_uri(
+                        query=limited_query, uri=source, engine="connectorx"
+                    ),
                 )
 
                 columns = [
