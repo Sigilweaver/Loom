@@ -24,7 +24,7 @@ import sys
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import TextIO
+from typing import TextIO, cast
 
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
@@ -438,8 +438,9 @@ async def run(argv: list[str], maker: SessionMaker, console: Console | None = No
         args = build_parser().parse_args(argv)
     except SystemExit as exc:
         return int(exc.code or 0)
-    handler: Callable[[argparse.Namespace, SessionMaker, Console], Awaitable[int]]
-    handler = args.handler
+    handler = cast(
+        Callable[[argparse.Namespace, SessionMaker, Console], Awaitable[int]], args.handler
+    )
     try:
         return await handler(args, maker, console)
     except CommandError as exc:
