@@ -118,15 +118,30 @@ jobs:
       # them). Ship Python as one plain file at _internal/Python instead,
       # where the bootloader loads it, and turn any other link into a copy,
       # so every file is signed where it ends up. Runs on unsigned builds too,
-      # so the packaged app's smoke test covers the layout.
+      # so the packaged app's smoke test covers the layout. A link must lead to
+      # a regular file inside the server folder, or the build fails.
       - name: Replace symbolic links in the server folder (macOS)
         if: runner.os == 'macOS'
         working-directory: server/dist/loom-server
         shell: bash
         run: |
           set -euo pipefail
+          root="$(pwd -P)"
+          resolve() {
+            local target
+            target="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$1")"
+            case "$target" in
+              "$root"/*) ;;
+              *) echo "::error::$1 links outside the server folder: $target" >&2; return 1 ;;
+            esac
+            if [ ! -f "$target" ]; then
+              echo "::error::$1 does not link to a regular file: $target" >&2
+              return 1
+            fi
+            printf '%s\n' "$target"
+          }
           if [ -L _internal/Python ]; then
-            target="$(cd _internal && python3 -c 'import os; print(os.path.realpath("Python"))')"
+            target="$(resolve _internal/Python)"
             rm _internal/Python
             cp -p "$target" _internal/Python
             rm -rf _internal/Python.framework
@@ -137,7 +152,7 @@ jobs:
               echo "::error::directory link left in the server folder: $link"
               exit 1
             fi
-            target="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$link")"
+            target="$(resolve "$link")"
             rm "$link"
             cp -p "$target" "$link"
             echo "Replaced link $link"
