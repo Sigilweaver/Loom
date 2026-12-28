@@ -267,8 +267,9 @@ pub fn session_token() -> Option<String> {
 /// Passwords live in the OS-native credential store (Keychain / Credential
 /// Manager / Secret Service) via its keyring-core store. On Linux without a running
 /// Secret Service (no desktop keyring) that store does not exist, so probe it
-/// instead of assuming: a lookup of a never-used entry answers "no entry" when
-/// the store works and fails otherwise.
+/// instead of assuming: check that new passwords have a place to go
+/// ([`can_save_passwords`]), then look up a never-used entry, which answers
+/// "no entry" when the store works and fails otherwise.
 ///
 /// The probe can be slow (a first unlock of the login keychain, or a D-Bus
 /// call that times out when no Secret Service runs), so it runs once per
@@ -279,6 +280,23 @@ pub async fn is_encryption_available() -> Result<bool, String> {
     Ok(encryption_available().await)
 }
 
+/// Whether the store has somewhere to put a new password. A Secret Service can
+/// run without a default collection (WSL, or a keyring never set up): lookups
+/// then answer "no entry", but every save fails.
+#[cfg(target_os = "linux")]
+fn can_save_passwords() -> bool {
+    use dbus_secret_service::{EncryptionType, SecretService};
+    SecretService::connect(EncryptionType::Dh)
+        .and_then(|service| service.get_default_collection().map(|_| ()))
+        .map_err(|e| eprintln!("[Credentials] No usable Secret Service: {e}"))
+        .is_ok()
+}
+
+#[cfg(not(target_os = "linux"))]
+fn can_save_passwords() -> bool {
+    true
+}
+
 static ENCRYPTION_AVAILABLE: tokio::sync::OnceCell<bool> = tokio::sync::OnceCell::const_new();
 
 async fn encryption_available() -> bool {
@@ -286,10 +304,11 @@ async fn encryption_available() -> bool {
         .get_or_init(|| async {
             let started = std::time::Instant::now();
             let available = tauri::async_runtime::spawn_blocking(|| {
-                matches!(
-                    keyring_entry("__availability_probe__").map(|e| e.get_password()),
-                    Ok(Ok(_)) | Ok(Err(KeyringError::NoEntry))
-                )
+                can_save_passwords()
+                    && matches!(
+                        keyring_entry("__availability_probe__").map(|e| e.get_password()),
+                        Ok(Ok(_)) | Ok(Err(KeyringError::NoEntry))
+                    )
             })
             .await
             .unwrap_or(false);
@@ -603,13 +622,10 @@ mod tests {
     #[test]
     fn windows_entries_keep_their_saved_name() {
         let entry = keyring_entry("c1").unwrap();
-        let cred = entry
-            .as_any()
-            .downcast_ref::<windows_native_keyring_store::cred::Cred>()
-            .expect("a Windows credential");
-        assert_eq!(
-            cred.target_name,
-            "c1.app.sigilweaver.loom.studio.connections"
+        let shown = format!("{entry:?}");
+        assert!(
+            shown.contains(r#"target_name: "c1.app.sigilweaver.loom.studio.connections""#),
+            "{shown}"
         );
     }
 

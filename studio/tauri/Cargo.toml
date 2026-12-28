@@ -53,6 +53,7 @@ windows-sys = { version = "0.101", features = [
 # Linux builds require system packages: pkg-config and libdbus-1-dev.
 [target.'cfg(target_os = "linux")'.dependencies]
 dbus-secret-service-keyring-store = { version = "1", features = ["crypto-rust"] }
+dbus-secret-service = { version = "4", features = ["crypto-rust"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 apple-native-keyring-store = { version = "1", features = ["keychain"] }

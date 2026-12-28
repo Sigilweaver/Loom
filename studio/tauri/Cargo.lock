@@ -3155,6 +3155,7 @@ version = "0.0.0-dev"
 dependencies = [
  "apple-native-keyring-store",
  "chrono",
+ "dbus-secret-service",
  "dbus-secret-service-keyring-store",
  "keyring-core",
  "libc",
