@@ -4,9 +4,11 @@
 //! port, database, username) is stored in `tauri-plugin-store`, while the
 //! password is stored separately in the OS-native credential store
 //! (Keychain on macOS, Credential Manager on Windows, Secret Service on Linux)
-//! via the `keyring` crate. Passwords are never written to disk in cleartext.
+//! through that platform's `keyring-core` store. Passwords are never written to disk in cleartext.
 
 use chrono::Utc;
+use keyring_core::api::CredentialStoreApi;
+use keyring_core::{Entry, Error as KeyringError};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -26,9 +28,21 @@ static SESSION_TOKEN: Mutex<Option<String>> = Mutex::new(None);
 // OS keychain helpers - the password is the only secret and lives only here.
 // ---------------------------------------------------------------------------
 
-fn keyring_entry(id: &str) -> Result<keyring::Entry, String> {
-    keyring::Entry::new(KEYRING_SERVICE, id)
-        .map_err(|e| format!("Failed to open keychain entry: {e}"))
+/// An entry in this platform's credential store. The store is opened for each
+/// entry: on Linux it holds a D-Bus session, which would go stale if the
+/// Secret Service restarted while Studio runs.
+fn store_entry(service: &str, account: &str) -> keyring_core::Result<Entry> {
+    #[cfg(target_os = "linux")]
+    let store = dbus_secret_service_keyring_store::Store::new()?;
+    #[cfg(target_os = "macos")]
+    let store = apple_native_keyring_store::keychain::Store::new()?;
+    #[cfg(target_os = "windows")]
+    let store = windows_native_keyring_store::Store::new()?;
+    store.build(service, account, None)
+}
+
+fn keyring_entry(id: &str) -> Result<Entry, String> {
+    store_entry(KEYRING_SERVICE, id).map_err(|e| format!("Failed to open keychain entry: {e}"))
 }
 
 fn store_password(id: &str, password: &str) -> Result<(), String> {
@@ -40,7 +54,7 @@ fn store_password(id: &str, password: &str) -> Result<(), String> {
 fn get_password(id: &str) -> Result<Option<String>, String> {
     match keyring_entry(id)?.get_password() {
         Ok(pw) => Ok(Some(pw)),
-        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(KeyringError::NoEntry) => Ok(None),
         Err(e) => Err(format!("Failed to read credential from keychain: {e}")),
     }
 }
@@ -48,7 +62,7 @@ fn get_password(id: &str) -> Result<Option<String>, String> {
 fn delete_password(id: &str) -> Result<(), String> {
     match keyring_entry(id)?.delete_credential() {
         Ok(()) => Ok(()),
-        Err(keyring::Error::NoEntry) => Ok(()),
+        Err(KeyringError::NoEntry) => Ok(()),
         Err(e) => Err(format!("Failed to delete credential from keychain: {e}")),
     }
 }
@@ -63,8 +77,8 @@ fn delete_password(id: &str) -> Result<(), String> {
 const HUB_KEYRING_SERVICE: &str = "app.sigilweaver.loom.studio.hub";
 const HUB_KEYRING_ACCOUNT: &str = "session-token";
 
-fn hub_token_entry() -> Result<keyring::Entry, String> {
-    keyring::Entry::new(HUB_KEYRING_SERVICE, HUB_KEYRING_ACCOUNT)
+fn hub_token_entry() -> Result<Entry, String> {
+    store_entry(HUB_KEYRING_SERVICE, HUB_KEYRING_ACCOUNT)
         .map_err(|e| format!("Failed to open keychain entry: {e}"))
 }
 
@@ -73,7 +87,7 @@ fn hub_token_entry() -> Result<keyring::Entry, String> {
 pub async fn get_hub_token() -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(|| match hub_token_entry()?.get_password() {
         Ok(token) => Ok(Some(token)),
-        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(KeyringError::NoEntry) => Ok(None),
         Err(e) => Err(format!("Failed to read Hub token from keychain: {e}")),
     })
     .await
@@ -90,7 +104,7 @@ pub async fn set_hub_token(token: Option<String>) -> Result<(), String> {
                 .set_password(&token)
                 .map_err(|e| format!("Failed to store Hub token in keychain: {e}")),
             None => match entry.delete_credential() {
-                Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+                Ok(()) | Err(KeyringError::NoEntry) => Ok(()),
                 Err(e) => Err(format!("Failed to delete Hub token from keychain: {e}")),
             },
         }
@@ -251,7 +265,7 @@ pub fn session_token() -> Option<String> {
 /// Check if secure credential storage is available.
 ///
 /// Passwords live in the OS-native credential store (Keychain / Credential
-/// Manager / Secret Service) via the keyring crate. On Linux without a running
+/// Manager / Secret Service) via its keyring-core store. On Linux without a running
 /// Secret Service (no desktop keyring) that store does not exist, so probe it
 /// instead of assuming: a lookup of a never-used entry answers "no entry" when
 /// the store works and fails otherwise.
@@ -274,7 +288,7 @@ async fn encryption_available() -> bool {
             let available = tauri::async_runtime::spawn_blocking(|| {
                 matches!(
                     keyring_entry("__availability_probe__").map(|e| e.get_password()),
-                    Ok(Ok(_)) | Ok(Err(keyring::Error::NoEntry))
+                    Ok(Ok(_)) | Ok(Err(KeyringError::NoEntry))
                 )
             })
             .await
@@ -581,6 +595,22 @@ mod tests {
             username: None,
             password: None,
         }
+    }
+
+    /// Credential Manager finds an entry by this name only, so a change here
+    /// would lose every password saved by an earlier Studio.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn windows_entries_keep_their_saved_name() {
+        let entry = keyring_entry("c1").unwrap();
+        let cred = entry
+            .as_any()
+            .downcast_ref::<windows_native_keyring_store::cred::Cred>()
+            .expect("a Windows credential");
+        assert_eq!(
+            cred.target_name,
+            "c1.app.sigilweaver.loom.studio.connections"
+        );
     }
 
     #[test]
