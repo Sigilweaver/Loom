@@ -50,7 +50,11 @@ windows-sys = { version = "0.101", features = [
 # Database passwords are stored here, never in the plaintext connections store.
 # Linux builds require system packages: pkg-config and libdbus-1-dev.
 [target.'cfg(target_os = "linux")'.dependencies]
-keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }
+keyring = { version = "3", features = ["sync-secret-service"] }
+# Turns on the encryption the Secret Service backend needs. keyring's own
+# "crypto-rust" feature does the same, but also locks the unused async backend
+# and its zbus 4, which has an advisory with no 4.x fix (RUSTSEC-2026-0724).
+dbus-secret-service = { version = "4", features = ["crypto-rust"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3", features = ["apple-native"] }
