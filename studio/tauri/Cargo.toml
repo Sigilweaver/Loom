@@ -26,6 +26,7 @@ uuid = { version = "1", features = ["v4"] }
 chrono = { version = "0.4", features = ["serde"] }
 tokio = { version = "1", features = ["full"] }
 whoami = "2"
+keyring-core = "1"
 
 # One app instance at a time: a second launch focuses the first instead of
 # starting (and reaping) a second server. Desktop targets only.
@@ -46,17 +47,19 @@ windows-sys = { version = "0.101", features = [
     "Win32_System_Threading",
 ] }
 
-# OS-native secure credential storage (Keychain / Credential Manager / Secret Service).
-# Database passwords are stored here, never in the plaintext connections store.
+# OS-native secure credential storage (Keychain / Credential Manager / Secret Service),
+# one keyring-core store per platform. Database passwords are stored here, never in the
+# plaintext connections store.
 # Linux builds require system packages: pkg-config and libdbus-1-dev.
 [target.'cfg(target_os = "linux")'.dependencies]
-keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }
+dbus-secret-service-keyring-store = { version = "1", features = ["crypto-rust"] }
+dbus-secret-service = { version = "4", features = ["crypto-rust"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-keyring = { version = "3", features = ["apple-native"] }
+apple-native-keyring-store = { version = "1", features = ["keychain"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-keyring = { version = "3", features = ["windows-native"] }
+windows-native-keyring-store = { version = "1", default-features = false }
 
 [features]
 default = ["custom-protocol"]

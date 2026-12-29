@@ -169,7 +169,7 @@ Database credentials never enter the file. A database Read tool stores a connect
 
 Studio has one desktop shell, **Tauri** (`studio/tauri/`). It is a Rust shell with a small set of commands for settings, files, credentials and the credential proxy (`tauri/src/lib.rs`). In Full builds it also starts and stops the bundled Server (`tauri/src/commands/backend.rs`). See [Packaging](../building/packaging.md).
 
-The file commands only read or write files the user picked in a native open or save dialog in the current session, so a compromised renderer cannot reach other paths (`tauri/src/commands/files.rs`). Database passwords for client connections are kept in the OS keychain with the `keyring` crate. The renderer sends a `loom-connection://<id>` reference, and the shell swaps in the credentials on the way to a Server on this computer and redacts them from the response (`tauri/src/commands/proxy.rs`). All of this is reached only through the platform adapter.
+The file commands only read or write files the user picked in a native open or save dialog in the current session, so a compromised renderer cannot reach other paths (`tauri/src/commands/files.rs`). Database passwords for client connections are kept in the OS keychain with the `keyring-core` stores. The renderer sends a `loom-connection://<id>` reference, and the shell swaps in the credentials on the way to a Server on this computer and redacts them from the response (`tauri/src/commands/proxy.rs`). All of this is reached only through the platform adapter.
 
 ## AI assistant
 

@@ -53,7 +53,7 @@ Studio's defaults for this mode:
 { executionMode: 'bundled', backend: { url: 'http://localhost:25811', autoStart: true, previewRows: 100 } }
 ```
 
-Client connection passwords are stored in the operating system's keychain with the `keyring` crate. The shell adds them to requests for a Server on this computer, so the renderer never sees them.
+Client connection passwords are stored in the operating system's keychain with the `keyring-core` stores. The shell adds them to requests for a Server on this computer, so the renderer never sees them.
 
 ## Mode 2: External Server
 
