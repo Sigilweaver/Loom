@@ -51,7 +51,7 @@ These components are tightly integrated. Hub imports Server's workflow execution
 **Context**: For several releases Studio had two desktop shells. Both had to be built, tested and kept at parity, and the Tauri crate once went 19 days without compiling because nothing in CI built it (#102). The platform adapter already had a complete Tauri implementation, so removing Electron was mostly deletion.
 
 **Reasons**:
-- **Credentials go to the OS keychain directly.** The Tauri shell stores connection passwords with the `keyring` crate (`studio/tauri/src/commands/credentials.rs`). Electron's `safeStorage` encrypted a blob that `electron-store` then wrote to disk.
+- **Credentials go to the OS keychain directly.** The Tauri shell stores connection passwords with the `keyring-core` stores (`studio/tauri/src/commands/credentials.rs`). Electron's `safeStorage` encrypted a blob that `electron-store` then wrote to disk.
 - **A smaller shell.** Tauri uses the system webview instead of shipping Chromium. The bundled Server is still the largest part of a Full build.
 - **A Rust command layer.** Native access is a short list of Tauri commands (settings, files, credentials and the credential proxy in `studio/tauri/src/lib.rs`). File commands only touch paths picked in a native dialog, and the credential proxy injects database credentials on the way to a Server on this computer, so the renderer never holds them.
 - **One instance at a time.** `tauri-plugin-single-instance` focuses the running window when the app is launched again.
