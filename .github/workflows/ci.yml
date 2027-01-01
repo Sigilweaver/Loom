@@ -152,6 +152,8 @@ jobs:
   test:
     name: Test & Lint
     runs-on: ubuntu-latest
+    # Normally under 10 minutes; it hung once for three hours.
+    timeout-minutes: 30
 
     # Hub backend tests need Postgres. conftest.py connects to
     # localhost:25801 and creates its own throwaway
